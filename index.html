@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Flightlog</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Flightlog</h1>
+  </header>
+  <main>
+    <ul>
+      <li>
+        <a href="sheet/">Current version</a>
+        <p>Solo is total minus instruction received, as in the Google Sheet.</p>
+      </li>
+      <li>
+        <a href="bruce/">Bruce version</a>
+        <p>Solo is total minus instruction received, SIC and safety pilot; matches Bruce’s program.</p>
+      </li>
+      <li>
+        <a href="faa/">FAA version</a>
+        <p>Strict definitions; solo only when nobody else was aboard.</p>
+      </li>
+      <li>
+        <a href="bruce/convert/">Converter</a>
+        <p>Turns the old program’s CSV files into a logbook file (Bruce version).</p>
+      </li>
+    </ul>
+    <p class="note">The versions share one copy of your logbook in this browser: open your file once and all three see
+      it. Only the calculations differ.</p>
+  </main>
+</body>
+</html>

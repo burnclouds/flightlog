@@ -1,0 +1,37 @@
+/* The app's colours: navy ink, airspace blue and magenta on pale water tint. */
+:root {
+  --ink: #14283c;
+  --ink-soft: #4a5b6e;
+  --paper: #e8eef1;
+  --sheet: #fff;
+  --rule: #c5d3dd;
+  --blue: #1f5f99;
+  --magenta: #98286b;
+  --figures: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', sans-serif-condensed, 'DejaVu Sans Condensed', sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.45 system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+
+header { background: var(--sheet); border-bottom: 4px solid var(--magenta); padding: .75rem 1rem; }
+h1 { max-width: 34rem; margin: 0 auto; font: 700 1.6rem/1.2 var(--figures); letter-spacing: .01em; }
+main { max-width: 36rem; margin: 0 auto; padding: 1rem; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+li { position: relative; background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: .8rem 1rem; }
+li:hover { background: #f0f5f9; }
+a { font: 700 1.25rem/1.3 var(--figures); color: var(--blue); }
+/* The whole card is the target. */
+a::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+a:focus-visible { outline: none; }
+a:focus-visible::after { outline: 3px solid var(--magenta); outline-offset: 2px; }
+p { margin: .25rem 0 0; }
+li p { color: var(--ink-soft); }
+.note { margin-top: 1.25rem; padding: .6rem .8rem; border-left: 4px solid var(--magenta); background: var(--sheet); }

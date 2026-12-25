@@ -1,0 +1,148 @@
+// The offline copy of the app. It holds the files listed here and nothing else: logbook data is
+// never requested through it, and no other request is answered or stored.
+// Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
+
+const VERSION = 'e40f1c3bd5f1';
+const LIST = 'data/airports.json';
+const FILES = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'favicon.svg',
+  'css/app.css',
+  'data/us-states.json',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'js/airports.js',
+  'js/calc.js',
+  'js/currency.js',
+  'js/draft.js',
+  'js/files.js',
+  'js/flightform.js',
+  'js/flightlist.js',
+  'js/history.js',
+  'js/main.js',
+  'js/map.js',
+  'js/merge.js',
+  'js/model.js',
+  'js/reports.js',
+  'js/store.js',
+  'js/update.js',
+  'js/view.js',
+  'js/ui/airport.js',
+  'js/ui/charts.js',
+  'js/ui/dom.js',
+  'js/ui/entry.js',
+  'js/ui/flights.js',
+  'js/ui/form8710.js',
+  'js/ui/history.js',
+  'js/ui/map.js',
+  'js/ui/records.js',
+  'js/ui/reports.js',
+  'js/ui/summary.js',
+];
+
+// The web address is shared with other pages, so every cache is named for this folder.
+const PREFIX = `flightlog:${self.registration.scope}:shell:`;
+const CACHE = `${PREFIX}${VERSION}`;
+
+const address = path => new URL(path, self.registration.scope).href;
+const listed = new Set([...FILES, LIST].map(address));
+
+// The airport list is optional, and may be added or replaced without a new version.
+async function fetchList(cache) {
+  const response = await fetch(new Request(address(LIST), { cache: 'no-cache' }));
+  if (response.ok) await cache.put(address(LIST), response.clone());
+  return response;
+}
+
+const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+// Every file of the app, fetched afresh and checked against VERSION, the hash that
+// tests/sw.test.js computes. `moved` on the error means the server now holds something else.
+async function fetchFiles() {
+  const responses = await Promise.all(FILES.map(path => fetch(new Request(address(path), { cache: 'reload' }))));
+  const bad = responses.find(r => !r.ok);
+  if (bad) throw Object.assign(new Error('A file of the app could not be fetched.'), { moved: bad.status === 404 });
+  const bodies = await Promise.all(responses.map(async r => new Uint8Array(await r.clone().arrayBuffer())));
+  const body = path => bodies[FILES.indexOf(path)];
+  const encoder = new TextEncoder();
+  const parts = FILES.filter(path => path !== './').sort()
+    .flatMap(path => [encoder.encode(`${path}\0`), body(path)]);
+  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+  parts.reduce((at, part) => {
+    all.set(part, at);
+    return at + part.length;
+  }, 0);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', all));
+  const hex = [...digest.slice(0, 6)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  if (hex !== VERSION || !same(body('./'), body('index.html'))) {
+    throw Object.assign(new Error('The files do not match this version.'), { moved: true });
+  }
+  return responses;
+}
+
+// Nothing is stored unless the whole set checks out.
+async function fill(cache) {
+  const responses = await fetchFiles();
+  await Promise.all(FILES.map((path, i) => cache.put(address(path), responses[i])));
+}
+
+let repairing = null;
+let moved = false;
+
+// Puts back a set the browser has lost part of. If the server has moved on, what is left is
+// dropped, so that the page is loaded from one version and not two.
+async function repair(cache) {
+  const found = await Promise.all(FILES.map(path => cache.match(address(path))));
+  if (moved || found.every(Boolean)) return;
+  repairing ??= fill(cache)
+    .catch(async error => {
+      if (!error.moved) return;
+      moved = true;
+      await Promise.all(FILES.map(path => cache.delete(address(path))));
+    })
+    .finally(() => { repairing = null; });
+  await repairing;
+}
+
+async function install() {
+  const cache = await caches.open(CACHE);
+  await fill(cache);
+  await fetchList(cache).catch(() => {});
+}
+
+async function activate() {
+  const old = (await caches.keys()).filter(name => name.startsWith(PREFIX) && name !== CACHE);
+  await Promise.all(old.map(name => caches.delete(name)));
+}
+
+// No skipWaiting here: a new version waits until the pilot asks for it.
+self.addEventListener('install', event => event.waitUntil(install()));
+self.addEventListener('activate', event => event.waitUntil(activate()));
+self.addEventListener('message', event => {
+  if (event.data === 'skip-waiting') self.skipWaiting();
+});
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  url.hash = '';
+  if (request.mode === 'navigate') url.search = '';
+  if (!listed.has(url.href)) return;
+  const isList = url.href === address(LIST);
+  const answer = caches.open(CACHE).then(async cache => {
+    if (!isList) {
+      // Looked at whole when the app is opened, and again if a file turns out to be gone.
+      if (request.mode === 'navigate' || !await cache.match(url.href)) await repair(cache);
+      return { response: await cache.match(url.href) ?? await fetch(request) };
+    }
+    const kept = await cache.match(url.href);
+    // Offline with no list kept is the same as there being none.
+    const fresh = fetchList(cache).catch(() => new Response(null, { status: 404 }));
+    return { response: kept ?? await fresh, refresh: fresh };
+  });
+  event.respondWith(answer.then(a => a.response));
+  event.waitUntil(answer.then(a => a.refresh).catch(() => {}));
+});
