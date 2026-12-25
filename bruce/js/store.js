@@ -8,6 +8,8 @@ import { serialize } from './files.js';
 const BOOK = 'book';
 // What is known to be in a file: a signature for every entry of the last export.
 const EXPORTED = 'exported';
+// Saves into Google Drive still to be checked, or to be merged back. See drivebook.js.
+const DRIVE_CHECKS = 'drive-checks';
 
 // The same text for the same content, whatever the key order.
 const signature = value => JSON.stringify(value, (key, v) => (
@@ -183,12 +185,27 @@ export async function openStore(backend = indexedDBBackend()) {
 
     // Takes the logbook and the record of exports off this device, if the logbook is still `shown`.
     async remove(shown) {
-      await backend.discard([BOOK, EXPORTED], text => {
+      await backend.discard([BOOK, EXPORTED, DRIVE_CHECKS], text => {
         if (text !== undefined && signature(parseBook(text)) !== signature(shown)) {
           throw new Error('The logbook on this device has changed since, so nothing was removed. Look again.');
         }
       });
       baseline = undefined;
+    },
+
+    // Shared by every tab and version. A check is {file, bookId, revision, …}; add() gives it a key.
+    driveChecks: {
+      async list(file, bookId) {
+        return (await backend.get(DRIVE_CHECKS) ?? []).filter(c => c.file === file && c.bookId === bookId);
+      },
+      async add(check) {
+        const key = crypto.randomUUID();
+        await backend.update(DRIVE_CHECKS, (all = []) => [...all, { ...check, key }]);
+        return key;
+      },
+      async drop(keys) {
+        if (keys.length) await backend.update(DRIVE_CHECKS, (all = []) => all.filter(c => !keys.includes(c.key)));
+      },
     },
 
     // Whether any file is known to hold this logbook.

@@ -4,6 +4,7 @@
 import { totals, derive, filterFlights } from './calc.js';
 import { findAirport } from './model.js';
 import { code } from './flightform.js';
+import { hours } from './view.js';
 
 export const ROWS_PER_PAGE = 18;
 // A remarks line, and the lines in one row of the printed page.
@@ -30,6 +31,8 @@ export function remarksText(flight, names) {
   const people = ids => [...new Set(ids ?? [])].map(id => names.get(id) || id).join('; ');
   const part = (label, text) => text && `${label}: ${text}.`;
   return [
+    // First, so that cutting long remarks never loses it.
+    flight.safety > 0 && `Safety pilot ${hours(flight.safety)}.`,
     part('Instr', people(flight.instructorIds)),
     part('Stu', people(flight.studentIds)),
     part('Pax', (flight.passengers ?? []).join(', ')),
@@ -62,12 +65,14 @@ const add = (a, b) => Object.fromEntries(Object.keys(a).map(key => [key, a[key] 
 function flightRows(flight, book, names) {
   const lines = wrapText(remarksText(flight, names), REMARK_CHARS);
   const most = ROWS_PER_PAGE * LINES_PER_ROW;
-  if (lines.length > most) {
+  const cut = lines.length > most;
+  if (cut) {
     lines.length = most;
     lines[most - 1] = `${lines[most - 1].slice(0, REMARK_CHARS - 1)}…`;
   }
   const first = {
     flight,
+    cut,
     values: totals(book, [flight], { prior: false }),
     xcUnknown: derive(flight, book).xcUnknown,
     remarks: lines.slice(0, LINES_PER_ROW),
@@ -82,7 +87,10 @@ function flightRows(flight, book, names) {
 // Printed logbook pages for the dates `from` to `to`, inclusive. Prior experience and every flight
 // before `from` are the first amount forwarded. There is no aircraft filter: a total to date that
 // left aircraft out could not be certified. A flight with no date counts as the earliest.
+// A From date after the To date is `reversed`, with no pages: its total to date would be wrong.
 export function logbookData(book, { from, to } = {}) {
+  const undated = book.flights.filter(f => !dateOf(f)).length;
+  if (from && to && from > to) return { reversed: true, pages: [], count: 0, undated, xcUnknownLegs: 0, cut: 0 };
   const sorted = [...book.flights].sort(oldestFirst);
   const before = sorted.filter(f => from && dateOf(f) < from);
   const shown = sorted.filter(f => (!from || dateOf(f) >= from) && (!to || dateOf(f) <= to));
@@ -109,10 +117,13 @@ export function logbookData(book, { from, to } = {}) {
   });
 
   return {
+    reversed: false,
     pages,
     count: shown.length,
-    undated: book.flights.filter(f => !dateOf(f)).length,
-    xcUnknownLegs: totals(book, shown, { prior: false }).xcUnknownLegs,
+    undated,
+    // The flights before From too: they are in the amount forwarded.
+    xcUnknownLegs: totals(book, [...before, ...shown], { prior: false }).xcUnknownLegs,
+    cut: filled.flat().filter(r => r.cut).length,
   };
 }
 

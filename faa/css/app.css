@@ -59,6 +59,10 @@ h1 { font-size: 1.6rem; letter-spacing: .01em; }
 .unshared.pending { color: var(--magenta); font-weight: 600; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
 .actions.can-share [data-action='Share'] { order: -1; }
+.drive { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; }
+.drive .button { flex: 1 1 8rem; overflow-wrap: anywhere; }
+.drive-waiting { flex: 1 0 100%; display: flex; align-items: center; gap: .5rem; margin: 0; }
+.drive-waiting .button { flex: 0 0 auto; }
 nav { display: flex; gap: .25rem; }
 .tab {
   flex: 1;
@@ -199,8 +203,8 @@ summary { cursor: pointer; }
 .unknown .warning { margin-top: .6rem; }
 .unknown .link, .ledger .warning .link { min-height: 32px; font-weight: 700; }
 .choices { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-.picker { display: flex; align-items: flex-end; gap: .75rem; max-width: 24rem; }
-.picker .field { flex: 1; }
+#app .picker { display: flex; align-items: flex-end; gap: .75rem; max-width: 24rem; }
+#app .picker .field { flex: 1; }
 .airnav { display: flex; align-items: center; min-height: 44px; color: var(--blue); }
 .update { align-self: center; border-color: var(--magenta); color: var(--magenta); }
 /* A draft brought back: marked in magenta, apart from the warnings. */
@@ -288,6 +292,16 @@ summary { cursor: pointer; }
 .map { display: block; width: 100%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .map .state { fill: var(--sheet); stroke: #7d91a5; stroke-width: .75; vector-effect: non-scaling-stroke; stroke-linejoin: round; fill-rule: evenodd; }
 .map .state.visited, .swatch .state.visited { fill: #b9d5ee; }
+/* One state: the others are faint, and only mark out where it is. */
+.map .state.context { fill: var(--paper); stroke: var(--rule); }
+.map .state.focus { stroke: var(--ink-soft); stroke-width: 1.25; }
+.map:not(.one-state) .state.visited { cursor: pointer; }
+.map .codes { pointer-events: none; font-family: var(--figures); font-weight: 700; fill: var(--ink); }
+.map .codes text { stroke: var(--sheet); stroke-linejoin: round; paint-order: stroke; }
+.map-view { max-width: 20rem; margin: 0 0 .5rem; }
+.map-zoom { display: flex; flex-wrap: wrap; gap: .3rem; margin: .4rem 0; }
+.map-zoom .button { min-width: 44px; padding-inline: .6rem; }
+.map-zoom [aria-disabled='true'] { opacity: .45; cursor: default; }
 .map .inset { fill: none; stroke: var(--rule); vector-effect: non-scaling-stroke; }
 .map .inset-name { font: 9px var(--figures); fill: var(--ink-soft); }
 .marker { cursor: pointer; outline: none; }
@@ -439,6 +453,7 @@ table.log { table-layout: fixed; width: 255mm; font: 6.5pt/2.7mm Arial, 'Liberat
   .reports h3 { break-after: avoid; }
   .history .filter, .data:not([open]), .data summary, .map-detail { display: none !important; }
   .map { max-height: 150mm; break-inside: avoid; }
+  .map.one-state { display: block; width: auto; height: 140mm; max-width: 100%; margin: 0 auto; }
   .map-card { break-before: page; }
   .chart-card, .tiles div { break-inside: avoid; }
   .tiles dd { font-size: 1.15rem; }
@@ -451,3 +466,7 @@ table.log { table-layout: fixed; width: 255mm; font: 6.5pt/2.7mm Arial, 'Liberat
 @media (max-width: 39.99rem) {
   .actions:not(.can-share) [data-action='Save'] { grid-column: 1 / -1; }
 }
+
+/* The list of Drive files, in a dialog: one large button to a file. */
+.drive-files { list-style: none; margin: .75rem 0; padding: 0; display: grid; gap: .5rem; }
+.drive-file { display: grid; gap: .15rem; width: 100%; text-align: left; justify-items: start; overflow-wrap: anywhere; padding-block: .5rem; }

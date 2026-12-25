@@ -90,7 +90,7 @@ function download(env, name, text, type) {
 const unchanged = book => ({ book, added: 0, replaced: [], removed: 0, conflicts: [] });
 
 // What to write over a file holding `text`, and what that file changes for the app.
-function combine(book, text) {
+export function combine(book, text) {
   if (text === '') return unchanged(book);
   const fileBook = parseBook(text);
   // Checked here because merge lets a blank book take another book's ID.

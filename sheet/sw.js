@@ -2,14 +2,17 @@
 // never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = 'e40f1c3bd5f1';
+const VERSION = 'ec33529bcbe2';
 const LIST = 'data/airports.json';
+// The Google Drive settings, typed by hand on the server, so they are no part of a version.
+const SETTINGS = 'drive-config.json';
 const FILES = [
   './',
   'index.html',
   'manifest.webmanifest',
   'favicon.svg',
   'css/app.css',
+  'data/LICENSE-us-atlas.txt',
   'data/us-states.json',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -17,6 +20,8 @@ const FILES = [
   'js/calc.js',
   'js/currency.js',
   'js/draft.js',
+  'js/drive.js',
+  'js/drivebook.js',
   'js/files.js',
   'js/flightform.js',
   'js/flightlist.js',
@@ -32,6 +37,7 @@ const FILES = [
   'js/ui/airport.js',
   'js/ui/charts.js',
   'js/ui/dom.js',
+  'js/ui/drivefiles.js',
   'js/ui/entry.js',
   'js/ui/flights.js',
   'js/ui/form8710.js',
@@ -47,12 +53,23 @@ const PREFIX = `flightlog:${self.registration.scope}:shell:`;
 const CACHE = `${PREFIX}${VERSION}`;
 
 const address = path => new URL(path, self.registration.scope).href;
-const listed = new Set([...FILES, LIST].map(address));
+const listed = new Set([...FILES, LIST, SETTINGS].map(address));
 
 // The airport list is optional, and may be added or replaced without a new version.
 async function fetchList(cache) {
   const response = await fetch(new Request(address(LIST), { cache: 'no-cache' }));
   if (response.ok) await cache.put(address(LIST), response.clone());
+  return response;
+}
+
+// Always asked of the server first, so that an edit there counts the next time the app is opened. The
+// last answer is for when there is no server to ask; a server without the file means there are none.
+async function fetchSettings(cache) {
+  const url = address(SETTINGS);
+  const response = await fetch(new Request(url, { cache: 'no-cache' })).catch(() => null);
+  if (response?.ok) await cache.put(url, response.clone());
+  else if (response?.status === 404) await cache.delete(url);
+  else return await cache.match(url) ?? new Response(null, { status: 404 });
   return response;
 }
 
@@ -110,6 +127,7 @@ async function install() {
   const cache = await caches.open(CACHE);
   await fill(cache);
   await fetchList(cache).catch(() => {});
+  await fetchSettings(cache).catch(() => {});
 }
 
 async function activate() {
@@ -131,6 +149,10 @@ self.addEventListener('fetch', event => {
   url.hash = '';
   if (request.mode === 'navigate') url.search = '';
   if (!listed.has(url.href)) return;
+  if (url.href === address(SETTINGS)) {
+    event.respondWith(caches.open(CACHE).then(fetchSettings));
+    return;
+  }
   const isList = url.href === address(LIST);
   const answer = caches.open(CACHE).then(async cache => {
     if (!isList) {

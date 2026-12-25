@@ -87,11 +87,12 @@ function logPage(page, number, of, book, aircraft, unknown) {
         sumRow('forwarded', 'Amount forwarded', page.forwarded),
         sumRow('toDate', 'Total to date', page.toDate))),
     el('p', { class: 'log-foot' }, 'Totals are added before rounding, so printed figures may differ from their sum by '
-      + `0.1.${unknown ? ' ? = an airport is unknown, so cross-country is not counted.' : ''}`));
+      + `0.1.${unknown ? ' ? = unknown airport. Such legs, here or in the amount forwarded, have no cross-country counted.' : ''}`));
 }
 
 function logbook(book) {
   const data = logbookData(book, filter);
+  if (data.reversed) return [el('p', { class: 'warning', role: 'alert' }, 'From is after To')];
   const aircraft = new Map(book.aircraft.map(a => [a.id, a]));
   return [
     el('p', { class: 'note screen-only', role: 'status' },
@@ -102,8 +103,10 @@ function logbook(book) {
       `${plural(data.undated, 'flight has', 'flights have')} no date, and ${data.undated === 1 ? 'is' : 'are'} `
       + 'counted as the earliest.'),
     data.xcUnknownLegs > 0 && el('p', { class: 'warning screen-only' },
-      `${plural(data.xcUnknownLegs, 'leg has', 'legs have')} an unknown airport, so any cross-country time on it `
-      + 'is not counted.'),
+      `${plural(data.xcUnknownLegs, 'leg has', 'legs have')} an unknown airport, counting those in the amount `
+      + 'forwarded. Any cross-country time on such a leg is not counted.'),
+    data.cut > 0 && el('p', { class: 'warning screen-only' },
+      `${plural(data.cut, 'flight has', 'flights have')} remarks longer than a page, cut off with "…" in print.`),
     el('div', { class: 'log-scroll', tabindex: '0', role: 'region', 'aria-label': 'Logbook pages' },
       data.pages.map((page, i) => logPage(page, i + 1, data.pages.length, book, aircraft, data.xcUnknownLegs > 0))),
   ];
