@@ -49,6 +49,7 @@ function row(ctx, flight, { unknown, figure, tails, names }) {
       .filter(([, value]) => value).map(([label]) => [label, 'Yes']),
     ['Instructors', (flight.instructorIds ?? []).map(id => names.get(id) ?? id).join('; ')],
     ['Students', (flight.studentIds ?? []).map(id => names.get(id) ?? id).join('; ')],
+    ['Safety pilot name', (flight.safetyPilotIds ?? []).map(id => names.get(id) ?? id).join('; ')],
     ['Passengers', (flight.passengers ?? []).join(', ')],
     ['Notes', flight.notes],
   ].filter(([, value]) => value);

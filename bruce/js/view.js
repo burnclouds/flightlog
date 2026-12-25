@@ -2,6 +2,7 @@
 
 import { totals, report8710, derive } from './calc.js';
 import { nextUpdated, possibleDuplicates } from './merge.js';
+import { ROLES } from './model.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CATEGORIES = ['SEL', 'MEL', 'SES', 'MES', 'ROTO', 'SIM'];
@@ -132,7 +133,8 @@ const LABELS = {
   nightFullStop: 'Night full stops', approaches: 'Approaches', holding: 'Holding', tracking: 'Tracking',
   total: 'Total', night: 'Night', pic: 'PIC', sic: 'SIC', safety: 'Safety pilot', actInst: 'Actual instrument',
   simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', instructorIds: 'Instructors',
-  studentIds: 'Students', passengers: 'Passengers', notes: 'Notes', correction: 'Correction', note: 'Note', tail: 'Tail number',
+  studentIds: 'Students', safetyPilotIds: 'Safety pilot name',
+  student: 'Student', instructor: 'Instructor', safetyPilot: 'Safety pilot', passengers: 'Passengers', notes: 'Notes', correction: 'Correction', note: 'Note', tail: 'Tail number',
   model: 'Model', category: 'Category', rg: 'Retractable gear', hp: 'High performance', tw: 'Tailwheel',
   annualDate: 'Annual', ifrCertDate: 'IFR certification', code: 'Code', name: 'Name', state: 'State',
   lat: 'Latitude', lon: 'Longitude', aliases: 'Other codes', birthDate: 'Birth date', medicalDate: 'Medical date',
@@ -197,7 +199,7 @@ function shown(key, value, books) {
   const found = id => books.map(b => findRecord(b, id)).find(Boolean);
   if (value === undefined || value === null || value === '') return '—';
   if (key === 'aircraftId') return found(value)?.tail ?? value;
-  if (key === 'instructorIds' || key === 'studentIds') {
+  if (Object.hasOwn(ROLES, key)) {
     return value.map(id => found(id)?.name ?? id).join('; ') || '—';
   }
   if (Array.isArray(value)) return value.join(', ') || '—';

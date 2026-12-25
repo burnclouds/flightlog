@@ -196,6 +196,8 @@ summary { cursor: pointer; }
 .group-fields .wide, .group-fields .count-field, .checks { grid-column: 1 / -1; }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .chips:not(:empty) { margin-bottom: .35rem; }
+.suggestions { margin-top: .35rem; }
+.suggestions .chip { min-height: 44px; }
 .chip { min-height: 40px; padding: .25rem .75rem; border: 1px solid var(--blue); border-radius: 999px; background: #e3eef8; }
 .check { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
 .check input { width: 1.25rem; height: 1.25rem; }

@@ -21,6 +21,9 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 // Allows for floating-point error in sums; far below any loggable time.
 const TOLERANCE = 1e-9;
 
+// The flight list that shows each role a person can have.
+export const ROLES = { studentIds: 'student', instructorIds: 'instructor', safetyPilotIds: 'safetyPilot' };
+
 // A blank pilot profile must never win a merge against a real one.
 const NEVER_EDITED = new Date(0).toISOString();
 
@@ -51,7 +54,7 @@ export function newFlight(overrides = {}) {
     date: '', aircraftId: '', from: '', to: '',
     dayLdg: 0, nightLdg: 0, nightFullStop: null, approaches: 0, holding: null, tracking: null,
     total: 0, night: 0, pic: 0, sic: 0, safety: 0, actInst: 0, simInst: 0, dual: 0, cfi: 0,
-    instructorIds: [], studentIds: [], passengers: [], notes: '',
+    instructorIds: [], studentIds: [], safetyPilotIds: [], passengers: [], notes: '',
     ...overrides,
   };
 }
@@ -102,6 +105,17 @@ function checkRecord(record, list) {
   if (list === 'airports' && record.aliases !== undefined && !Array.isArray(record.aliases)) {
     throw damaged('airport aliases are not a list');
   }
+  if (list === 'people') {
+    for (const role of Object.values(ROLES)) {
+      if ((record[role] ?? null) !== null && typeof record[role] !== 'boolean') {
+        throw damaged(`"${role}" in "people" is not true or false`);
+      }
+    }
+  }
+  const pilots = record.safetyPilotIds;
+  if (list === 'flights' && pilots !== undefined && !(Array.isArray(pilots) && pilots.every(isId))) {
+    throw damaged('the safety pilots of a flight are not a list of IDs');
+  }
   if (list === 'flights' || list === 'prior') {
     for (const key of HOUR_FIELDS) {
       const hours = record[key];
@@ -139,6 +153,27 @@ export function parseBook(text) {
     }
   }
   return data;
+}
+
+// Each person's roles, by ID: a stored true, or use on a flight. A stored false (null is the same as
+// absent) only hides someone no flight uses in that role. Someone with no flags and on no flight counts
+// as a student.
+export function effectiveRoles(people, flights) {
+  const used = new Map();
+  for (const flight of flights) {
+    for (const [list, role] of Object.entries(ROLES)) {
+      for (const id of flight[list] ?? []) {
+        if (!used.has(id)) used.set(id, new Set());
+        used.get(id).add(role);
+      }
+    }
+  }
+  return new Map(people.map(person => {
+    const bare = !used.has(person.id) && Object.values(ROLES).every(role => (person[role] ?? null) === null);
+    return [person.id, Object.fromEntries(Object.values(ROLES).map(role => [
+      role, person[role] === true || !!used.get(person.id)?.has(role) || (bare && role === 'student'),
+    ]))];
+  }));
 }
 
 // What is wrong with a flight, and by how much, so that an edit can be told from what was there.

@@ -2,19 +2,21 @@
 // The form holds text. When editing, only the text the pilot changed is written, so an imported
 // flight keeps its full precision, and its blank hour fields stay absent.
 
-import { newFlight, defaultsFor, parseHours, problemList, findAirport, oddPosition, isFlight } from './model.js';
+import {
+  newFlight, defaultsFor, parseHours, problemList, findAirport, oddPosition, isFlight, effectiveRoles, ROLES,
+} from './model.js';
 import { nextUpdated, possibleDuplicates } from './merge.js';
 
 export const HOURS = {
   total: 'Total', pic: 'PIC', night: 'Night', actInst: 'Actual instrument', simInst: 'Simulated instrument',
-  dual: 'Instruction received', cfi: 'Instruction given', sic: 'SIC', safety: 'Safety pilot',
+  dual: 'Instruction received', cfi: 'Instruction given', sic: 'SIC', safety: 'Hours as safety pilot',
 };
 export const COUNTS = {
   dayLdg: 'Day landings', nightLdg: 'Night landings', nightFullStop: 'Night full stops', approaches: 'Approaches',
 };
 // Yes, no, or not recorded: currency reads these three differently.
 const ANSWERS = ['holding', 'tracking'];
-const PEOPLE = ['instructorIds', 'studentIds'];
+const PEOPLE = Object.keys(ROLES);
 
 export const code = text => String(text ?? '').replace(/\s+/g, '').toUpperCase();
 const squash = text => String(text ?? '').trim().replace(/\s+/g, ' ');
@@ -84,7 +86,7 @@ export function readForm(values, start, original) {
   for (const key of ANSWERS) {
     if (changed(key)) patch[key] = values[key] === '' ? null : values[key] === 'yes';
   }
-  for (const key of PEOPLE) if (changed(key)) patch[key] = [...values[key]];
+  for (const key of PEOPLE) if (changed(key)) patch[key] = [...values[key] ?? []];
   if (changed('passengers')) patch.passengers = values.passengers.split(',').map(squash).filter(Boolean);
   if (changed('notes')) patch.notes = values.notes;
   // Stored only when ticked: absent means false.
@@ -206,10 +208,86 @@ export function aircraftEdit(record, { model, category, rg, hp, tw }) {
   return { values, confirm: null };
 }
 
-export function makePerson(text) {
+// "Sample, Sam" and "Sam Sample" give the same text.
+const firstLast = name => {
+  const parts = squash(name).toLowerCase().split(',');
+  return parts.length === 2 ? squash(`${parts[1]} ${parts[0]}`) : parts.join(',');
+};
+
+// Someone already there, by name or else by ID, is named as stored. Someone whose name is this one
+// written the other way round is offered in its place, to be confirmed.
+export function makePerson(text, people = []) {
   const name = squash(text);
   if (!name) return { problem: 'Enter the name.' };
-  return { record: { id: `p:${name.toLowerCase()}`, name } };
+  const id = `p:${name.toLowerCase()}`;
+  const have = people.find(p => squash(p.name).toLowerCase() === name.toLowerCase())
+    ?? people.find(p => p.id === id);
+  if (have) return { record: { id: have.id, name: have.name } };
+  const turned = people.find(p => firstLast(p.name) === firstLast(name));
+  if (!turned) return { record: { id, name } };
+  return {
+    record: { id: turned.id, name: turned.name },
+    confirm: `“${turned.name}” is already in your logbook, and will be used.`,
+  };
+}
+
+// The people waiting for this flight to be saved, with `role` asked for `record`.
+export function pendingPerson(pending, record, role) {
+  return pending.some(p => p.id === record.id)
+    ? pending.map(p => (p.id === record.id ? { ...p, [role]: true } : p))
+    : [...pending, { ...record, [role]: true }];
+}
+
+// Whether what waits for this flight would be lost with the form. A role asked for someone already in
+// the book is only stored with a flight that names them, and naming them changes the form.
+export const hasAdditions = (added, book) => added.aircraft.length > 0 || added.airports.length > 0
+  || added.people.some(person => !book.people.some(p => p.id === person.id));
+
+// The roles the pickers go by: those in the book, and those waiting for this flight to be saved.
+export function pickerRoles(book, pending) {
+  const roles = effectiveRoles(book.people, book.flights);
+  for (const person of pending) {
+    const have = roles.get(person.id);
+    roles.set(person.id, Object.fromEntries(Object.values(ROLES)
+      .map(role => [role, !!(have?.[role] || person[role])])));
+  }
+  return roles;
+}
+
+// The box reads a comma as separating names, so a stored entry holding several is read the same way.
+function rankedPassengers(flights) {
+  const found = new Map();
+  for (const flight of flights) {
+    const names = new Map((flight.passengers ?? []).flatMap(entry => entry.split(',')).map(squash)
+      .filter(Boolean)
+      .map(name => [name.toLowerCase(), name]));
+    for (const [key, name] of names) {
+      const entry = found.get(key) ?? { key, name, count: 0 };
+      entry.count += 1;
+      found.set(key, entry);
+    }
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+// What to offer under the passenger box holding `text`: [{name, text}], where the second `text` is
+// what the box holds once that name is tapped. The text after the last comma is completed, unless it is
+// already a whole name: then it is kept, and names are added after it, those it begins first.
+export function passengerSuggestions(flights, text, limit = 6) {
+  const parts = String(text).split(',').map(squash);
+  const partial = parts.pop();
+  const kept = parts.filter(Boolean);
+  const ranked = rankedPassengers(flights);
+  const taken = new Set([...kept, partial].map(name => name.toLowerCase()));
+  const open = ranked.filter(p => !taken.has(p.key));
+  const typed = partial.toLowerCase();
+  const begins = p => p.key.startsWith(typed) || p.key.includes(` ${typed}`);
+  let found = typed ? open.filter(begins) : open;
+  if (ranked.some(p => p.key === typed)) {
+    kept.push(partial);
+    found = [...found, ...open.filter(p => !begins(p))];
+  }
+  return found.slice(0, limit).map(({ name }) => ({ name, text: `${[...kept, name].join(', ')}, ` }));
 }
 
 // The added records that the flight uses and the book does not have yet.
@@ -237,6 +315,26 @@ const stamp = (book, record, previous, now) => ({
   updated: nextUpdated(previous ?? book.deleted.find(d => d.id === record.id)?.updated, now),
 });
 
+// New people get all three roles, true for those this flight uses them in.
+const withRoles = (person, flight) => ({
+  ...person,
+  ...Object.fromEntries(Object.entries(ROLES).map(([list, role]) => [role, !!flight[list]?.includes(person.id)])),
+});
+
+// Those already in the book who were asked for a role they lack, and whom this flight uses in it. The
+// roles they had come along, so that a flag stored now does not take one away.
+function promoted(book, flight, pending) {
+  const roles = effectiveRoles(book.people, book.flights);
+  return book.people.flatMap(person => {
+    const asked = pending.find(p => p.id === person.id);
+    const gained = Object.entries(ROLES).filter(([list, role]) => (
+      asked?.[role] === true && !roles.get(person.id)[role] && flight[list]?.includes(person.id)));
+    if (!gained.length) return [];
+    const had = Object.entries(roles.get(person.id)).filter(([, on]) => on);
+    return [{ ...person, ...Object.fromEntries([...had, ...gained.map(([, role]) => [role, true])]) }];
+  });
+}
+
 // The edit for ctx.commit that adds one airport, or null if the book already has it.
 export function addAirport(book, record, now = new Date()) {
   if (book.airports.some(a => a.id === record.id) || findAirport(book.airports, record.code)) return null;
@@ -257,12 +355,20 @@ export function saveFlight(book, { id, isNew, patch, unset, added, now = new Dat
   }
   const flight = candidate(old, { patch, unset }, id);
   const records = missing(book, flight, added);
+  records.people = records.people.map(person => withRoles(person, flight));
+  const upgraded = promoted(book, flight, added.people);
   const touched = !old || Object.keys(patch).length > 0 || unset.length > 0;
-  if (!touched && !Object.values(records).some(list => list.length)) return null;
+  if (!touched && !upgraded.length && !Object.values(records).some(list => list.length)) return null;
 
   const next = { ...book };
   for (const [list, found] of Object.entries(records)) {
     next[list] = [...book[list], ...found.map(record => stamp(book, record, undefined, now))];
+  }
+  if (upgraded.length) {
+    next.people = next.people.map(person => {
+      const found = upgraded.find(p => p.id === person.id);
+      return found ? stamp(book, found, person.updated, now) : person;
+    });
   }
   if (touched) {
     const saved = stamp(book, flight, old?.updated, now);

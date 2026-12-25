@@ -36,6 +36,7 @@ export function remarksText(flight, names) {
     flight.safety > 0 && `Safety pilot ${hours(flight.safety)}.`,
     part('Instr', people(flight.instructorIds)),
     part('Stu', people(flight.studentIds)),
+    part('Safety', people(flight.safetyPilotIds)),
     part('Pax', (flight.passengers ?? []).join(', ')),
     String(flight.notes ?? ''),
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();

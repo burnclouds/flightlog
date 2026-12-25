@@ -86,7 +86,7 @@ function sums(keys) {
 // take a second person, means someone else was aboard. A simulator is no aircraft, so never solo.
 function soloHours(entry, aircraft) {
   if (aircraft?.category === 'SIM') return 0;
-  const names = [entry.passengers, entry.studentIds, entry.instructorIds];
+  const names = [entry.passengers, entry.studentIds, entry.instructorIds, entry.safetyPilotIds];
   const shared = [entry.dual, entry.cfi, entry.safety, entry.sic, entry.simInst];
   return names.some(list => list?.length) || shared.some(hours => hours > 0) ? 0 : entry.total ?? 0;
 }

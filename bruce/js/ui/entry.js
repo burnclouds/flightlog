@@ -6,10 +6,11 @@ import { askAirport, airportList, describeAirport } from './airport.js';
 import { askAircraft, editValues, changeRecord } from './records.js';
 import { findListed, listedRecord, suggest } from '../airports.js';
 import { dateText } from '../view.js';
-import { airportWarnings, findAirport, correctionOffered } from '../model.js';
+import { airportWarnings, findAirport, correctionOffered, parseHours, ROLES } from '../model.js';
 import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
-  makePerson, assumedDayLdg,
+  makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
+  hasAdditions,
 } from '../flightform.js';
 import { writeDraft, readDraft, clearDraft, holdsDraft } from '../draft.js';
 import { resetFilter } from './flights.js';
@@ -42,9 +43,11 @@ const codeInput = name => textInput(name, {
   class: 'code', autocapitalize: 'characters', spellcheck: 'false', list: 'airport-codes',
 });
 
-function askPerson() {
-  const name = textInput('person');
-  return ask('New person', [field('Name, such as Last, First', name)], () => makePerson(name.value));
+function askPerson(people) {
+  const name = textInput('person', { list: 'person-names' });
+  const names = el('datalist', { id: 'person-names' }, people.map(p => p.name)
+    .sort((a, b) => a.localeCompare(b)).map(value => el('option', { value })));
+  return ask('New person', [field('Name, such as Last, First', name), names], () => makePerson(name.value, people));
 }
 
 // Minus, the number, plus. A blank box stays blank until it is used.
@@ -202,6 +205,8 @@ function build(ctx, id, original) {
   suggestCodes('');
   showUnknown();
   draft.refreshBook = () => {
+    for (const redraw of draws) redraw();
+    showSuggestions();
     fillAircraft(lastAircraft);
     showUnknown();
   };
@@ -247,24 +252,26 @@ function build(ctx, id, original) {
   const cfi = hoursField('cfi');
   controls.cfi.addEventListener('input', assumeDay);
 
-  // Instructors and students
-  const chosen = { instructorIds: [...initial.instructorIds], studentIds: [...initial.studentIds] };
+  // Instructors, students and safety pilots
+  const chosen = Object.fromEntries(Object.keys(ROLES).map(key => [key, [...initial[key]]]));
   const draws = [];
   const peopleField = (key, label) => {
     const list = el('div', { class: 'chips' });
     const select = el('select', { name: key, 'aria-label': `Add to ${label.toLowerCase()}` });
     const draw = () => {
       const people = known('people');
+      const roles = pickerRoles(draft.ctx.book, added.people);
       const name = personId => people.find(p => p.id === personId)?.name ?? personId.replace(/^p:/, '');
       list.replaceChildren(...chosen[key].map(personId => el('button', {
         type: 'button', class: 'chip', 'aria-label': `Remove ${name(personId)}`,
         onclick: () => {
           chosen[key] = chosen[key].filter(other => other !== personId);
           draw();
+          showSafety();
         },
       }, `${name(personId)} ✕`)));
       select.replaceChildren(el('option', { value: '' }, 'Add…'),
-        ...people.filter(p => !chosen[key].includes(p.id)).sort((a, b) => a.name.localeCompare(b.name))
+        ...people.filter(p => roles.get(p.id)?.[ROLES[key]] && !chosen[key].includes(p.id)).sort((a, b) => a.name.localeCompare(b.name))
           .map(p => el('option', { value: p.id }, p.name)),
         el('option', { value: NEW }, 'New person…'));
       select.value = '';
@@ -274,20 +281,65 @@ function build(ctx, id, original) {
       let personId = select.value;
       if (personId === NEW) {
         select.value = '';
-        const record = await askPerson();
+        const record = await askPerson(known('people'));
         if (!record) return;
-        if (!known('people').some(p => p.id === record.id)) added.people.push(record);
+        added.people = pendingPerson(added.people, record, ROLES[key]);
         personId = record.id;
       }
       if (personId && !chosen[key].includes(personId)) chosen[key] = [...chosen[key], personId];
-      draw();
+      // Every picker: a role just added may put the person in another list too.
+      for (const redraw of draws) redraw();
+      showSafety();
       keep();
     });
     draw();
     return el('div', { class: 'field wide' }, el('span', {}, label), list, select);
   };
 
+  // Asked for while there is simulated instrument time, and never hidden once one is named.
+  const simInst = hoursField('simInst');
+  const safetyPilot = peopleField('safetyPilotIds', 'Safety pilot');
+  safetyPilot.append(el('p', { class: 'note' }, 'Who was safety pilot while you flew under the hood.'));
+  const showSafety = () => {
+    safetyPilot.hidden = !(parseHours(controls.simInst.value) > 0 || chosen.safetyPilotIds.length
+      || initial.safetyPilotIds.length);
+  };
+  controls.simInst.addEventListener('input', showSafety);
+  showSafety();
+
+  // Passengers stay free text; names used before are offered under the box.
   const passengers = input('passengers', textInput('passengers'));
+  // Set from a keyboard pick until the box is typed in or left.
+  let picked = false;
+  const suggestions = el('div', { class: 'chips suggestions', role: 'group', 'aria-label': 'Passenger suggestions' });
+  const showSuggestions = () => suggestions.replaceChildren(
+    ...passengerSuggestions(draft.ctx.book.flights, passengers.value).map(({ name, text }) => el('button', {
+      type: 'button', class: 'chip', 'data-passenger': name, 'aria-label': `Add passenger ${name}`,
+      // The box keeps the focus, and a phone its keyboard.
+      onmousedown: event => event.preventDefault(),
+      onclick: event => {
+        passengers.value = text;
+        showSuggestions();
+        // Pressed from the keyboard, the button is gone: back to the box.
+        if (event.detail === 0) {
+          passengers.focus();
+          picked = true;
+        }
+      },
+    }, `+ ${name}`)));
+  passengers.addEventListener('input', () => {
+    picked = false;
+    showSuggestions();
+  });
+  passengers.addEventListener('blur', () => { picked = false; });
+  // A held or second Enter after a pick must not go on to save the flight from the box, and a held one
+  // must not press more names.
+  for (const node of [passengers, suggestions]) {
+    node.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && (event.repeat || picked)) event.preventDefault();
+    });
+  }
+  showSuggestions();
   const notes = input('notes', el('textarea', { name: 'notes', rows: 3 }));
   // Shown only if the logbook file asks for it. Hidden, the flight keeps what it has.
   const offered = correctionOffered(ctx.book);
@@ -312,7 +364,7 @@ function build(ctx, id, original) {
 
   const read = () => ({
     ...Object.fromEntries(Object.entries(controls).map(([key, node]) => [key, node.value])),
-    instructorIds: [...chosen.instructorIds], studentIds: [...chosen.studentIds],
+    ...Object.fromEntries(Object.entries(chosen).map(([key, ids]) => [key, [...ids]])),
     correction: correction.checked ? 'yes' : '',
   });
   let kept = true;
@@ -476,14 +528,15 @@ function build(ctx, id, original) {
     group('Night', ['night', 'nightLdg', 'nightFullStop'],
       hoursField('night'), nightLdg.node, fullStop.node,
       el('p', { class: 'note wide' }, 'Night currency counts only landings recorded here as full stops.')),
-    group('Instrument', ['actInst', 'simInst', 'approaches', 'holding', 'tracking'],
-      hoursField('actInst'), hoursField('simInst'), approaches.node, answer('holding', 'Holding done'),
+    group('Instrument', ['actInst', 'simInst', 'safetyPilotIds', 'approaches', 'holding', 'tracking'],
+      hoursField('actInst'), simInst, safetyPilot, approaches.node, answer('holding', 'Holding done'),
       answer('tracking', 'Course tracking done')),
     group('Instruction received', ['dual', 'instructorIds'],
       hoursField('dual'), peopleField('instructorIds', 'Instructors')),
     group('Instructing', ['cfi', 'studentIds'], cfi, peopleField('studentIds', 'Students')),
     group('SIC and safety pilot', ['sic', 'safety'], hoursField('sic'), hoursField('safety')),
     field('Passengers, separated by commas', passengers),
+    suggestions,
     field('Notes', notes),
     offered && el('label', { class: 'check' }, correction, 'Correction entry (adds to totals, not a flight)'),
     // In the bar that is always on screen, so a refusal is never out of sight.
@@ -495,7 +548,7 @@ function build(ctx, id, original) {
   // As the controls hold it, so that only the pilot's own changes count. Read once the form is built:
   // several controls are made along with it.
   const start = read();
-  draft.dirty = () => !same(read(), start) || Object.values(added).some(list => list.length);
+  draft.dirty = () => !same(read(), start) || hasAdditions(added, draft.ctx.book);
 
   // Put back after `start` was read, so that it counts as the pilot's typing.
   if (restored) {
@@ -507,6 +560,8 @@ function build(ctx, id, original) {
     correction.checked = !!restored.values.correction;
     for (const key of Object.keys(chosen)) chosen[key] = [...restored.values[key] ?? []];
     for (const draw of draws) draw();
+    showSafety();
+    showSuggestions();
     if (restored.picByHand) changedByHand.add('pic');
     dayTouched = !!restored.dayByHand;
     showUnknown();
