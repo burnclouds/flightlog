@@ -1,6 +1,6 @@
 // What the pilot may do on a given day, worked out from flights and dates. No DOM or storage.
-// Nothing is reported as current unless the recorded data shows it. Prior experience is never
-// read: it has no dates to count from.
+// Nothing is reported as current unless the recorded data shows it, given the assumptions about
+// landings that the details state. Prior experience is never read: it has no dates to count from.
 
 import { isFlight } from './model.js';
 
@@ -11,6 +11,8 @@ const LANDINGS_NEEDED = 3;
 const APPROACHES_NEEDED = 6;
 const AIRPLANES = ['SEL', 'MEL', 'SES', 'MES'];
 const ASSUMED = ' Assumes each logged landing was a takeoff and landing flown by you as sole manipulator.';
+const ASSUMED_NIGHT = `${ASSUMED} Every night landing is taken as a full stop within the FAA night period, `
+  + 'unless fewer are recorded as full stops.';
 // Where instrument experience may count toward airplane currency. A simulator counts only if it is
 // an approved device, which is not recorded, so it never proves currency.
 const INSTRUMENT = [...AIRPLANES, 'SIM'];
@@ -68,21 +70,18 @@ function landingsUntil(flights, landings) {
 }
 
 const allLandings = f => count(f.dayLdg) + count(f.nightLdg);
-const provenFullStops = f => Math.min(count(f.nightFullStop), count(f.nightLdg));
-const possibleFullStops = f => (recorded(f.nightFullStop) ? provenFullStops(f) : count(f.nightLdg));
+// Night landings are full stops unless a number is recorded. A recorded 0 means none was.
+const nightFullStops = f => (
+  recorded(f.nightFullStop) ? Math.min(count(f.nightFullStop), count(f.nightLdg)) : count(f.nightLdg));
 
-function landingItem(key, label, until, today, detail) {
+function landingItem(key, label, until, today, detail, needed = 'landings') {
   return until ? dated(key, label, until, today, detail)
-    : item(key, label, 'expired', null, `Fewer than 3 landings recorded. ${detail}`);
+    : item(key, label, 'expired', null, `Fewer than 3 ${needed} recorded. ${detail}`);
 }
 
 function nightItem(key, label, flights, today, detail) {
-  const proven = landingsUntil(flights, provenFullStops);
-  const possible = landingsUntil(flights, possibleFullStops);
-  if ((!proven || proven < today) && possible >= today) {
-    return unknown(key, label, `Night full stops are not recorded on some flights. ${detail}`);
-  }
-  return landingItem(key, label, proven, today, detail);
+  return landingItem(key, label, landingsUntil(flights, nightFullStops), today, detail,
+    'full-stop night landings');
 }
 
 function passengerItems(flown, today) {
@@ -94,19 +93,19 @@ function passengerItems(flown, today) {
     if (!recent.length) continue;
     const flights = inClass.map(({ flight }) => flight);
     const tailwheel = recent.some(({ aircraft }) => aircraft.tw);
-    const note = `${ASSUMED} Covers nosewheel airplanes only: tailwheel needs the full-stop tailwheel rows.`;
+    const noseOnly = ' Covers nosewheel airplanes only: tailwheel needs the full-stop tailwheel rows.';
 
     items.push(landingItem(`passengers:${category}`, `Passengers ${category}`,
-      landingsUntil(flights, allLandings), today, `3 landings in 90 days.${note}`));
+      landingsUntil(flights, allLandings), today, `3 landings in 90 days.${ASSUMED}${noseOnly}`));
     items.push(nightItem(`night:${category}`, `Night passengers ${category}`,
-      flights, today, `3 full-stop night landings in 90 days.${note}`));
+      flights, today, `3 full-stop night landings in 90 days.${ASSUMED_NIGHT}${noseOnly}`));
 
     if (tailwheel) {
       const twFlights = inClass.filter(({ aircraft }) => aircraft.tw).map(({ flight }) => flight);
       items.push(unknown(`passengers:${category}-TW`, `Passengers ${category} tailwheel`,
         `Tailwheel needs full-stop landings, which are not recorded for day landings.${ASSUMED}`));
       items.push(nightItem(`night:${category}-TW`, `Night passengers ${category} tailwheel`,
-        twFlights, today, `3 full-stop night landings in tailwheel airplanes in 90 days.${ASSUMED}`));
+        twFlights, today, `3 full-stop night landings in tailwheel airplanes in 90 days.${ASSUMED_NIGHT}`));
     }
   }
   return items;

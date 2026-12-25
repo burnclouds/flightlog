@@ -1,8 +1,9 @@
 // The flight list: filter, filtered totals, and editing or deleting a row.
 
 import { el, dialog, hours } from './dom.js';
-import { dateText, FIGURES, figures } from '../view.js';
+import { dateText, FIGURES, figures, detailFacts } from '../view.js';
 import { listFlights, isFiltered } from '../flightlist.js';
+import { readZone } from '../zones.js';
 import { remove } from '../merge.js';
 import { discardDraft } from './entry.js';
 import { offerAirport } from './records.js';
@@ -11,12 +12,6 @@ import { airportWarnings, isFlight } from '../model.js';
 const PAGE = 50;
 const SHOWN = [['total', 'Total'], ['pic', 'PIC'], ['night', 'Night'], ['xc', 'Cross-country'],
   ['instrument', 'Instrument']];
-const DETAILS = [['night', 'Night'], ['pic', 'PIC'], ['sic', 'SIC'], ['safety', 'Safety pilot'],
-  ['actInst', 'Actual instrument'], ['simInst', 'Simulated instrument'], ['dual', 'Dual received'],
-  ['cfi', 'Instruction given']];
-const COUNTED = [['dayLdg', 'Day landings'], ['nightLdg', 'Night landings'], ['nightFullStop', 'Night full stops'],
-  ['approaches', 'Approaches']];
-
 // Kept while the pilot visits other pages.
 let filter = {};
 let limit = PAGE;
@@ -38,21 +33,19 @@ async function deleteFlight(ctx, flight, title) {
   await ctx.commit(latest => (latest.flights.some(f => f.id === flight.id) ? remove(latest, flight.id) : null));
 }
 
-function row(ctx, flight, { unknown, figure, tails, names }) {
+// Read at each use: reading the property itself can throw.
+const storage = () => window.localStorage;
+
+const factList = facts => el('dl', { class: 'facts' }, facts.map(([label, value]) => el('div', {},
+  el('dt', {}, label), el('dd', {}, value))));
+const factGroup = ({ title, facts, closed }) => (closed
+  ? el('details', { class: 'fact-group' }, el('summary', {}, title), factList(facts))
+  : el('section', { class: 'fact-group' }, el('h3', {}, title), factList(facts)));
+
+function row(ctx, flight, { unknown, figure, tails }) {
   const tail = tails.get(flight.aircraftId) ?? 'Unknown aircraft';
   const route = `${flight.from || '?'} to ${flight.to || '?'}`;
   const title = `${dateText(flight.date)}, ${tail}, ${route}`;
-  const facts = () => [
-    ...DETAILS.filter(([key]) => flight[key]).map(([key, label]) => [label, hours(flight[key])]),
-    ...COUNTED.filter(([key]) => flight[key]).map(([key, label]) => [label, String(flight[key])]),
-    ...[['Holding', flight.holding], ['Course tracking', flight.tracking]]
-      .filter(([, value]) => value).map(([label]) => [label, 'Yes']),
-    ['Instructors', (flight.instructorIds ?? []).map(id => names.get(id) ?? id).join('; ')],
-    ['Students', (flight.studentIds ?? []).map(id => names.get(id) ?? id).join('; ')],
-    ['Safety pilot name', (flight.safetyPilotIds ?? []).map(id => names.get(id) ?? id).join('; ')],
-    ['Passengers', (flight.passengers ?? []).join(', ')],
-    ['Notes', flight.notes],
-  ].filter(([, value]) => value);
   const more = el('div', { class: 'row-more' });
   const details = el('details', { 'data-flight': flight.id },
     el('summary', {},
@@ -68,8 +61,7 @@ function row(ctx, flight, { unknown, figure, tails, names }) {
   details.addEventListener('toggle', () => {
     if (!details.open || more.childElementCount) return;
     more.append(
-      el('dl', { class: 'facts' }, facts().map(([label, value]) => el('div', {},
-        el('dt', {}, label), el('dd', {}, value)))),
+      ...detailFacts(flight, ctx.book, readZone(storage)).map(factGroup),
       el('div', { class: 'row-actions' },
         [flight.from, flight.to].filter((airport, i, both) => airport && both.indexOf(airport) === i
           && airportWarnings({ from: airport }, ctx.book).length).map(airport => el('button', {
@@ -92,7 +84,6 @@ export function render(root, ctx, params) {
   const { book } = ctx;
   const figure = FIGURES.find(f => f.key === params.figure);
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
-  const names = new Map(book.people.map(p => [p.id, p.name]));
   const results = el('div', { class: 'results' });
   const heading = el('summary', {}, 'Filter');
 
@@ -115,7 +106,7 @@ export function render(root, ctx, params) {
         + 'experience, which has no flights to list.'),
       n === 0 && el('p', {}, filtered ? 'No flight matches this filter.' : 'No flights yet. Use New flight to add one.'),
       el('ul', { class: 'rows' }, list.flights.slice(0, limit).map(flight => row(ctx, flight, {
-        unknown: list.unknown.has(flight.id), figure, tails, names,
+        unknown: list.unknown.has(flight.id), figure, tails,
       }))),
       n > limit && el('button', {
         type: 'button', class: 'button more', 'data-action': 'show-more',

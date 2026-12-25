@@ -58,6 +58,15 @@ export function derive(flight, book) {
   };
 }
 
+const FULL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
+
+// Hours from takeoff to landing, or null when the two times do not say.
+export function airborne({ timeOff, timeOn }) {
+  if (![timeOff, timeOn].every(time => FULL_TIME.test(String(time ?? '')))) return null;
+  const time = (Date.parse(timeOn) - Date.parse(timeOff)) / 3600000;
+  return time >= 0 ? time : null;
+}
+
 // from and to are dates, inclusive; airport matches either end of a leg.
 export function filterFlights(book, { from, to, aircraftId, airport } = {}) {
   const resolve = code => findAirport(book.airports, code)?.code ?? code;

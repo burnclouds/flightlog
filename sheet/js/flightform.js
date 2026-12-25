@@ -9,7 +9,7 @@ import { nextUpdated, possibleDuplicates } from './merge.js';
 
 export const HOURS = {
   total: 'Total', pic: 'PIC', night: 'Night', actInst: 'Actual instrument', simInst: 'Simulated instrument',
-  dual: 'Dual received', cfi: 'Instruction given', sic: 'SIC', safety: 'Hours as safety pilot',
+  dual: 'Instruction received', cfi: 'Instruction given', sic: 'SIC', safety: 'Hours as safety pilot',
 };
 export const COUNTS = {
   dayLdg: 'Day landings', nightLdg: 'Night landings', nightFullStop: 'Night full stops', approaches: 'Approaches',
@@ -21,7 +21,11 @@ const PEOPLE = Object.keys(ROLES);
 export const code = text => String(text ?? '').replace(/\s+/g, '').toUpperCase();
 const squash = text => String(text ?? '').trim().replace(/\s+/g, ' ');
 // By the permanent ID: `source` becomes `app` on the first edit.
-const fromSheet = flight => !!flight?.id?.startsWith('gs:');
+export const fromSheet = flight => !!flight?.id?.startsWith('gs:');
+
+// Night landings with night time blank or 0. Hours that cannot be read are refused on saving instead.
+export const nightWithoutTime = ({ nightLdg, night }) => (
+  Number(nightLdg) > 0 && (night.trim() === '' || parseHours(night) === 0));
 
 export function formValues(flight) {
   const values = {
@@ -139,16 +143,18 @@ export const duplicatesOf = (flight, book) => (
 
 // New aircraft, airports and people. The IDs are the importer's, so both name a thing alike.
 // Each returns {record} without a change time, or {problem}.
-export function makeAircraft({ tail, model, category, rg, hp, tw }, aircraft = []) {
+// `details` is what readAircraft made of the extra details.
+export function makeAircraft({ tail, model, category, rg, hp, tw, details }, aircraft = []) {
   const name = squash(tail).toUpperCase();
   if (!name) return { problem: 'Enter the tail number.' };
   const have = aircraft.find(a => a.id === `ac:${name}` || a.tail?.toUpperCase() === name);
   if (have) return { problem: `${have.tail} is already in your logbook.`, existing: have };
   if (!category) return { problem: 'Choose the category and class.' };
+  if (details?.problems.length) return { problem: details.problems.join(' ') };
   return {
     record: {
       id: `ac:${name}`, tail: name, model: squash(model), category, rg: !!rg, hp: !!hp, tw: !!tw,
-      annualDate: '', ifrCertDate: '',
+      annualDate: '', ifrCertDate: '', ...details?.patch,
     },
   };
 }
@@ -182,10 +188,11 @@ function position(lat, lon) {
 }
 
 // Edits of a record already there. Each returns {values, confirm} holding only what was changed, so
-// that the rest keeps its full precision, or {problem}. The code or tail number is not editable.
-export function airportEdit(record, { name, state, lat, lon }) {
+// that the rest keeps its full precision, or {problem}. The code or tail number is not editable. An
+// aircraft edit also returns `unset`, the details to take away.
+export function airportEdit(record, { name, state, lat, lon, start }) {
   const values = {};
-  if (squash(name) !== squash(record.name)) values.name = squash(name);
+  if (name !== start?.name && squash(name) !== squash(record.name)) values.name = squash(name);
   if (code(state) !== code(record.state)) values.state = code(state);
   const moved = [['lat', lat], ['lon', lon]].filter(([key, text]) => String(text).trim() !== String(record[key] ?? ''));
   if (moved.length) {
@@ -197,18 +204,21 @@ export function airportEdit(record, { name, state, lat, lon }) {
   return { values, confirm: touched ? oddPosition({ ...record, ...values }) : null };
 }
 
-export function aircraftEdit(record, { model, category, rg, hp, tw }) {
+// `start.model` is what the model box held: a box drops line breaks, which is no change by the pilot.
+export function aircraftEdit(record, { model, category, rg, hp, tw, details, start }) {
   const values = {};
-  if (squash(model) !== squash(record.model)) values.model = squash(model);
+  if (model !== start?.model && squash(model) !== squash(record.model)) values.model = squash(model);
   if (category !== (record.category ?? '')) {
     if (!category) return { problem: 'Choose the category and class.' };
     values.category = category;
   }
   for (const [key, on] of Object.entries({ rg, hp, tw })) if (!!on !== !!record[key]) values[key] = !!on;
-  return { values, confirm: null };
+  if (details?.problems.length) return { problem: details.problems.join(' ') };
+  Object.assign(values, details?.patch);
+  return { values, unset: details?.unset ?? [], confirm: null };
 }
 
-// "Sample, Sam" and "Sam Sample" give the same text.
+// "Sample, Tam" and "Tam Sample" give the same text.
 const firstLast = name => {
   const parts = squash(name).toLowerCase().split(',');
   return parts.length === 2 ? squash(`${parts[1]} ${parts[0]}`) : parts.join(',');
@@ -305,6 +315,33 @@ function missing(book, flight, added) {
   return Object.fromEntries(Object.keys(used).map(list => [
     list, added[list].filter(record => used[list](record) && !known[list](record)),
   ]));
+}
+
+// What was typed for a record: not what the app fills in, nor a box left empty or unticked.
+const UNTYPED = new Set(['id', 'source', 'updated', 'tail', 'code', 'aliases']);
+const typedIn = record => Object.entries(record).filter(([key, value]) => (
+  !UNTYPED.has(key) && value !== '' && !(['rg', 'hp', 'tw'].includes(key) && value === false)));
+
+// What saveFlight with these would not store of the waiting aircraft and airports, as [{name, held,
+// fields: [[key, value]]}]. `held` is true where the book already has the record, which is kept as it
+// is, and false for one the flight does not use. `added.listed` names the airports added from the public
+// list with nothing typed: one of those left unused is not reported.
+export function notStored(book, { id, patch, unset, added }) {
+  const flight = candidate(book.flights.find(f => f.id === id), { patch, unset }, id);
+  const differing = (record, held) => typedIn(record).filter(([key, value]) => !same(value, held?.[key]));
+  const aircraft = added.aircraft.map(record => {
+    const held = book.aircraft.find(a => a.id === record.id);
+    if (record.id === flight.aircraftId && !held) return null;
+    return { name: record.tail, held: !!held, fields: differing(record, held) };
+  });
+  const listed = new Set(added.listed);
+  const airports = added.airports.map(record => {
+    const held = book.airports.find(a => a.id === record.id) ?? findAirport(book.airports, record.code);
+    const used = [flight.from, flight.to].some(c => findAirport([record], c));
+    if (used ? !held : listed.has(record.id)) return null;
+    return { name: record.code, held: !!held, fields: differing(record, held) };
+  });
+  return [...aircraft, ...airports].filter(found => found?.fields.length);
 }
 
 // The app's own record, with a time after the deletion, if there was one, or the merge would drop

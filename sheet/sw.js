@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = '73702593306d';
+const VERSION = 'd1cf5f932d29';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -15,27 +15,42 @@ const FILES = [
   'data/LICENSE-us-atlas.txt',
   'data/sample-logbook.json',
   'data/us-states.json',
+  'exchange/export.js',
+  'exchange/index.html',
+  'exchange/main.js',
+  'exchange/parts.js',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'js/airports.js',
   'js/calc.js',
+  'js/csv.js',
   'js/currency.js',
+  'js/customform.js',
+  'js/detailform.js',
   'js/draft.js',
   'js/drive.js',
   'js/drivebook.js',
+  'js/exchange.js',
+  'js/exchangeview.js',
+  'js/fields.js',
   'js/files.js',
   'js/flightform.js',
   'js/flightlist.js',
+  'js/garmin.js',
   'js/history.js',
+  'js/labels.js',
   'js/main.js',
   'js/map.js',
   'js/merge.js',
   'js/model.js',
+  'js/notmine.js',
   'js/reports.js',
+  'js/rows.js',
   'js/sample.js',
   'js/store.js',
   'js/update.js',
   'js/view.js',
+  'js/zones.js',
   'js/ui/airport.js',
   'js/ui/charts.js',
   'js/ui/dom.js',
@@ -47,6 +62,7 @@ const FILES = [
   'js/ui/map.js',
   'js/ui/records.js',
   'js/ui/reports.js',
+  'js/ui/rowtable.js',
   'js/ui/summary.js',
 ];
 
@@ -149,7 +165,11 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   url.hash = '';
-  if (request.mode === 'navigate') url.search = '';
+  if (request.mode === 'navigate') {
+    url.search = '';
+    // The one page in a folder of its own.
+    if (url.href === address('exchange/')) url.href = address('exchange/index.html');
+  }
   if (!listed.has(url.href)) return;
   if (url.href === address(SETTINGS)) {
     event.respondWith(caches.open(CACHE).then(fetchSettings));

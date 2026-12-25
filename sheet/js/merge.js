@@ -1,19 +1,23 @@
 // Merging two copies of one logbook. Pure functions: inputs are never changed.
 // Records are taken whole, never combined field by field.
 
-import { LISTS, findAirport, kForm } from './model.js';
+import { LISTS, findAirport, isFlight, kForm } from './model.js';
 
 const RECORD_LISTS = LISTS.filter(list => list !== 'deleted');
 
 // Allows for floating-point error: 2.2 - 2 is a little more than 0.2.
 const DUPLICATE_HOURS = 0.2 + 1e-9;
 
+// Every kind of time an entry can hold, but for the planned.
+const TIMES = ['total', 'night', 'pic', 'sic', 'safety', 'actInst', 'simInst', 'dual', 'cfi', 'picus', 'ifr',
+  'examiner', 'nvg', 'simTime', 'groundReceived', 'groundGiven'];
+
 const isNewer = (a, b) => Date.parse(a.updated) > Date.parse(b.updated);
 
 const isBlank = book => LISTS.every(list => book[list].length === 0) && Date.parse(book.pilot.updated) === 0;
 
 // Same value, whatever the key order. A missing key differs from any value.
-function same(a, b) {
+export function same(a, b) {
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return a === b;
   const keys = Object.keys(a);
   return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length
@@ -122,14 +126,30 @@ export function remove(book, id, now) {
 const airportName = (code, airports) => (
   findAirport(airports, code)?.code ?? (code?.length === 4 ? kForm(code) ?? code : code));
 
+// Whether two flights were brought in from one Garmin entry. Whatever was edited since, they are one flight twice.
+function sameEntry({ imported: a }, { imported: b }) {
+  if (!a || !b) return false;
+  if (a.garmin && a.garmin === b.garmin) return true;
+  const [row, other] = [a.garminRow, b.garminRow];
+  return !!row?.Date && row.Date === other?.Date && row['Time Off'] === other['Time Off'] && same(row, other);
+}
+
+// Whether the hours let two entries of one leg be the same. A correction is not a flight, and several of one day
+// often differ only in their hours.
+function sameHours(a, b) {
+  if (isFlight(a) !== isFlight(b)) return false;
+  if (isFlight(a)) return Math.abs(a.total - b.total) <= DUPLICATE_HOURS;
+  return TIMES.every(key => Math.abs((a[key] ?? 0) - (b[key] ?? 0)) <= 1e-9);
+}
+
 export function possibleDuplicates(flights, airports = []) {
-  const same = (a, b) => airportName(a, airports) === airportName(b, airports);
+  const sameAirport = (a, b) => airportName(a, airports) === airportName(b, airports);
   const sameLeg = (a, b) => a.date === b.date && a.aircraftId === b.aircraftId
-    && same(a.from, b.from) && same(a.to, b.to);
+    && sameAirport(a.from, b.from) && sameAirport(a.to, b.to);
   const pairs = [];
   flights.forEach((a, i) => {
     for (const b of flights.slice(i + 1)) {
-      if (sameLeg(a, b) && Math.abs(a.total - b.total) <= DUPLICATE_HOURS) pairs.push([a.id, b.id]);
+      if (sameEntry(a, b) || (sameLeg(a, b) && sameHours(a, b))) pairs.push([a.id, b.id]);
     }
   });
   return pairs;

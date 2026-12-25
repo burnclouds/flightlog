@@ -46,6 +46,7 @@ button:disabled { cursor: progress; opacity: .55; }
   color: var(--blue);
   font-weight: 600;
 }
+a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .button.primary { background: var(--blue); color: #fff; }
 .link { border: 0; padding: 0; background: none; color: var(--blue); text-decoration: underline; }
 
@@ -58,6 +59,7 @@ h1 { font-size: 1.6rem; letter-spacing: .01em; }
 .target { margin: 0; flex-basis: 100%; text-align: right; color: var(--ink-soft); font-size: .85rem; }
 .unshared.pending { color: var(--magenta); font-weight: 600; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
+[data-action='exchange'] { grid-column: 1 / -1; }
 .actions.can-share [data-action='Share'] { order: -1; }
 .drive { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; }
 .drive .button { flex: 1 1 8rem; overflow-wrap: anywhere; }
@@ -113,7 +115,7 @@ main { max-width: 72rem; margin: 0 auto; padding: 1rem; display: grid; grid-temp
 .lamp-until { font-family: var(--figures); font-size: 1.05rem; }
 .lamp-detail { color: var(--dim); font-size: .82rem; line-height: 1.35; }
 
-.ledger, .pilot, .form8710, .flights, .history, .reports, .entry, .first-run { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 1rem; }
+.ledger, .pilot, .form8710, .flights, .history, .reports, .entry, .exchange, .first-run { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 1rem; }
 
 /* Totals: ruled like a logbook page */
 .grand-total, .figure {
@@ -185,6 +187,10 @@ legend { font-family: var(--figures); font-weight: 700; }
 .pair.dated { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 .5rem; }
 .pair.dated input { padding-inline: .25rem; }
 .field.big input { min-height: 56px; font-family: var(--figures); font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.copy-field { display: flex; align-items: flex-end; gap: .25rem; min-width: 0; }
+.copy-field .field { flex: 1; }
+.button.copy { flex: 0 0 44px; padding: 0; font-size: 1.2rem; }
+.copy-field.big .button.copy { min-height: 56px; }
 .stepper { display: flex; gap: .35rem; }
 .stepper { max-width: 17rem; }
 .stepper input { padding-inline: .25rem; text-align: center; font-family: var(--figures); font-size: 1.25rem; min-width: 0; }
@@ -193,7 +199,22 @@ legend { font-family: var(--figures); font-weight: 700; }
 summary { cursor: pointer; }
 .group > summary, .filter > summary { min-height: 44px; padding: .6rem .75rem; font-family: var(--figures); font-size: 1.1rem; font-weight: 700; color: var(--blue); }
 .group-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; padding: 0 .75rem .75rem; align-items: end; }
-.group-fields .wide, .group-fields .count-field, .checks { grid-column: 1 / -1; }
+.group-fields .wide, .group-fields .count-field, .checks, .fields > .group { grid-column: 1 / -1; }
+/* A clock time with the date it falls on beside it. */
+.time-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; align-items: end; }
+.time-date { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 .75rem; min-height: 44px; font-size: .9rem; }
+.time-date[hidden], .time-date [hidden] { display: none; }
+.time-date .link { min-height: 32px; }
+.time-date input { width: 100%; min-height: 44px; padding: .4rem .25rem; font-size: 1rem; border: 1px solid #8a9bab; border-radius: 6px; background: var(--sheet); }
+/* Approaches and people: two or three boxes to a line. */
+.table-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 .5rem; align-items: end; padding: .4rem 0 .6rem; border-top: 1px solid var(--rule); }
+.table-row > * { grid-column: span 3; }
+.table-row > .row-title, .table-row > .others, .table-row > .cell-email { grid-column: 1 / -1; }
+.table-row > .cell-runway, .table-row > .cell-count, .table-row > .cell-suffix { grid-column: span 2; }
+.table-row > .button { justify-self: end; margin-top: .5rem; }
+.table-row > .check { margin-top: .5rem; }
+.row-title { margin: 0; font-weight: 700; font-size: .9rem; }
+.field input[readonly] { background: var(--paper); }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .chips:not(:empty) { margin-bottom: .35rem; }
 .suggestions { margin-top: .35rem; }
@@ -240,6 +261,13 @@ summary { cursor: pointer; }
 .row-flag { grid-column: 1 / -1; color: #7a4a00; font-size: .9rem; font-weight: 600; }
 .row-more { padding: 0 .1rem .75rem; }
 .row-more .facts { margin-top: 0; }
+.row-more .facts div { flex-wrap: wrap; gap: 0 .75rem; }
+.row-more .facts dd { margin-left: auto; max-width: 100%; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.row-more .facts dt { min-width: 0; overflow-wrap: anywhere; }
+.fact-group { margin-top: .75rem; }
+.fact-group h3, .rows .fact-group > summary { margin: 0; font-family: var(--figures); font-size: 1.05rem; font-weight: 700; color: var(--blue); }
+.rows .fact-group > summary { display: list-item; list-style: revert; min-height: 44px; padding: .6rem .1rem; }
+.rows .fact-group > summary::-webkit-details-marker { display: revert; }
 .row-actions { display: flex; gap: .5rem; margin-top: .75rem; }
 .more { width: 100%; margin-top: .75rem; }
 
@@ -472,3 +500,39 @@ table.log { table-layout: fixed; width: 255mm; font: 6.5pt/2.7mm Arial, 'Liberat
 /* The list of Drive files, in a dialog: one large button to a file. */
 .drive-files { list-style: none; margin: .75rem 0; padding: 0; display: grid; gap: .5rem; }
 .drive-file { display: grid; gap: .15rem; width: 100%; text-align: left; justify-items: start; overflow-wrap: anywhere; padding-block: .5rem; }
+
+/* Garmin import and export: a page of its own, one block to an entry or flight. */
+.modes { display: flex; gap: .25rem; border-bottom: 1px solid var(--rule); }
+.modes .tab[aria-pressed='true'] { border-bottom-color: var(--magenta); color: var(--ink); font-weight: 700; }
+.export { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.export > div:empty { display: none; }
+.range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; max-width: 30rem; margin-top: .6rem; }
+.exchange .entry-actions { z-index: 1; }
+.exchange .count { flex: 1 0 100%; max-width: none; margin: 0; }
+main > div:empty { display: none; }
+.file-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; margin-top: .6rem; }
+.file-row p { margin: 0; overflow-wrap: anywhere; }
+.imports { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.imports > li { padding: .6rem 0 .8rem; border-bottom: 1px solid var(--rule); }
+.imports .check { font-family: var(--figures); font-size: 1.1rem; font-weight: 700; }
+.imports .check input { flex: none; }
+.import-head, .not-mine li { display: flex; justify-content: space-between; align-items: center; gap: .5rem .75rem; }
+.import-head .button, .not-mine .button { flex: none; }
+.differences, .later { list-style: none; margin: .5rem 0 0; padding: 0; }
+.differences:empty { display: none; }
+.differences li { display: flex; justify-content: space-between; align-items: center; gap: .3rem .75rem; padding: .3rem .7rem; margin-bottom: .3rem; }
+.imports > li > .differences li { border-left: 4px solid #a86400; background: #fff4de; }
+.differences li > div { min-width: 0; overflow-wrap: anywhere; }
+.differences .button { flex: none; min-width: 6.5rem; }
+.differences [aria-disabled='true'], [data-action='accept-all'][aria-disabled='true'] { border-color: var(--rule); color: var(--ink-soft); cursor: default; }
+.later li { padding: .3rem 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.later p { margin: .2rem 0; }
+.exchange summary { min-height: 44px; padding: .6rem 0; color: var(--blue); }
+.not-mine { list-style: none; margin: 0; padding: 0; }
+.not-mine li { padding: .3rem 0; border-top: 1px solid var(--rule); }
+.not-mine span { min-width: 0; overflow-wrap: anywhere; }
+.imports p { margin: .2rem 0; }
+.imports .facts { margin-top: 0; }
+.imports .facts dd { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.import-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
+@media (min-width: 40rem) { .import-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

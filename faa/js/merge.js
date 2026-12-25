@@ -13,7 +13,7 @@ const isNewer = (a, b) => Date.parse(a.updated) > Date.parse(b.updated);
 const isBlank = book => LISTS.every(list => book[list].length === 0) && Date.parse(book.pilot.updated) === 0;
 
 // Same value, whatever the key order. A missing key differs from any value.
-function same(a, b) {
+export function same(a, b) {
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return a === b;
   const keys = Object.keys(a);
   return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length

@@ -75,7 +75,7 @@ export async function openBooks(env = globalThis) {
   }));
 }
 
-function download(env, name, text, type) {
+export function download(env, name, text, type) {
   const url = env.URL.createObjectURL(new env.Blob([text], { type }));
   const link = env.document.createElement('a');
   link.href = url;

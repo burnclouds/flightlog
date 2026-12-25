@@ -72,8 +72,10 @@ export function askAirport(entered, airports) {
 // Resolves to the changed values, or null.
 export function editAirport(record) {
   const fields = airportFields(() => record.code, record);
+  // As the box itself holds it: a box drops line breaks.
+  const start = { name: fields.values().name };
   return ask(`Edit ${record.code}`, fields.nodes, () => {
-    const edit = airportEdit(record, fields.values());
+    const edit = airportEdit(record, { ...fields.values(), start });
     return edit.problem ? edit : { record: edit.values, confirm: edit.confirm };
   }, { action: 'Keep changes' });
 }

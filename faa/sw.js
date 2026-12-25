@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = 'aa816437dd5f';
+const VERSION = 'f6354ce401d0';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -20,23 +20,28 @@ const FILES = [
   'js/airports.js',
   'js/calc.js',
   'js/currency.js',
+  'js/customform.js',
+  'js/detailform.js',
   'js/draft.js',
   'js/drive.js',
   'js/drivebook.js',
+  'js/fields.js',
   'js/files.js',
   'js/flightform.js',
   'js/flightlist.js',
   'js/history.js',
-  'js/reports.js',
-  'js/ui/reports.js',
+  'js/labels.js',
   'js/main.js',
   'js/map.js',
   'js/merge.js',
   'js/model.js',
+  'js/reports.js',
+  'js/rows.js',
   'js/sample.js',
   'js/store.js',
   'js/update.js',
   'js/view.js',
+  'js/zones.js',
   'js/ui/airport.js',
   'js/ui/charts.js',
   'js/ui/dom.js',
@@ -47,6 +52,8 @@ const FILES = [
   'js/ui/history.js',
   'js/ui/map.js',
   'js/ui/records.js',
+  'js/ui/reports.js',
+  'js/ui/rowtable.js',
   'js/ui/summary.js',
 ];
 

@@ -45,6 +45,22 @@ export const field = (label, control, cls = '') => (
 
 export const textInput = (name, attrs = {}) => el('input', { type: 'text', name, autocomplete: 'off', ...attrs });
 
+// Puts the total's text in another hours box, with the event typing would raise. An empty total does nothing.
+export function copyTotal(total, input) {
+  if (total.value.trim() === '') return;
+  input.value = total.value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// An hours field with a button beside it that copies the total into it. The button is outside the field's
+// label, which would otherwise take it for the thing labelled.
+export const copyField = (label, input, total, cls = '') => el('div', { class: `copy-field ${cls}` },
+  field(label, input, cls),
+  el('button', {
+    type: 'button', class: 'button copy', 'data-copy-total': input.name, 'aria-label': `Copy total to ${label}`,
+    title: 'Copy total', onclick: () => copyTotal(total, input),
+  }, '←'));
+
 // A small form in a window of its own. `make` returns {record}, {problem} or both a record and a
 // reason to `confirm`, which takes a second press. A problem naming an `existing` record offers to
 // edit it, if `offerEdit`. Resolves to the record, {existing}, or null.

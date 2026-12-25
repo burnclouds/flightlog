@@ -1,8 +1,13 @@
 // What the screens show, worked out from the book. No DOM or storage.
 
-import { totals, report8710, derive } from './calc.js';
-import { nextUpdated, possibleDuplicates } from './merge.js';
+import { totals, report8710, derive, airborne } from './calc.js';
+import { nextUpdated, possibleDuplicates, same as alike } from './merge.js';
 import { ROLES } from './model.js';
+import { labelOf, typedText } from './labels.js';
+import { HOURS, fromSheet } from './flightform.js';
+import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from './detailform.js';
+import { APPROACHES, PEOPLE } from './rows.js';
+import { knownZone } from './zones.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CATEGORIES = ['SEL', 'MEL', 'SES', 'MES', 'ROTO', 'SIM'];
@@ -128,20 +133,7 @@ export function report8710View(book) {
   return { title: 'Flightlog FAA: 8710 record of pilot time', columns, warnings };
 }
 
-const LABELS = {
-  date: 'Date', aircraftId: 'Aircraft', from: 'From', to: 'To', dayLdg: 'Day landings', nightLdg: 'Night landings',
-  nightFullStop: 'Night full stops', approaches: 'Approaches', holding: 'Holding', tracking: 'Tracking',
-  total: 'Total', night: 'Night', pic: 'PIC', sic: 'SIC', safety: 'Safety pilot', actInst: 'Actual instrument',
-  simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', instructorIds: 'Instructors',
-  studentIds: 'Students', safetyPilotIds: 'Safety pilot name',
-  student: 'Student', instructor: 'Instructor', safetyPilot: 'Safety pilot', passengers: 'Passengers', notes: 'Notes', correction: 'Correction', note: 'Note', tail: 'Tail number',
-  model: 'Model', category: 'Category', rg: 'Retractable gear', hp: 'High performance', tw: 'Tailwheel',
-  annualDate: 'Annual', ifrCertDate: 'IFR certification', code: 'Code', name: 'Name', state: 'State',
-  lat: 'Latitude', lon: 'Longitude', aliases: 'Other codes', birthDate: 'Birth date', medicalDate: 'Medical date',
-  medicalClass: 'Medical class', flightReviewDate: 'Flight review', ipcDate: 'IPC date',
-  instrumentConfirmedDate: 'Date I was last legally instrument current', cfiExpires: 'CFI expiry',
-  certificates: 'Certificates', ratings: 'Ratings', endorsements: 'Endorsements',
-};
+export { labelOf };
 
 const RECORD_LISTS = ['aircraft', 'airports', 'people', 'flights', 'prior'];
 
@@ -195,25 +187,47 @@ export function parseList(text, original = {}) {
   return { value: Object.fromEntries(entries), problem: null };
 }
 
-function shown(key, value, books) {
+// Everything in one entry of a list, such as an approach, so that no change inside it goes unseen.
+function itemText(item) {
+  if (item === null || typeof item !== 'object') return String(item);
+  return Object.entries(item).filter(([, value]) => value !== '' && value !== null && value !== undefined)
+    .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join(', ');
+}
+
+// A field's value as text. `books` are where the records it names are looked up.
+export function shown(key, value, books) {
   const found = id => books.map(b => findRecord(b, id)).find(Boolean);
   if (value === undefined || value === null || value === '') return '—';
   if (key === 'aircraftId') return found(value)?.tail ?? value;
   if (Object.hasOwn(ROLES, key)) {
     return value.map(id => found(id)?.name ?? id).join('; ') || '—';
   }
-  if (Array.isArray(value)) return value.join(', ') || '—';
+  if (Array.isArray(value)) {
+    const items = value.map(itemText);
+    return items.join(value.some(item => typeof item === 'object') ? '; ' : ', ') || '—';
+  }
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number') return String(Math.round(value * 1e6) / 1e6);
   if (typeof value === 'object') return formatList(value).replaceAll('\n', '; ') || '—';
   return String(value);
 }
 
+// Two values that differ, as text: exactly as stored if they would look alike on the page, which draws a
+// line break as a space.
+export function pairTexts(key, a, b, books = []) {
+  const texts = [a, b].map(value => shown(key, value, books));
+  const [one, other] = texts.map(text => String(text).replace(/\s+/g, ' ').trim());
+  return one === other ? [a, b].map(value => JSON.stringify(value) ?? '—') : texts;
+}
+
 function differences(before, after, books) {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...keys].filter(key => !['id', 'updated', 'source'].includes(key))
-    .map(key => ({ label: LABELS[key] ?? key, before: shown(key, before[key], books), after: shown(key, after[key], books) }))
-    .filter(field => field.before !== field.after);
+    .filter(key => !alike(before[key], after[key]))
+    .map(key => {
+      const [was, now] = pairTexts(key, before[key], after[key], books);
+      return { label: labelOf(key), before: was, after: now };
+    });
 }
 
 // What merge (or saveBook) changed in `before`. A save's conflicts carry both versions;
@@ -242,12 +256,39 @@ export function newDuplicates(before, after) {
   });
 }
 
-const changed = (record, values, now) => (Object.keys(values ?? {}).length
-  ? { ...record, ...values, source: 'app', updated: nextUpdated(record.updated, now) }
+// The record with `values` set and the keys in `unset` taken away.
+export function withValues(record, values, unset = []) {
+  const next = { ...record, ...values };
+  for (const key of unset) delete next[key];
+  return next;
+}
+
+const changed = (record, values, now, unset = []) => (Object.keys(values ?? {}).length || unset.length
+  ? { ...withValues(record, values, unset), source: 'app', updated: nextUpdated(record.updated, now) }
   : record);
 
+// What of `edits`, begun from the book `from`, would write over a change made elsewhere, or has no record left.
+function editsOverwritten(book, edits, from) {
+  const moved = (name, latest, before, values) => Object.entries(values ?? {})
+    .filter(([key, mine]) => !alike(latest[key], before[key]) && !alike(latest[key], mine))
+    .map(([key, mine]) => `${name}${labelOf(key)} ${nowAndMine(key, latest[key], mine)}`);
+  return [
+    ...moved('', book.pilot, from.pilot, edits.pilot),
+    ...['aircraft', 'airports'].flatMap(list => Object.entries(edits[list] ?? {}).flatMap(([id, values]) => {
+      const [latest, before] = [book, from].map(b => b[list].find(record => record.id === id));
+      const name = before?.tail ?? before?.code ?? id;
+      if (latest) return moved(`${name}: `, latest, before ?? {}, values);
+      const typed = Object.entries(values).map(([key, value]) => typedText(key, value));
+      return [`${name} is no longer in the logbook, yours is ${typed.join(', ')}`];
+    })),
+  ];
+}
+
 // `edits` holds only the fields the pilot changed. Returns the new book, or null if there are none.
-export function applyEdits(book, edits, now = new Date()) {
+// `from` is the book as the pilot's window opened it: a field changed elsewhere since then is not written over.
+export function applyEdits(book, edits, now = new Date(), { from } = {}) {
+  const lost = from ? editsOverwritten(book, edits, from) : [];
+  if (lost.length) throw new Error(changedElsewhere(lost, 'open Profile and dates again'));
   const next = { ...book, pilot: changed(book.pilot, edits.pilot, now) };
   let same = next.pilot === book.pilot;
   for (const list of ['aircraft', 'airports']) {
@@ -257,10 +298,200 @@ export function applyEdits(book, edits, now = new Date()) {
   return same ? null : next;
 }
 
-// The edit for ctx.commit that changes one aircraft or airport.
-export function editRecord(book, list, id, values, now = new Date()) {
-  if (!book[list].some(record => record.id === id)) {
-    throw new Error('It was removed in another tab or by a merge, so the changes were not kept.');
+// The edit for ctx.commit that changes one aircraft or airport. `from` is the record as the pilot's
+// form opened it: a field changed elsewhere since then is not written over.
+export function editRecord(book, list, id, values, now = new Date(), { unset = [], from } = {}) {
+  const latest = book[list].find(record => record.id === id);
+  // The pilot's window has closed by the time of either refusal, so what was in it is said in it.
+  const lost = () => [
+    ...Object.entries(values).map(([key, value]) => typedText(key, value)),
+    ...unset.map(key => `${labelOf(key)} removed`),
+  ].join('; ');
+  if (!latest) {
+    throw new Error(`It was removed in another tab or by a merge, so the changes were not kept. Not saved: ${lost()}.`);
   }
-  return applyEdits(book, { [list]: { [id]: values } }, now);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const moved = from ? [...Object.keys(values), ...unset]
+    .filter(key => !same(latest[key], from[key]) && !same(latest[key], values[key])) : [];
+  if (moved.length) {
+    throw new Error(`${moved.map(labelOf).join(', ')} of ${latest.tail ?? latest.code} changed in another tab `
+      + `or by a merge since you began editing. Not saved: ${lost()}. Edit it again to make these changes.`);
+  }
+  if (!unset.length) return applyEdits(book, { [list]: { [id]: values } }, now);
+  return { ...book, [list]: book[list].map(r => (r === latest ? changed(r, values, now, unset) : r)) };
+}
+
+const quoted = text => (text === '—' ? 'blank' : `“${text}”`);
+
+// Why an edit was refused, after `what` was found changed, and how to go `on`.
+export const changedElsewhere = (what, on = 'open the flight again') => 'Changed in another tab or by a merge since you began editing: '
+  + `${what.join('; ')}. Nothing was saved. Note what you changed, then cancel and ${on}.`;
+
+// "is now “2.5”, yours is “3”", for a value changed elsewhere to `now` and by the pilot to `mine`.
+export function nowAndMine(key, now, mine, books) {
+  const [theirs, own] = pairTexts(key, now, mine, books).map(quoted);
+  return `is now ${theirs}, yours is ${own}`;
+}
+
+// Why an edit of a flight begun from `original` cannot be written onto `latest`: another tab or a merge has
+// changed what it would write over, or what its times are dated by. The lists are left to movedOn in rows.js,
+// and the other columns to readCustom.
+export function overwritten({ patch, unset }, original, latest, books) {
+  if (!original || !latest) return [];
+  const edits = key => Object.hasOwn(patch, key) || unset.includes(key);
+  const changedThere = key => !alike(original[key], latest[key]);
+  const moved = key => changedThere(key) && !(edits(key) && alike(latest[key], patch[key]));
+  const listed = edits('approachList') || changedThere('approachList');
+  const elsewhere = ['approachList', 'crew', 'custom', ...listed ? ['approaches'] : []];
+  const lost = [...Object.keys(patch), ...unset].filter(key => !elsewhere.includes(key) && moved(key));
+
+  const what = lost.map(key => `${labelOf(key)} ${nowAndMine(key, latest[key], patch[key], books)}`);
+  // A new time gets its date from the flight date, the departure airport and the times around it.
+  for (const sequence of SEQUENCES) {
+    const times = sequence.filter(key => Object.hasOwn(patch, key) && !alike(patch[key], latest[key]));
+    if (!times.length) continue;
+    for (const key of ['date', 'from', ...sequence].filter(k => !edits(k) && moved(k))) {
+      const [now, was] = pairTexts(key, latest[key], original[key], books).map(quoted);
+      const dated = times.map(time => `${labelOf(time)}, yours ${quoted(shown(time, patch[time], books))}`);
+      what.push(`${labelOf(key)} is now ${now}, was ${was}, and ${dated.join(', and ')}, is dated by it`);
+    }
+  }
+  return what.length ? [changedElsewhere(what)] : [];
+}
+
+// Everything recorded on one flight, for the opened row of the flight list.
+
+const DETAIL = new Map(GROUPS.flatMap(g => g.fields).map(f => [f.key, f]));
+const keysIn = id => GROUPS.find(g => g.id === id).fields.map(f => f.key);
+const titleOf = id => GROUPS.find(g => g.id === id).title;
+const section = (id, ...first) => [titleOf(id), [...first, ...keysIn(id)]];
+
+// Under the headings of the flight form, each field where the form has it. A name beginning "=" is worked
+// out, not stored.
+const LAYOUT = [
+  ['Flight', ['date', 'aircraftId', 'from', 'to', 'total', 'pic', '=solo', '=xc']],
+  section('route'),
+  section('meters'),
+  section('takeoffs', 'dayLdg'),
+  section('night', 'night', 'nightLdg', 'nightFullStop'),
+  section('instrument', 'actInst', 'simInst', 'safetyPilotIds', 'approaches', 'approachList', 'holding', 'tracking'),
+  section('received', 'dual', 'instructorIds'),
+  section('instructing', 'cfi', 'studentIds'),
+  section('sic', 'sic', 'safety'),
+  section('people', 'crew'),
+  section('events'),
+  section('fuel'),
+  section('performance'),
+  section('other'),
+  ['Passengers and notes', ['passengers', 'notes', 'correction']],
+];
+LAYOUT.find(([title]) => title === titleOf('route'))[1].push('=duration');
+LAYOUT.find(([title]) => title === titleOf('takeoffs'))[1].push('=landings');
+
+// The app's own, not the pilot's record of the flight.
+const BOOKKEEPING = ['id', 'updated', 'source'];
+const TABLE_KEYS = { approachList: APPROACHES, crew: PEOPLE };
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const recorded = value => !(value === undefined || value === null || value === ''
+  || (typeof value === 'object' && !Object.keys(value).length));
+const plain = value => (recorded(value) ? shown(null, value, []) : '(blank)');
+const rounded = (value, decimals) => Math.round(value * 10 ** decimals) / 10 ** decimals;
+// One decimal at least, and every one the figure has.
+const stored = value => {
+  const n = rounded(value, 6);
+  return Number.isInteger(rounded(n * 10, 6)) ? n.toFixed(1) : String(n);
+};
+
+// One approach or person as "Type: ILS, Count: 2", in the order of the form, then what it has no box for.
+function rowText(item, { cells }) {
+  if (!isObject(item)) return plain(item);
+  const known = cells.map(cell => cell.key);
+  const keys = [...known, ...Object.keys(item).filter(key => !known.includes(key))];
+  return keys.filter(key => recorded(item[key]))
+    .map(key => `${cells.find(cell => cell.key === key)?.label ?? key}: ${plain(item[key])}`).join(', ') || '(blank)';
+}
+
+function timeFact(key, value, zone) {
+  const found = readStored(value, zone);
+  if (found) {
+    const seconds = found.seconds === ':00' ? '' : found.seconds;
+    return [timeLabel(key, zone, value), `${found.hhmm}${seconds} on ${dateText(found.date)}`];
+  }
+  // A time without a date is UTC. Of other text nothing is known, so no zone is named.
+  if (isBare(value)) return [labelOf(key), String(value)];
+  return [labelOf(key).replace(' (UTC)', ''), plain(value)];
+}
+
+function facts(key, value, book, zone) {
+  const one = text => [[labelOf(key), text]];
+  if (key === 'custom' && isObject(value)) return Object.entries(value).map(([name, v]) => [name, plain(v)]);
+  if (TABLE_KEYS[key] && Array.isArray(value)) {
+    return value.map((item, i) => [`${TABLE_KEYS[key].one} ${i + 1}`, rowText(item, TABLE_KEYS[key])]);
+  }
+  if (Object.hasOwn(ROLES, key) && Array.isArray(value)) {
+    return one(value.map(id => book.people.find(p => p.id === id)?.name ?? plain(id).replace(/^p:/, '')).join('; '));
+  }
+  if (DETAIL.get(key)?.kind === 'time') return [timeFact(key, value, zone)];
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (Object.hasOwn(HOURS, key)) return one(stored(value));
+    // As the flight form shows them.
+    if (TWO_DECIMALS.has(key)) return one(String(rounded(value, 2)));
+  }
+  if (key === 'date' && typeof value === 'string') return one(dateText(value));
+  if (key === 'aircraftId') return one(book.aircraft.find(a => a.id === value)?.tail ?? plain(value));
+  return one(plain(value));
+}
+
+// {solo: [label, text], ...} for what the flight has the figures to work out.
+function calculatedFacts(flight, book) {
+  const found = {};
+  const add = (key, label, text) => { found[key] = [`${label} (calculated)`, text]; };
+  const number = value => value === undefined || value === null || Number.isFinite(value);
+  const sum = totals(book, [flight], { prior: false });
+  if (Number.isFinite(flight.total)) {
+    if (number(flight.dual)) add('=solo', 'Solo', stored(sum.solo));
+    if (flight.from || flight.to) {
+      add('=xc', 'Cross-country', sum.xcUnknownLegs ? 'Not known: unknown airport' : stored(sum.xc));
+    }
+  }
+  const landings = [flight.dayLdg, flight.nightLdg];
+  if (landings.every(number) && landings.some(Number.isFinite)) add('=landings', 'Total landings', String(sum.landings));
+  const duration = airborne(flight);
+  if (duration !== null) add('=duration', 'Flight duration', stored(rounded(duration, 2)));
+  return found;
+}
+
+// The cells of an imported entry, as they were.
+const importedFacts = value => (isObject(value) ? Object.entries(value).flatMap(([key, held]) => {
+  if (key.endsWith('Row') && isObject(held)) return Object.entries(held).map(([column, cell]) => [column, plain(cell)]);
+  const label = { garmin: 'Garmin entry', foreflight: 'ForeFlight entry' }[key] ?? key;
+  return recorded(held) ? [[label, plain(held)]] : [];
+}) : [[labelOf('imported'), plain(value)]]);
+
+// [{title, facts: [[label, text]], closed?}]. Zero and No are shown, but for the core hours above; what was
+// not recorded is left out, and
+// anything stored that has no place above is listed under Other, so that nothing is hidden. Times are shown
+// as `zone` shows them.
+export function detailFacts(flight, book, zone = 'UTC') {
+  const shownZone = knownZone(zone);
+  const calculated = calculatedFacts(flight, book);
+  const placed = new Set([...LAYOUT.flatMap(([, keys]) => keys), ...BOOKKEEPING, 'imported', 'custom']);
+  const rest = Object.keys(flight).filter(key => !placed.has(key));
+  const groups = LAYOUT.map(([title, keys]) => {
+    const all = title === titleOf('other') ? [...keys, 'custom', ...rest] : keys;
+    return {
+      title,
+      facts: all.flatMap(key => {
+        if (key.startsWith('=')) return calculated[key] ? [calculated[key]] : [];
+        // As the edit form has it: off the sheet, a 0 in a core hours box only means nothing was entered.
+        const unentered = flight[key] === 0 && Object.hasOwn(HOURS, key) && !fromSheet(flight);
+        return recorded(flight[key]) && !unentered ? facts(key, flight[key], book, shownZone) : [];
+      }),
+    };
+  });
+  if (recorded(flight.imported)) {
+    groups.push({ title: labelOf('imported'), facts: importedFacts(flight.imported), closed: true });
+  }
+  return groups.filter(group => group.facts.length);
 }

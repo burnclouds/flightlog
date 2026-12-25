@@ -1,24 +1,39 @@
 // The flight form. Its DOM is kept between draws, so nothing typed is lost when the page is drawn
 // again: after a message, a change in another tab, or a visit to another page.
 
-import { el, dialog, hours, field, textInput, ask } from './dom.js';
+import { el, dialog, hours, field, textInput, ask, copyField } from './dom.js';
 import { askAirport, airportList, describeAirport } from './airport.js';
 import { askAircraft, editValues, changeRecord } from './records.js';
 import { findListed, listedRecord, suggest } from '../airports.js';
-import { dateText } from '../view.js';
+import { dateText, withValues, overwritten } from '../view.js';
 import { airportWarnings, findAirport, correctionOffered, parseHours, ROLES } from '../model.js';
 import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
-  hasAdditions,
+  hasAdditions, nightWithoutTime, notStored,
 } from '../flightform.js';
+import {
+  GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
+} from '../detailform.js';
+import { customValues, readCustom } from '../customform.js';
+import { typedText } from '../labels.js';
+import { TABLES, approachCount, undetailed, approachCounter, readTable, writeRows, restoreRows, movedOn } from '../rows.js';
+import { ZONES, knownZone, zoneName, readZone, writeZone } from '../zones.js';
 import { writeDraft, readDraft, clearDraft, holdsDraft } from '../draft.js';
+import { rowTable } from './rowtable.js';
 import { resetFilter } from './flights.js';
 
 const NEW = 'new';
 
 // Unfinished forms, by flight ID, or `new`.
 const drafts = new Map();
+
+const DETAILS = new Map(GROUPS.map(g => [g.id, g]));
+const DETAIL_FIELDS = GROUPS.flatMap(g => g.fields);
+const TIMES = DETAIL_FIELDS.filter(f => f.kind === 'time').map(f => f.key);
+const FLAGS = new Set(DETAIL_FIELDS.filter(f => f.kind === 'flag').map(f => f.key));
+// Hours that are often the whole flight.
+const COPIED = new Set(['nvg', 'picus', 'ifr', 'examiner', 'simTime']);
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -50,12 +65,17 @@ function askPerson(people) {
   return ask('New person', [field('Name, such as Last, First', name), names], () => makePerson(name.value, people));
 }
 
-// Minus, the number, plus. A blank box stays blank until it is used.
-function stepper(key, onChange) {
+// Minus, the number, plus. A blank box stays blank until it is used. `onStep`, if given,
+// takes a step in place of that.
+function stepper(key, onChange, onStep) {
   const input = textInput(key, { inputmode: 'numeric', 'aria-label': COUNTS[key] });
   const step = by => {
+    if (onStep) {
+      onStep(by);
+      return;
+    }
     const now = /^\d+$/.test(input.value.trim()) ? Number(input.value) : 0;
-    input.value = String(Math.max(0, now + (input.value.trim() === '' && by > 0 ? 1 : by)));
+    input.value = String(Math.max(0, now + by));
     onChange?.();
   };
   const button = (text, by, label) => el('button', {
@@ -72,11 +92,25 @@ function stepper(key, onChange) {
 
 function build(ctx, id, original) {
   const isNew = !original;
-  const initial = original ? formValues(original) : newValues(ctx.book, ctx.today);
   const restored = isNew ? readDraft(storage, ctx.book) : null;
+  // A draft is read in the zone it was typed in.
+  let zone = restored?.zone ? knownZone(restored.zone) : readZone(storage);
+  const initial = {
+    ...(original ? formValues(original) : newValues(ctx.book, ctx.today)),
+    ...detailValues(original ?? {}, zone),
+    // Blank unless the pilot picks a date.
+    ...Object.fromEntries(TIMES.map(key => [`${key}Date`, ''])),
+    ...customValues(original?.custom),
+  };
+  // {timeOutAt: moment} for times whose text in the zone now shown would be read as another moment.
+  // They hold while the flight date and the departure airport's position are those of `exactFor`.
+  let exact = {};
+  let exactFor = {};
+  const datedNow = () => datedBy({ date: date.value, from: from.value }, bookNow());
   let flightId = original?.id ?? restored?.flightId ?? crypto.randomUUID();
   const added = restored?.added ?? { aircraft: [], airports: [], people: [] };
-  const draft = { ctx, book: ctx.book, isNew };
+  // `deviceZone` is the device's choice as this form last saw it.
+  const draft = { ctx, book: ctx.book, isNew, deviceZone: readZone(storage) };
 
   // The book with what has been added in this form.
   const known = list => [...draft.ctx.book[list], ...added[list]
@@ -115,11 +149,15 @@ function build(ctx, id, original) {
   const pendingAircraft = el('div', {});
   // One already in the book is edited there; one waiting for this flight is changed here.
   const edit = async (list, record) => {
-    if (draft.ctx.book[list].some(r => r.id === record.id)) {
-      await changeRecord(draft.ctx, list, record);
+    const stored = draft.ctx.book[list].find(r => r.id === record.id);
+    if (stored) {
+      await changeRecord(draft.ctx, list, stored);
     } else {
-      const values = await editValues(list, record);
-      if (values) added[list] = added[list].map(r => (r.id === record.id ? { ...r, ...values } : r));
+      const changes = await editValues(list, record);
+      if (changes) {
+        added[list] = added[list].map(r => (r.id === record.id ? withValues(r, changes.values, changes.unset) : r));
+        if (list === 'airports' && Object.keys(changes.values).length) noteListed(record.id, false);
+      }
     }
     fillAircraft(lastAircraft);
     showUnknown();
@@ -159,10 +197,15 @@ function build(ctx, id, original) {
   const suggestCodes = prefix => codes.replaceChildren(...suggest(known('airports'), list, prefix)
     .map(({ value, label }) => el('option', { value }, label)));
   const unknown = el('div', { class: 'unknown', 'aria-live': 'polite' });
+  // Which of them came from the public list with nothing typed.
+  const noteListed = (id, listed) => {
+    added.listed = [...(added.listed ?? []).filter(other => other !== id), ...listed ? [id] : []];
+  };
   // Kept with the form, and written to the book only when the flight is saved.
-  const addHere = record => {
+  const addHere = (record, listed = false) => {
     // The code can be edited in the dialog, so the same airport may be given twice.
     added.airports = [...added.airports.filter(a => a.id !== record.id), record];
+    noteListed(record.id, listed);
     showUnknown();
     keep();
   };
@@ -184,7 +227,7 @@ function build(ctx, id, original) {
         el('p', {}, `Unknown airport: ${airport}. The flight still saves.`),
         listed && el('p', {}, `In the airport list: ${describeAirport(listed)}`),
         el('p', { class: 'choices' },
-          listed && link(`Add ${listed.code}`, { 'data-use-listed': airport }, () => addHere(listedRecord(listed))),
+          listed && link(`Add ${listed.code}`, { 'data-use-listed': airport }, () => addHere(listedRecord(listed), true)),
           link(listed ? 'Enter it yourself' : `Add ${airport}`, { 'data-add-airport': airport },
             () => enterAirport(airport))));
     }), ...pending.map(a => el('p', { class: 'note' }, `${a.code} will be added to your logbook when you save. `,
@@ -209,6 +252,7 @@ function build(ctx, id, original) {
     showSuggestions();
     fillAircraft(lastAircraft);
     showUnknown();
+    showTimes();
   };
   airportList().then(found => {
     list = found;
@@ -241,14 +285,52 @@ function build(ctx, id, original) {
   };
   const nightLdg = stepper('nightLdg', assumeDay);
   const fullStop = stepper('nightFullStop');
-  const approaches = stepper('approaches');
+  const tables = {};
+  const approachRows = () => tables.approachList.read();
+  const approaches = stepper('approaches', () => {
+    counter.type(approaches.input.value, approachRows());
+    showApproaches();
+  }, by => {
+    counter.step(by, approachRows());
+    showApproaches();
+  });
+  const approachNote = el('p', { class: 'note wide', role: 'status' });
+  const showApproaches = () => {
+    const { own, shown: count, removed } = counter;
+    if (approaches.input.value !== count) approaches.input.value = count;
+    const rows = approachRows();
+    const missing = undetailed(count, rows);
+    const least = approachCount(0, rows);
+    let text = '';
+    if (least > approachCount(count, [])) {
+      text = `The rows add up to ${least}, more than the approaches counted. Currency goes by the count.`;
+    } else if (count !== own) {
+      text = `The count is now ${count}: the rows add up to that.`;
+    } else if (missing && (rows.length || removed)) {
+      text = `${missing} of ${Number(count)} not detailed below.`;
+      if (removed) text += ' Removing a row does not lower the count: lower it above if it is too high.';
+    }
+    if (approachNote.textContent !== text) approachNote.textContent = text;
+  };
+  tables.approachList = rowTable('approachList', TABLES.approachList, original?.approachList, {
+    onEdit: () => {
+      counter.rowsChanged(approachRows());
+      showApproaches();
+    },
+    onRemove: before => {
+      counter.rowRemoved(before, approachRows());
+      showApproaches();
+    },
+  });
+  const counter = approachCounter(initial.approaches, approachRows());
+  tables.crew = rowTable('crew', TABLES.crew, original?.crew);
   for (const [key, s] of [['dayLdg', day], ['nightLdg', nightLdg], ['nightFullStop', fullStop],
     ['approaches', approaches]]) input(key, s.input);
 
   const answer = (key, label) => field(label, input(key, el('select', { name: key },
     el('option', { value: '' }, 'Not recorded'), el('option', { value: 'yes' }, 'Yes'),
     el('option', { value: 'no' }, 'No'))));
-  const hoursField = key => field(HOURS[key], input(key, hoursInput(key)));
+  const hoursField = key => copyField(HOURS[key], input(key, hoursInput(key)), total);
   const cfi = hoursField('cfi');
   controls.cfi.addEventListener('input', assumeDay);
 
@@ -348,6 +430,129 @@ function build(ctx, id, original) {
   correction.checked = !!initial.correction;
   correction.addEventListener('change', assumeDay);
 
+  // The newer fields, all optional. A box that has to hold line breaks is a taller one: the other kind
+  // would take them out.
+  const textBox = (key, attrs = {}) => (/[\r\n]/.test(initial[key])
+    ? el('textarea', { name: key, rows: 2, ...attrs }) : textInput(key, attrs));
+  const timeRows = [];
+  const timeField = key => {
+    const box = input(key, textBox(key, { placeholder: 'HH:MM' }));
+    const picked = input(`${key}Date`, el('input', { type: 'date', name: `${key}Date` }));
+    const label = el('span', {});
+    const on = el('span', { class: 'on-date' });
+    const change = el('button', {
+      type: 'button', class: 'link', 'data-change-date': key,
+      onclick: () => {
+        picked.hidden = false;
+        change.hidden = true;
+        picked.focus();
+      },
+    }, 'Change date');
+    picked.hidden = true;
+    for (const node of [box, picked]) {
+      node.addEventListener('input', () => {
+        delete exact[`${key}At`];
+      });
+    }
+    const side = el('div', { class: 'time-date' }, on, change, picked);
+    timeRows.push({ key, box, picked, label, on, change, side });
+    return el('div', { class: 'time-row wide' }, el('label', { class: 'field' }, label, box), side);
+  };
+  const detailField = ({ key, label, kind }) => {
+    if (kind === 'time') return timeField(key);
+    if (kind === 'long') return field(label, input(key, el('textarea', { name: key, rows: 2 })), 'wide');
+    if (kind === 'flag') {
+      const stored = original?.[key];
+      const odd = stored !== undefined && stored !== null && typeof stored !== 'boolean';
+      return [answer(key, label), odd && el('p', { class: 'note wide', 'data-kept': key },
+        `${label} holds “${typeof stored === 'object' ? JSON.stringify(stored) : stored}”, which is not Yes or No. `
+        + 'It is kept unless you choose one.')];
+    }
+    // A decimal keypad may have no minus sign.
+    const box = input(key, textBox(key, kind === 'number' && !SIGNED.has(key) ? { inputmode: 'decimal' } : {}));
+    return COPIED.has(key) ? copyField(label, box, total) : field(label, box, key === 'route' ? 'wide' : '');
+  };
+  const detailFields = groupId => DETAILS.get(groupId).fields.map(detailField);
+  const detailKeys = groupId => DETAILS.get(groupId).fields.map(f => f.key);
+  const detailGroup = (groupId, ...before) => (
+    group(DETAILS.get(groupId).title, detailKeys(groupId), before, detailFields(groupId)));
+
+  // Columns of an import that have no field.
+  const customKeys = Object.keys(customValues(original?.custom));
+  const customFields = Object.values(original?.custom ?? {}).slice(0, customKeys.length / 2).map((value, i) => {
+    const [nameKey, valueKey] = [`customName${i}`, `customValue${i}`];
+    // One that is not plain text or a number can only be looked at.
+    const readonly = value !== null && typeof value === 'object';
+    return el('div', { class: 'pair wide' }, field('Column', input(nameKey, textBox(nameKey))),
+      field('Value', input(valueKey, textBox(valueKey, { readonly }))));
+  });
+
+  // Which zone the times are shown and typed in. Not in `controls`: it is no part of the flight.
+  const zoneProblem = el('p', { class: 'warning wide', role: 'alert' });
+  const zoneList = el('select', { name: 'zone' },
+    [...ZONES, ...ZONES.some(z => z.id === zone) ? [] : [{ id: zone, name: zoneName(zone) }]]
+      .map(({ id: value, name }) => el('option', { value }, name)));
+  zoneList.value = zone;
+  const shownIn = wanted => {
+    // A half-typed date reads as blank.
+    const half = timeRows.find(row => row.picked.validity.badInput);
+    return half
+      ? { problem: `The time zone was not changed. Complete or clear the date of ${half.label.textContent} first.` }
+      : switchZone(read(), start, original, bookNow(), zone, wanted);
+  };
+  // The zone last refused, until what stood in its way is put right.
+  let refused = null;
+  const showRefusal = () => {
+    const why = refused ? shownIn(refused).problem ?? '' : '';
+    if (!why) refused = null;
+    if (zoneProblem.textContent !== why) zoneProblem.textContent = why;
+  };
+  zoneList.addEventListener('change', () => {
+    const next = shownIn(zoneList.value);
+    refused = next.problem ? zoneList.value : null;
+    if (next.problem) {
+      zoneList.value = zone;
+      return;
+    }
+    zone = zoneList.value;
+    writeZone(storage, zone);
+    draft.deviceZone = readZone(storage);
+    exact = {};
+    exactFor = datedNow();
+    for (const { key, box, picked } of timeRows) {
+      // As the box itself holds it.
+      box.value = next.start[key];
+      start[key] = box.value;
+      box.value = next.values[key];
+      picked.value = next.values[`${key}Date`];
+      if (next.values[`${key}At`]) exact[`${key}At`] = next.values[`${key}At`];
+    }
+  });
+
+  const timeWarnings = el('div', { class: 'warning wide', role: 'status' });
+  // Says the zone of each time and the date it falls on, and what is odd about them. Changed only when the
+  // answer changes, so that it is not announced again at each keystroke.
+  const showTimes = () => {
+    showRefusal();
+    const values = read();
+    const details = readDetails(values, start, original, bookNow(), zone);
+    const dates = shownDates(values, start, original, details, zone);
+    for (const { key, box, picked, label, on, change, side } of timeRows) {
+      label.textContent = timeLabel(key, zone, original?.[key]);
+      on.textContent = dates[key] ? `On ${dateText(dates[key])}` : 'No date';
+      change.setAttribute('aria-label', `Change the date of ${label.textContent}`);
+      picked.setAttribute('aria-label', `Date of ${label.textContent}`);
+      const inUse = !!picked.value || picked.validity.badInput;
+      if (inUse) {
+        picked.hidden = false;
+        change.hidden = true;
+      }
+      side.hidden = box.value.trim() === '' && !inUse;
+    }
+    if (same([...timeWarnings.children].map(p => p.textContent), details.warnings)) return;
+    timeWarnings.replaceChildren(...details.warnings.map(text => el('p', {}, text)));
+  };
+
   // Extra groups stay closed unless they hold something.
   const groups = [];
   const group = (title, keys, ...children) => {
@@ -356,9 +561,13 @@ function build(ctx, id, original) {
     groups.push([node, keys]);
     return node;
   };
+  // An import records many a 0 and No, which alone do not open a group.
   const openGroups = values => {
+    const odd = key => FLAGS.has(key) && values[key] === ''
+      && !['', null, undefined, true, false].includes(original?.[key]);
     for (const [node, keys] of groups) {
-      if (keys.some(key => values[key].length > 0 && values[key] !== '0')) node.open = true;
+      if (keys.some(key => (values[key].length > 0 && values[key] !== '0' && !(FLAGS.has(key) && values[key] === 'no'))
+        || odd(key))) node.open = true;
     }
   };
 
@@ -366,7 +575,34 @@ function build(ctx, id, original) {
     ...Object.fromEntries(Object.entries(controls).map(([key, node]) => [key, node.value])),
     ...Object.fromEntries(Object.entries(chosen).map(([key, ids]) => [key, [...ids]])),
     correction: correction.checked ? 'yes' : '',
+    ...Object.fromEntries(Object.entries(tables).map(([key, table]) => [key, writeRows(table.read(), TABLES[key])])),
+    ...stillExact(exact, original, exactFor, datedNow()),
   });
+  // With the airports added in this form, which date a time as well.
+  const bookNow = () => ({ ...draft.ctx.book, airports: known('airports') });
+  // Where the records a refusal names are looked up.
+  const named = () => [{ ...bookNow(), aircraft: known('aircraft'), people: known('people') }];
+  // All that saving would write, onto the flight as it is stored now.
+  const readAll = (values, latest) => {
+    const form = readForm(values, start, original);
+    const details = readDetails(values, start, original, bookNow(), zone);
+    const custom = readCustom(values, start, original?.custom, latest?.custom);
+    const lists = Object.entries(tables)
+      .map(([key, table]) => readTable(key, table.read(), original?.[key], TABLES[key]));
+    const patch = Object.assign({}, form.patch, details.patch, custom.patch, ...lists.map(list => list.patch));
+    const unset = [...form.unset, ...details.unset, ...lists.flatMap(list => list.unset)];
+    const least = approachCount(0, approachRows());
+    const short = ('approaches' in patch || 'approachList' in patch)
+      && (patch.approaches ?? latest?.approaches ?? 0) < least;
+    return {
+      patch,
+      unset,
+      problems: [...form.problems, ...details.problems, ...custom.problems, ...lists.flatMap(list => list.problems),
+        ...short ? [`Approaches: the rows add up to ${least}, so the count cannot be less.`] : [],
+        ...movedOn({ patch, unset }, original, latest), ...overwritten({ patch, unset }, original, latest, named())],
+      warnings: details.warnings,
+    };
+  };
   let kept = true;
   // The stored draft as this form last wrote or restored it.
   let written = restored ? JSON.stringify(restored) : null;
@@ -380,6 +616,8 @@ function build(ctx, id, original) {
   };
   const keep = () => {
     showWarnings();
+    showNightTime();
+    showTimes();
     if (!isNew || done) return;
     // During our own save the flight is in the book before the form is dropped.
     if (!saving) renewIfSaved();
@@ -389,8 +627,8 @@ function build(ctx, id, original) {
       return;
     }
     const now = {
-      bookId: draft.ctx.book.bookId, flightId, values: read(), added,
-      picByHand: changedByHand.has('pic'), dayByHand: dayTouched,
+      bookId: draft.ctx.book.bookId, flightId, values: read(), added, zone,
+      picByHand: changedByHand.has('pic'), dayByHand: dayTouched, ownApproaches: counter.own,
     };
     kept = writeDraft(storage, now);
     if (kept) written = JSON.stringify(now);
@@ -420,6 +658,15 @@ function build(ctx, id, original) {
       : []);
   };
 
+  // Only a warning. Changed when the answer changes, so that it is not announced again at each keystroke.
+  const nightTime = el('div', { class: 'warning night-time wide', role: 'status' });
+  const showNightTime = () => {
+    const wanted = nightWithoutTime({ nightLdg: controls.nightLdg.value, night: controls.night.value });
+    if (wanted === nightTime.childElementCount > 0) return;
+    nightTime.replaceChildren(...wanted ? [el('p', {},
+      'Night landings with no night time: check the night hours.')] : []);
+  };
+
   const problem = el('div', { class: 'warning problems', role: 'alert' });
   const showProblems = list => {
     problem.replaceChildren(...list.map(text => el('p', {}, text)));
@@ -434,29 +681,57 @@ function build(ctx, id, original) {
     save.disabled = true;
     try {
       renewIfSaved();
-      const form = readForm(read(), start, original);
+      const old = original && (draft.ctx.book.flights.find(f => f.id === flightId) ?? original);
+      const values = read();
+      const form = readAll(values, old);
       const problems = [...form.problems];
       // A half-typed date reads as blank.
       if (date.validity.badInput) problems.push('The date is incomplete or does not exist.');
-      const old = original && (draft.ctx.book.flights.find(f => f.id === flightId) ?? original);
+      for (const { picked, label } of timeRows) {
+        if (picked.validity.badInput) problems.push(`${label.textContent}: the date is incomplete or does not exist.`);
+      }
       const flight = candidate(old, form, flightId);
       if (!problems.length) problems.push(...editProblems(old, flight).blocking);
       showProblems(problems);
       if (problems.length) return;
 
+      if (form.warnings.length) {
+        const go = await dialog({
+          title: 'Check the times',
+          body: form.warnings.map(text => el('p', {}, text)),
+          actions: [['Keep editing', null], ['Save anyway', true, 'button primary']],
+        });
+        if (!go) return;
+      }
+
       const matters = isNew || ['date', 'aircraftId', 'from', 'to', 'total'].some(key => key in form.patch);
       if (matters && duplicatesOf(flight, draft.ctx.book).length) {
         const go = await dialog({
           title: 'Possible duplicate',
-          body: el('p', {}, `A flight on ${dateText(flight.date)} from ${flight.from} to ${flight.to} in the same `
-            + 'aircraft with about the same time is already in the logbook.'),
+          body: el('p', {}, `A flight on ${dateText(flight.date)} from ${flight.from} to ${flight.to} may be `
+            + 'in the logbook already: another one has the same date, aircraft and airports and about the same time, '
+            + 'or came from the same Garmin entry.'),
           actions: [['Cancel', null], ['Save anyway', true, 'button primary']],
         });
         if (!go) return;
       }
-      const stored = await draft.ctx.commit(latest => saveFlight(latest, {
-        id: flightId, isNew, ...form, added,
-      }));
+      let lost = [];
+      let changed = true;
+      const stored = await draft.ctx.commit(latest => {
+        // Another tab may have changed the flight since. The other columns are stored as one, so they are
+        // put together again from what is there now.
+        const now = latest.flights.find(f => f.id === flightId);
+        const custom = readCustom(values, start, original?.custom, (now ?? original)?.custom);
+        const problems = [...custom.problems, ...movedOn(form, original, now),
+          ...overwritten(form, original, now, [latest, ...named()])];
+        if (problems.length) throw new Error(problems.join(' '));
+        const { custom: earlier, ...patch } = form.patch;
+        const entry = { id: flightId, isNew, ...form, patch: { ...patch, ...custom.patch }, added };
+        lost = notStored(latest, entry);
+        const next = saveFlight(latest, entry);
+        changed = next !== null || isNew;
+        return next;
+      });
       if (!stored) {
         // So that the next press sees what is really stored.
         await draft.ctx.refresh();
@@ -466,8 +741,14 @@ function build(ctx, id, original) {
       // A filter left on could hide the flight just saved.
       resetFilter();
       draft.ctx.go('flights');
-      draft.ctx.notify('info', 'Flight saved', el('p', {},
+      draft.ctx.notify('info', changed ? 'Flight saved' : 'No changes to the flight', el('p', {},
         `${dateText(flight.date)}, ${flight.from} to ${flight.to}, ${hours(flight.total)} h.`));
+      if (lost.length) {
+        draft.ctx.notify('warning', 'Not everything typed was stored', lost.map(({ name, held, fields }) => el('p', {},
+          held ? `${name} was already in your logbook and was kept as it is. `
+            : `${name} was not added, because this flight does not use it. `,
+          `Not stored: ${fields.map(([key, value]) => typedText(key, value)).join('; ')}.`)));
+      }
     } finally {
       saving = false;
       save.disabled = false;
@@ -522,19 +803,38 @@ function build(ctx, id, original) {
     pendingAircraft,
     el('div', { class: 'pair' }, field('From', from), field('To', to)),
     unknown,
-    el('div', { class: 'pair' }, field('Total hours', total, 'big'), field('PIC hours', pic, 'big')),
+    el('div', { class: 'pair' }, field('Total hours', total, 'big'), copyField('PIC hours', pic, total, 'big')),
     picHint,
     el('div', { class: 'pair' }, day.node),
-    group('Night', ['night', 'nightLdg', 'nightFullStop'],
-      hoursField('night'), nightLdg.node, fullStop.node,
-      el('p', { class: 'note wide' }, 'Night currency counts only landings recorded here as full stops.')),
-    group('Instrument', ['actInst', 'simInst', 'safetyPilotIds', 'approaches', 'holding', 'tracking'],
-      hoursField('actInst'), simInst, safetyPilot, approaches.node, answer('holding', 'Holding done'),
-      answer('tracking', 'Course tracking done')),
-    group('Dual received', ['dual', 'instructorIds'],
-      hoursField('dual'), peopleField('instructorIds', 'Instructors')),
-    group('Instructing', ['cfi', 'studentIds'], cfi, peopleField('studentIds', 'Students')),
-    group('SIC and safety pilot', ['sic', 'safety'], hoursField('sic'), hoursField('safety')),
+    detailGroup('route', field('Show times in', zoneList, 'wide'), zoneProblem,
+      el('p', { class: 'note wide' }, 'Times are stored in UTC. This list only changes how they are shown and typed.'),
+      timeWarnings),
+    detailGroup('meters'),
+    detailGroup('takeoffs'),
+    group('Night', ['night', 'nightLdg', 'nightFullStop', ...detailKeys('night')],
+      hoursField('night'), nightLdg.node, fullStop.node, nightTime,
+      el('p', { class: 'note wide' }, 'Leave night full stops blank if every night landing was one. Enter a number '
+        + 'only if fewer were: 0 means none, and night currency then counts none from this flight. '
+        + 'Pressing minus on a blank box writes 0.'),
+      detailFields('night')),
+    group('Instrument', ['actInst', 'simInst', 'safetyPilotIds', 'approaches', 'approachList', 'holding', 'tracking',
+      ...detailKeys('instrument')],
+      hoursField('actInst'), simInst, safetyPilot, approaches.node, approachNote, tables.approachList.node,
+      answer('holding', 'Holding done'), answer('tracking', 'Course tracking done'), detailFields('instrument')),
+    group('Instruction received', ['dual', 'instructorIds', ...detailKeys('received')],
+      hoursField('dual'), peopleField('instructorIds', 'Instructors'), detailFields('received')),
+    group('Instructing', ['cfi', 'studentIds', ...detailKeys('instructing')], cfi,
+      peopleField('studentIds', 'Students'), detailFields('instructing')),
+    group('SIC and safety pilot', ['sic', 'safety', ...detailKeys('sic')], hoursField('sic'), hoursField('safety'),
+      detailFields('sic')),
+    group(DETAILS.get('people').title, ['crew'], tables.crew.node),
+    detailGroup('events'),
+    detailGroup('fuel'),
+    detailGroup('performance'),
+    group(DETAILS.get('other').title, [...detailKeys('other'), ...customKeys], detailFields('other'),
+      customFields.length > 0 && el('p', { class: 'note wide' },
+        'Columns that came with an import and have no box of their own. An emptied one is kept, blank.'),
+      customFields),
     field('Passengers, separated by commas', passengers),
     suggestions,
     field('Notes', notes),
@@ -555,6 +855,8 @@ function build(ctx, id, original) {
     for (const [key, node] of Object.entries(controls)) {
       if (key !== 'aircraftId' && typeof restored.values[key] === 'string') node.value = restored.values[key];
     }
+    exact = Object.fromEntries(TIMES.map(key => `${key}At`).filter(at => typeof restored.values[at] === 'string')
+      .map(at => [at, restored.values[at]]));
     lastAircraft = restored.values.aircraftId ?? lastAircraft;
     fillAircraft(lastAircraft);
     correction.checked = !!restored.values.correction;
@@ -562,19 +864,26 @@ function build(ctx, id, original) {
     for (const draw of draws) draw();
     showSafety();
     showSuggestions();
+    for (const [key, table] of Object.entries(tables)) table.fill(restoreRows(restored.values[key], TABLES[key]));
+    counter.restore(typeof restored.ownApproaches === 'string' ? restored.ownApproaches : approaches.input.value,
+      approaches.input.value, approachRows());
     if (restored.picByHand) changedByHand.add('pic');
     dayTouched = !!restored.dayByHand;
     showUnknown();
   }
+  if (restored) exactFor = datedNow();
   openGroups(read());
   showWarnings();
+  showNightTime();
+  showTimes();
+  showApproaches();
   return draft;
 }
 
 export function render(root, ctx, { id = NEW } = {}) {
   let draft = drafts.get(id);
-  // An untouched form is made again from the book as it is now.
-  if (!draft || (draft.book !== ctx.book && !draft.dirty())) {
+  // An untouched form is made again from the book, and in the zone, as they are now.
+  if (!draft || ((draft.book !== ctx.book || draft.deviceZone !== readZone(storage)) && !draft.dirty())) {
     const original = id === NEW ? null : ctx.book.flights.find(f => f.id === id);
     if (id !== NEW && !original) {
       drafts.delete(id);

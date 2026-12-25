@@ -100,7 +100,8 @@ function field(label, control, start) {
 }
 
 async function editProfile(ctx) {
-  const { pilot, aircraft } = ctx.book;
+  const from = ctx.book;
+  const { pilot, aircraft } = from;
   const pilotFields = DATES.map(([key, label]) => [key, field(label, el('input', { type: 'date', name: key }), pilot[key] ?? '')]);
 
   const classes = ['', '1', '2', '3', 'BasicMed'];
@@ -151,22 +152,36 @@ async function editProfile(ctx) {
     return true;
   };
 
-  const chosen = await dialog({
-    title: 'Profile and dates',
-    body: [
-      problem,
-      el('div', { class: 'fields' }, pilotFields.map(([, f]) => f.node)),
-      listFields.map(([, f]) => f.node),
-      planes.map(([a, fields]) => el('fieldset', {},
-        el('legend', {}, a.tail), el('div', { class: 'fields' }, fields.map(([, f]) => f.node)))),
-    ],
-    actions: [['Cancel', null], ['Keep changes', 'ok', 'button primary']],
-    check,
-  });
-  // Applied to the stored book as it is by then, not as it was when the form opened.
-  if (chosen && changes) await ctx.commit(latest => applyEdits(latest, changes));
+  const body = [
+    problem,
+    el('div', { class: 'fields' }, pilotFields.map(([, f]) => f.node)),
+    listFields.map(([, f]) => f.node),
+    planes.map(([a, fields]) => el('fieldset', {},
+      el('legend', {}, a.tail), el('div', { class: 'fields' }, fields.map(([, f]) => f.node)))),
+  ];
+  let refused = '';
+  for (;;) {
+    const answer = dialog({
+      title: 'Profile and dates', body, actions: [['Cancel', null], ['Keep changes', 'ok', 'button primary']], check,
+    });
+    // Once the window is open, so that it is announced.
+    problem.textContent = refused;
+    if (!await answer) break;
+    refused = 'The changes could not be stored on this device. Try again.';
+    // Applied to the stored book as it is by then, not as it was when the form opened.
+    const kept = await ctx.commit(latest => {
+      try {
+        return applyEdits(latest, changes, new Date(), { from });
+      } catch (error) {
+        refused = error.message;
+        throw error;
+      }
+    });
+    if (kept) return;
+    // Not kept: the window comes back with all that was typed.
+  }
   // Other tabs were not looked at while the form was open.
-  else await ctx.refresh();
+  await ctx.refresh();
 }
 
 // Choose one and edit it. The tail number or code is what it is known by, and stays.

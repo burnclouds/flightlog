@@ -86,6 +86,13 @@ function changeReport(changes, { conflictBefore, conflictAfter, conflictNote }) 
   ];
 }
 
+// Flights that a merge has made two of, perhaps. Nothing is removed: only the pilot can tell.
+const duplicateList = duplicates => duplicates.length > 0 && el('section', {},
+  el('h3', {}, 'Possible duplicates'),
+  el('p', {}, 'Each of these may be in your logbook twice, and then counts twice in every total. Nothing was removed. '
+    + 'If one is, delete the extra copy under Flights.'),
+  el('ul', {}, duplicates.map(t => el('li', {}, t))));
+
 const MERGE_SIDES = {
   conflictBefore: 'This device (kept)', conflictAfter: 'The file',
   conflictNote: 'This device keeps its version. The file is not changed.',
@@ -205,6 +212,8 @@ async function bringIn(opened, keep, target) {
   const phone = isPhoneCopy(opened.name);
   const saved = await state.store.save(opened.book, { fromFile: !phone });
   setBook(saved.book);
+  // With nothing here before, nothing was merged.
+  const duplicates = before ? newDuplicates(before, saved.book) : [];
   let failure = null;
   if (!phone) {
     keep();
@@ -218,9 +227,9 @@ async function bringIn(opened, keep, target) {
     el('p', { class: 'target' }, target()),
     failure,
   ];
-  notify(phone || failure ? 'warning' : 'info',
+  notify(phone || failure || duplicates.length ? 'warning' : 'info',
     before ? `${opened.name} opened and merged` : `${opened.name} opened`,
-    [about, changes && changeReport(changes, MERGE_SIDES)]);
+    [about, duplicateList(duplicates), changes && changeReport(changes, MERGE_SIDES)]);
 }
 
 function open() {
@@ -236,36 +245,52 @@ function addPhoneChanges() {
     if (!files.length) return;
     const before = state.book;
     let book = before;
-    const total = { added: 0, replaced: [], removed: 0 };
-    const changes = { replaced: [], removed: [], conflicts: [] };
     const accepted = [];
     const refused = [];
     for (const file of files) {
       try {
         if (file.error) throw new Error(file.error);
         const result = merge(book, file.book);
-        const found = describeChanges(result, book, file.book);
-        for (const key of Object.keys(changes)) changes[key].push(...found[key]);
-        total.added += result.added;
-        total.removed += result.removed;
-        total.replaced.push(...result.replaced);
+        accepted.push({ file, result, found: describeChanges(result, book, file.book) });
         book = result.book;
-        accepted.push(file);
       } catch (error) {
         refused.push(`${file.name}: ${error.message}`);
       }
     }
-    if (accepted.length && !await review(changes)) return;
-    for (const file of accepted) setBook((await state.store.save(file.book)).book);
-    const duplicates = newDuplicates(before, state.book);
-    notify(refused.length ? 'warning' : 'info',
-      accepted.length ? `${plural(accepted.length, 'file')} merged` : 'Nothing was merged', [
-        accepted.length > 0 && el('p', {}, `${counts(total)} Press Save to write them to your logbook file.`),
+    const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts']
+      .map(key => [key, list.flatMap(({ found }) => found[key])]));
+    if (accepted.length && !await review(changesOf(accepted))) return;
+    // Stops at the first that cannot be kept. Those before it are, so what they did must still be said.
+    const merged = [];
+    let after = before;
+    let failed = null;
+    for (const one of accepted) {
+      try {
+        after = (await state.store.save(one.file.book)).book;
+        setBook(after);
+        merged.push(one);
+      } catch (error) {
+        failed = error;
+        break;
+      }
+    }
+    const total = {
+      added: merged.reduce((sum, { result }) => sum + result.added, 0),
+      replaced: merged.flatMap(({ result }) => result.replaced),
+      removed: merged.reduce((sum, { result }) => sum + result.removed, 0),
+    };
+    const duplicates = newDuplicates(before, after);
+    notify(failed ? 'error' : refused.length || duplicates.length ? 'warning' : 'info',
+      merged.length ? `${plural(merged.length, 'file')} merged` : 'Nothing was merged', [
+        failed && el('section', {},
+          el('h3', {}, 'Not merged'),
+          el('p', {}, `This device could not keep the changes: ${failed.message} Add these files again:`),
+          el('ul', {}, accepted.slice(merged.length).map(({ file }) => el('li', {}, file.name)))),
+        merged.length > 0 && el('p', {}, `${counts(total)} Press Save to write them to your logbook file.`),
         refused.length > 0 && el('section', {},
           el('h3', {}, 'Refused files'), el('ul', {}, refused.map(t => el('li', {}, t)))),
-        duplicates.length > 0 && el('section', {},
-          el('h3', {}, 'Possible duplicates'), el('ul', {}, duplicates.map(t => el('li', {}, t)))),
-        changeReport(changes, MERGE_SIDES),
+        duplicateList(duplicates),
+        changeReport(changesOf(merged), MERGE_SIDES),
       ]);
   });
 }
@@ -292,15 +317,20 @@ function writeFile() {
       return;
     }
     const changes = describeChanges(result, before);
+    // What is kept here may hold more than the file: another tab can merge in between.
+    let kept = result.book;
     const failure = await record(async () => {
-      setBook((await state.store.save(result.book, { fromFile: true })).book);
+      kept = (await state.store.save(result.book, { fromFile: true })).book;
+      setBook(kept);
       await state.store.markExported(result.book);
     });
+    const duplicates = newDuplicates(before, kept);
     persist();
-    notify(failure || changes.conflicts.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
+    notify(failure || changes.conflicts.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
       failure,
       (result.added || result.replaced.length || result.removed) > 0
         && el('p', {}, `The file also held changes: ${counts(result)}`),
+      duplicateList(duplicates),
       changeReport(changes, SAVE_SIDES),
     ]);
   });
@@ -400,21 +430,25 @@ function openDrive(last = null) {
 // What a save into Drive did, once Google has confirmed it.
 async function savedToDrive(before, result) {
   const changes = describeChanges(result, before);
+  // What is kept here may hold more than the file: another tab can merge in between.
+  let kept = result.book;
   const failure = await record(async () => {
     // Removed in another tab while Google was working: do not put it back.
     if ((await state.store.load())?.bookId !== result.book.bookId) {
       throw new Error('the logbook was removed from it meanwhile.');
     }
-    setBook((await state.store.save(result.book, { fromFile: true })).book);
+    kept = (await state.store.save(result.book, { fromFile: true })).book;
+    setBook(kept);
     await state.store.markExported(result.book);
     // A file still remembered here is one that could not be used.
     if (result.unsettled) driveFile.forget();
     else driveFile.write({ ...result.file, bookId: result.book.bookId });
   });
+  const duplicates = newDuplicates(before, kept);
   persist();
   clearDriveNotices();
   const warn = failure || result.unmerged.length || result.unchecked || changes.conflicts.length
-    || result.doubled || result.unsearched;
+    || result.doubled || result.unsearched || duplicates.length;
   notify(warn ? 'warning' : 'info', `Saved to ${result.file.name} in Google Drive`, [
     result.unmerged.map(version => el('p', { class: 'warning' }, 'The file was written over '
       + `${versionText(version)}, which could not be merged: ${NOT_MERGED[version.why]}.`
@@ -438,6 +472,7 @@ async function savedToDrive(before, result) {
       && el('p', {}, `The file also held changes: ${counts(result)}`),
     !result.pinned && el('p', { class: 'note' },
       'Google was not told to keep this version for good. That is tried again at the next save.'),
+    duplicateList(duplicates),
     changeReport(changes, SAVE_SIDES),
   ]);
 }
@@ -517,7 +552,7 @@ async function removeBook() {
         ? `${plural(unshared, 'change is', 'changes are')} not in any saved or shared file and will be lost.`
         : 'No change is waiting to be saved or shared.'),
       el('p', {}, 'This removes the copy kept in this browser and any half-typed flight, for all versions: '
-        + 'current, Bruce and FAA share them. Files you have saved or shared are not touched.'),
+        + 'current, Classic and FAA share them. Files you have saved or shared are not touched.'),
       el('p', {}, 'Close other Flightlog tabs of every version first: saving in one of them can put the logbook back.'),
     ],
     actions: [['Cancel', null], canShare && ['Share first', 'share'], ['Save first', 'save'],
@@ -598,7 +633,10 @@ function header() {
       action('Open', open),
       action('Add phone changes', addPhoneChanges),
       action('Save', save, canShare || (state.drive && lastDriveFile()) ? 'button' : 'button primary'),
-      canShare && action('Share', share, 'button primary')),
+      canShare && action('Share', share, 'button primary'),
+      // In a tab of its own, so that the opened file and a half-typed flight stay as they are here.
+      el('a', { class: 'button', href: 'exchange/', target: '_blank', rel: 'noopener', 'data-action': 'exchange' },
+        'Garmin import and export')),
     state.book && driveActions(),
     state.book && el('nav', { 'aria-label': 'Pages' }, TABS.map(([view, label]) => el('button', {
       type: 'button', class: 'tab', 'data-tab': view,

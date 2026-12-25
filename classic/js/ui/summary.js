@@ -1,0 +1,215 @@
+// The Summary page: currency, totals, and what the pilot holds.
+
+import { currency } from '../currency.js';
+import { el, dialog } from './dom.js';
+import { changeRecord } from './records.js';
+import {
+  STATUS, FIGURE_GROUPS, figures, shownFigure, leftOutWarning, untilText, dateText, formatList, parseList, applyEdits,
+} from '../view.js';
+
+const LISTS = [['certificates', 'Certificates'], ['ratings', 'Ratings'], ['endorsements', 'Endorsements']];
+const DATES = [
+  ['birthDate', 'Birth date'], ['medicalDate', 'Medical exam date'], ['flightReviewDate', 'Last flight review'],
+  ['ipcDate', 'Last IPC'], ['instrumentConfirmedDate', 'Date I was last legally instrument current'],
+  ['cfiExpires', 'CFI certificate expires'],
+];
+
+function lamp(item) {
+  const { symbol, word } = STATUS[item.status];
+  return el('li', { class: `lamp lamp-${item.status}` },
+    el('div', { class: 'lamp-light' },
+      el('span', { class: 'lamp-symbol', 'aria-hidden': 'true' }, symbol),
+      el('span', { class: 'lamp-word' }, word)),
+    el('div', { class: 'lamp-text' },
+      el('h3', {}, item.label),
+      item.until && el('p', { class: 'lamp-until' }, untilText(item)),
+      el('p', { class: 'lamp-detail' }, item.detail)));
+}
+
+function leftOut(book, also) {
+  const text = leftOutWarning(book);
+  return text && el('p', { class: 'warning left-out' }, `${text} ${also}`);
+}
+
+function currencyPanel(ctx) {
+  return el('section', { class: 'panel', 'aria-labelledby': 'currency-title' },
+    el('h2', { id: 'currency-title' }, 'Currency'),
+    el('p', { class: 'panel-date' }, `As of ${dateText(ctx.today)}`),
+    leftOut(ctx.book, 'This affects currency and the aircraft totals.'),
+    el('ul', { class: 'lamps' }, currency(ctx.book, ctx.today).map(lamp)));
+}
+
+function figureButton(f, ctx, cls) {
+  return el('button', {
+    type: 'button', class: cls, 'data-figure': f.key,
+    onclick: () => ctx.go('flights', { figure: f.key }),
+  }, el('span', { class: 'figure-label' }, f.label), el('span', { class: 'figure-value' }, f.text));
+}
+
+function totalsPage(ctx) {
+  const byKey = new Map(figures(ctx.book).map(f => [f.key, f]));
+  const total = byKey.get('total');
+  const waiting = byKey.get('xcUnknownLegs');
+  return el('section', { class: 'ledger', 'aria-labelledby': 'totals-title' },
+    el('h2', { id: 'totals-title' }, 'Totals'),
+    figureButton(total, ctx, 'grand-total'),
+    leftOut(ctx.book, 'They still count in total time, but this affects currency and the aircraft totals.'),
+    total.prior && el('p', { class: 'note' },
+      `Includes ${total.prior} h of prior experience, which has no flights to list.`),
+    waiting.value > 0 && el('p', { class: 'warning' },
+      `${waiting.text} ${waiting.value === 1 ? 'leg is' : 'legs are'} waiting on an unknown airport, `
+      + 'so cross-country time may be short. ',
+      el('button', { type: 'button', class: 'link', onclick: () => ctx.go('flights', { figure: 'xcUnknownLegs' }) },
+        'Show them')),
+    el('div', { class: 'ledger-groups' }, FIGURE_GROUPS.map(group => el('div', { class: 'ledger-group' },
+      el('h3', {}, group.title),
+      group.figures.map(f => byKey.get(f.key))
+        .filter(f => f.key !== 'xcUnknownLegs' && shownFigure(f))
+        .map(f => figureButton(f, ctx, 'figure'))))));
+}
+
+function pilotSection(ctx) {
+  const { pilot, aircraft } = ctx.book;
+  const facts = [
+    ...DATES.map(([key, label]) => [label, dateText(pilot[key])]),
+    ['Medical class', pilot.medicalClass ?? ''],
+    ...aircraft.filter(a => a.category !== 'SIM').flatMap(a => [
+      [`${a.tail} annual`, dateText(a.annualDate)], [`${a.tail} IFR certification`, dateText(a.ifrCertDate)],
+    ]).filter(([, value]) => value),
+  ];
+  return el('section', { class: 'pilot', 'aria-labelledby': 'pilot-title' },
+    el('div', { class: 'section-head' },
+      el('h2', { id: 'pilot-title' }, 'Certificates, ratings and endorsements'),
+      el('button', { type: 'button', class: 'button', 'data-action': 'edit-profile', onclick: () => editProfile(ctx) },
+        'Edit profile and dates')),
+    el('div', { class: 'holdings' }, LISTS.map(([key, label]) => {
+      const entries = Object.keys(pilot[key] ?? {}).length ? formatList(pilot[key]).split('\n') : [];
+      return el('div', {},
+        el('h3', {}, label),
+        entries.length ? el('ul', {}, entries.map(line => el('li', {}, line)))
+          : el('p', { class: 'note' }, `None listed. Use Edit to add your ${label.toLowerCase()}.`));
+    })),
+    el('dl', { class: 'facts' }, facts.map(([label, value]) => el('div', {},
+      el('dt', {}, label), el('dd', {}, value || 'Not entered')))));
+}
+
+// Fields remember how they started, so that only what the pilot changes is written.
+function field(label, control, start) {
+  control.value = start;
+  return { control, start: control.value, node: el('label', { class: 'field' }, el('span', {}, label), control) };
+}
+
+async function editProfile(ctx) {
+  const from = ctx.book;
+  const { pilot, aircraft } = from;
+  const pilotFields = DATES.map(([key, label]) => [key, field(label, el('input', { type: 'date', name: key }), pilot[key] ?? '')]);
+
+  const classes = ['', '1', '2', '3', 'BasicMed'];
+  if (!classes.includes(pilot.medicalClass ?? '')) classes.push(pilot.medicalClass);
+  pilotFields.splice(2, 0, ['medicalClass', field('Medical class',
+    el('select', { name: 'medicalClass' }, classes.map(c => el('option', { value: c }, c || 'Not entered'))),
+    pilot.medicalClass ?? '')]);
+
+  const listFields = LISTS.map(([key, label]) => [key, field(`${label}, one per line as “name: date or note”`,
+    el('textarea', { name: key, rows: 3 }), formatList(pilot[key]))]);
+
+  const planes = aircraft.filter(a => a.category !== 'SIM').map(a => [a, [
+    ['annualDate', field('Annual', el('input', { type: 'date', name: `annualDate:${a.tail}` }), a.annualDate ?? '')],
+    ['ifrCertDate', field('IFR certification', el('input', { type: 'date', name: `ifrCertDate:${a.tail}` }), a.ifrCertDate ?? '')],
+  ]]);
+
+  const problem = el('p', { class: 'warning', role: 'alert' });
+  const changedIn = fields => Object.fromEntries(fields.filter(([, f]) => f.control.value !== f.start));
+  const fail = (message, control) => {
+    problem.textContent = message;
+    control.focus();
+    problem.scrollIntoView({ block: 'nearest' });
+    return false;
+  };
+  let changes = null;
+  const check = () => {
+    // A half-typed date reads as blank, which would erase the stored one.
+    const dates = [...pilotFields, ...planes.flatMap(([a, fields]) => fields.map(([key, f]) => [`${a.tail} ${key}`, f]))];
+    const bad = dates.find(([, f]) => f.control.validity.badInput);
+    if (bad) {
+      const label = bad[1].node.querySelector('span').textContent;
+      return fail(`${label}: the date is incomplete or does not exist. Finish it, or clear it.`, bad[1].control);
+    }
+    const edits = { pilot: {}, aircraft: {} };
+    for (const [key, f] of Object.entries(changedIn(pilotFields))) edits.pilot[key] = f.control.value;
+    for (const [key, f] of Object.entries(changedIn(listFields))) {
+      const parsed = parseList(f.control.value, pilot[key]);
+      if (parsed.problem) {
+        return fail(`${parsed.problem} Give each line its own name.`, f.control);
+      }
+      edits.pilot[key] = parsed.value;
+    }
+    for (const [a, fields] of planes) {
+      const values = Object.entries(changedIn(fields)).map(([key, f]) => [key, f.control.value]);
+      if (values.length) edits.aircraft[a.id] = Object.fromEntries(values);
+    }
+    changes = edits;
+    return true;
+  };
+
+  const body = [
+    problem,
+    el('div', { class: 'fields' }, pilotFields.map(([, f]) => f.node)),
+    listFields.map(([, f]) => f.node),
+    planes.map(([a, fields]) => el('fieldset', {},
+      el('legend', {}, a.tail), el('div', { class: 'fields' }, fields.map(([, f]) => f.node)))),
+  ];
+  let refused = '';
+  for (;;) {
+    const answer = dialog({
+      title: 'Profile and dates', body, actions: [['Cancel', null], ['Keep changes', 'ok', 'button primary']], check,
+    });
+    // Once the window is open, so that it is announced.
+    problem.textContent = refused;
+    if (!await answer) break;
+    refused = 'The changes could not be stored on this device. Try again.';
+    // Applied to the stored book as it is by then, not as it was when the form opened.
+    const kept = await ctx.commit(latest => {
+      try {
+        return applyEdits(latest, changes, new Date(), { from });
+      } catch (error) {
+        refused = error.message;
+        throw error;
+      }
+    });
+    if (kept) return;
+    // Not kept: the window comes back with all that was typed.
+  }
+  // Other tabs were not looked at while the form was open.
+  await ctx.refresh();
+}
+
+// Choose one and edit it. The tail number or code is what it is known by, and stays.
+function picker(ctx, list, label, name) {
+  const records = [...ctx.book[list]].sort((a, b) => a[name].localeCompare(b[name]));
+  if (!records.length) return null;
+  const select = el('select', { name: `pick-${list}` }, records.map(r => el('option', { value: r.id }, r[name])));
+  return el('div', { class: 'picker' },
+    el('label', { class: 'field' }, el('span', {}, label), select),
+    el('button', {
+      type: 'button', class: 'button', 'data-action': `edit-${list}`,
+      onclick: () => {
+        const record = ctx.book[list].find(r => r.id === select.value);
+        if (record) changeRecord(ctx, list, record);
+      },
+    }, 'Edit'));
+}
+
+function settings(ctx) {
+  return el('section', { class: 'pilot settings', 'aria-labelledby': 'settings-title' },
+    el('h2', { id: 'settings-title' }, 'Aircraft, airports and this device'),
+    picker(ctx, 'aircraft', 'Aircraft', 'tail'),
+    picker(ctx, 'airports', 'Airport', 'code'),
+    el('p', {}, el('button', {
+      type: 'button', class: 'button', 'data-action': 'remove-book', onclick: () => ctx.removeBook(),
+    }, 'Remove logbook from this device…')));
+}
+
+export function render(root, ctx) {
+  root.append(currencyPanel(ctx), totalsPage(ctx), pilotSection(ctx), settings(ctx));
+}

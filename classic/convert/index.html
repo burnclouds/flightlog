@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Flightlog Classic converter</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand-row"><h1>Flightlog Classic converter</h1></div>
+  </header>
+  <main>
+    <section class="pilot" aria-labelledby="files-title">
+      <h2 id="files-title">Your three files</h2>
+      <p class="note">The files are read on this device. Nothing is uploaded.</p>
+      <p>Convert once, then open that one file on every device. Converting again makes a separate logbook.</p>
+      <p>If Flightlog Classic is already installed, update it first.</p>
+      <div class="fields">
+        <label class="field"><span>logbook.csv</span><input type="file" id="logbook" autocomplete="off"></label>
+        <label class="field"><span>input_airports.csv</span><input type="file" id="airports" autocomplete="off"></label>
+        <label class="field"><span>input_planes.csv</span><input type="file" id="planes" autocomplete="off"></label>
+      </div>
+    </section>
+    <div id="result" aria-live="polite"></div>
+  </main>
+  <noscript>The converter needs JavaScript.</noscript>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

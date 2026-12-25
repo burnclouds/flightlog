@@ -9,7 +9,7 @@ const PARTS_OF_TOTAL = [
   ['safety', 'Safety pilot'],
   ['actInst', 'Actual instrument'],
   ['simInst', 'Simulated instrument'],
-  ['dual', 'Dual received'],
+  ['dual', 'Instruction received'],
   ['cfi', 'Instruction given'],
 ];
 
@@ -278,7 +278,7 @@ export function oddPosition({ state, lat, lon }) {
   return null;
 }
 
-// The folder above the app's own. The sheet, Bruce and FAA versions are served side by side in it and
+// The folder above the app's own. The sheet, Classic and FAA versions are served side by side in it and
 // share one stored logbook and one draft; their service workers and caches stay apart. The storage
 // names start "flightlog-shared", so that no copy stored before this is taken for the shared one.
 export const sharedFolder = (href = globalThis.location?.href) => (href ? new URL('..', href).pathname : '');

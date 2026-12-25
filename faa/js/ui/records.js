@@ -4,12 +4,14 @@ import { el, dialog, field, textInput, ask } from './dom.js';
 import { makeAircraft, aircraftEdit, addAirport } from '../flightform.js';
 import { editRecord } from '../view.js';
 import { findListed, listedRecord } from '../airports.js';
+import { AIRCRAFT_GROUP, aircraftValues, readAircraft } from '../detailform.js';
 import { askAirport, editAirport, airportList, describeAirport } from './airport.js';
 
 const CATEGORIES = [['SEL', 'Single-engine land'], ['MEL', 'Multi-engine land'], ['SES', 'Single-engine sea'],
   ['MES', 'Multi-engine sea'], ['ROTO', 'Rotorcraft'], ['SIM', 'Simulator or training device']];
 
-function aircraftFields(record = {}) {
+function aircraftFields(existing) {
+  const record = existing ?? {};
   const model = textInput('model');
   model.value = record.model ?? '';
   const known = CATEGORIES.some(([value]) => value === (record.category ?? ''));
@@ -22,15 +24,50 @@ function aircraftFields(record = {}) {
     box.checked = !!record[name];
     return [name, label, box];
   });
+  const details = detailFields(existing);
+  // As the boxes themselves hold it: a box drops line breaks.
+  const start = { model: model.value };
   return {
     nodes: [
       field('Model', model), field('Category and class', category),
       el('div', { class: 'checks' }, flags.map(([, label, box]) => el('label', { class: 'check' }, box, label))),
+      details.node,
     ],
-    values: () => ({
-      model: model.value, category: category.value,
-      ...Object.fromEntries(flags.map(([name, , box]) => [name, box.checked])),
-    }),
+    values: () => {
+      const read = details.read();
+      // Opened, so that the box a refusal names can be seen.
+      if (read.problems.length) details.node.open = true;
+      return {
+        model: model.value, category: category.value, start, details: read,
+        ...Object.fromEntries(flags.map(([name, , box]) => [name, box.checked])),
+      };
+    },
+  };
+}
+
+// The closed group of extra details of `record`, or of a new aircraft.
+function detailFields(record) {
+  const shown = aircraftValues(record ?? {});
+  const controls = {};
+  const nodes = AIRCRAFT_GROUP.fields.map(({ key, label, kind }) => {
+    const control = kind === 'flag'
+      ? el('select', { name: key }, [['', 'Not recorded'], ['yes', 'Yes'], ['no', 'No']]
+        .map(([value, text]) => el('option', { value }, text)))
+      : textInput(key, kind === 'number' ? { inputmode: 'decimal' } : {});
+    control.value = shown[key];
+    controls[key] = control;
+    const stored = record?.[key];
+    const odd = kind === 'flag' && stored !== undefined && stored !== null && typeof stored !== 'boolean';
+    return [field(label, control), odd && el('p', { class: 'note wide', 'data-kept': key },
+      `${label} holds “${typeof stored === 'object' ? JSON.stringify(stored) : stored}”, which is not Yes or No. `
+      + 'It is kept unless you choose one.')];
+  });
+  const read = () => Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
+  const start = read();
+  return {
+    node: el('details', { class: 'group' }, el('summary', {}, AIRCRAFT_GROUP.title),
+      el('div', { class: 'group-fields' }, nodes)),
+    read: () => readAircraft(read(), start, record ?? null),
   };
 }
 
@@ -46,18 +83,27 @@ function editAircraft(record) {
   const fields = aircraftFields(record);
   return ask(`Edit ${record.tail}`, fields.nodes, () => {
     const edit = aircraftEdit(record, fields.values());
-    return edit.problem ? edit : { record: edit.values };
+    return edit.problem ? edit : { record: { values: edit.values, unset: edit.unset } };
   }, { action: 'Keep changes' });
 }
 
-// The edit form for an aircraft or an airport. Resolves to the changed values, or null.
-export const editValues = (list, record) => (list === 'airports' ? editAirport : editAircraft)(record);
+// The edit form for an aircraft or an airport. Resolves to {values, unset}, what was changed, or null.
+export async function editValues(list, record) {
+  if (list !== 'airports') return editAircraft(record);
+  const values = await editAirport(record);
+  return values && { values, unset: [] };
+}
 
 // Edits a record of the book and writes it there.
 export async function changeRecord(ctx, list, record) {
-  const values = await editValues(list, record);
-  if (values && Object.keys(values).length) await ctx.commit(latest => editRecord(latest, list, record.id, values));
-  else await ctx.refresh();
+  const edit = await editValues(list, record);
+  if (edit && (Object.keys(edit.values).length || edit.unset.length)) {
+    const { values, unset } = edit;
+    const kept = await ctx.commit(
+      latest => editRecord(latest, list, record.id, values, new Date(), { unset, from: record }));
+    // Refused: the page is brought up to date, so that editing again starts from what is stored.
+    if (!kept) await ctx.refresh();
+  } else await ctx.refresh();
 }
 
 // For a flight already saved: offers the airport and, once confirmed, writes it to the book.
