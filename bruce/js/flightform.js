@@ -2,7 +2,7 @@
 // The form holds text. When editing, only the text the pilot changed is written, so an imported
 // flight keeps its full precision, and its blank hour fields stay absent.
 
-import { newFlight, defaultsFor, parseHours, problemList, findAirport, oddPosition } from './model.js';
+import { newFlight, defaultsFor, parseHours, problemList, findAirport, oddPosition, isFlight } from './model.js';
 import { nextUpdated, possibleDuplicates } from './merge.js';
 
 export const HOURS = {
@@ -35,6 +35,8 @@ export function formValues(flight) {
   for (const key of Object.keys(COUNTS)) values[key] = String(flight[key] ?? '');
   for (const key of ANSWERS) values[key] = flight[key] === true ? 'yes' : flight[key] === false ? 'no' : '';
   for (const key of PEOPLE) values[key] = [...(flight[key] ?? [])];
+  // Text like the rest, so that a stored draft holds it.
+  values.correction = isFlight(flight) ? '' : 'yes';
   return values;
 }
 
@@ -43,9 +45,9 @@ export function newValues(book, today) {
 }
 
 // The day landing a new flight assumes, until the pilot types one. A night landing takes its place,
-// and on a flight giving instruction the landings are usually the student's.
-export const assumedDayLdg = ({ nightLdg, cfi }, usual) => (
-  Number(nightLdg) > 0 || parseHours(cfi) > 0 ? '0' : usual);
+// on a flight giving instruction the landings are usually the student's, and a correction entry has none.
+export const assumedDayLdg = ({ nightLdg, cfi, correction }, usual) => (
+  correction || Number(nightLdg) > 0 || parseHours(cfi) > 0 ? '0' : usual);
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -85,6 +87,11 @@ export function readForm(values, start, original) {
   for (const key of PEOPLE) if (changed(key)) patch[key] = [...values[key]];
   if (changed('passengers')) patch.passengers = values.passengers.split(',').map(squash).filter(Boolean);
   if (changed('notes')) patch.notes = values.notes;
+  // Stored only when ticked: absent means false.
+  if (changed('correction')) {
+    if (values.correction) patch.correction = true;
+    else if (original) unset.push('correction');
+  }
   return { patch, unset, problems };
 }
 

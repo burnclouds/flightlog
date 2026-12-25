@@ -2,8 +2,9 @@
 // these figures agree with the Summary and the 8710. No DOM or storage.
 
 import { totals, derive, filterFlights } from './calc.js';
-import { findAirport } from './model.js';
+import { findAirport, isFlight } from './model.js';
 import { code } from './flightform.js';
+import { hours } from './view.js';
 
 const MONTHS_SHOWN = 24;
 const TOP_AIRPORTS = 10;
@@ -100,6 +101,7 @@ export function historyData(book, { filter = {}, today }) {
   const all = totals({ ...book, prior }, flights);
   const logged = add(flights);
 
+  const real = flights.filter(isFlight);
   const dated = flights.filter(f => datable(f.date, today));
   const inYear = group(dated, f => Number(f.date.slice(0, 4)));
   const inMonth = group(dated, f => f.date.slice(0, 7));
@@ -110,16 +112,21 @@ export function historyData(book, { filter = {}, today }) {
 
   const years = [];
   const cumulative = [];
+  // Hours no month can hold (prior experience, undated flights): the running total starts here.
+  const unplaced = all.total - add(dated).total;
+  const cumulativeStart = hours(unplaced) === '0.0' ? 0 : unplaced;
   if (dated.length) {
     for (let year = Number(dated[0].date.slice(0, 4)); year <= Number(dated.at(-1).date.slice(0, 4)); year++) {
       years.push({ year: String(year), ...bucket(inYear.get(year) ?? []) });
     }
-    let running = 0;
+    let running = cumulativeStart;
     for (let n = monthNumber(dated[0].date); n <= monthNumber(dated.at(-1).date); n++) {
       const month = monthKey(n);
       running += add(inMonth.get(month) ?? []).total;
       cumulative.push({ month, total: running });
     }
+    // Ends on the very figure shown as total time, whatever the rounding along the way.
+    cumulative.at(-1).total = all.total;
   }
 
   const end = monthNumber(datable(filter.to, today) ? filter.to : today);
@@ -129,14 +136,14 @@ export function historyData(book, { filter = {}, today }) {
   });
 
   const busiest = buckets => {
-    const found = largest([...buckets].map(([key, list]) => ({ key: String(key), hours: add(list).total })),
+    const found = largest([...buckets].map(([key, list]) => ({ key: String(key), hours: add(list.filter(isFlight)).total })),
       b => b.hours);
     return found && { key: found.key, hours: found.hours };
   };
-  const longest = largest(flights.map(flight => ({ flight, hours: add([flight]).total })), f => f.hours);
-  const legs = flights.map(flight => ({ flight, distance: derive(flight, book).distance }));
+  const longest = largest(real.map(flight => ({ flight, hours: add([flight]).total })), f => f.hours);
+  const legs = real.map(flight => ({ flight, distance: derive(flight, book).distance }));
 
-  const visited = airportVisits(book, flights, today);
+  const visited = airportVisits(book, real, today);
   const simulators = new Set(book.aircraft.filter(a => a.category === 'SIM').map(a => a.id));
 
   return {
@@ -146,13 +153,14 @@ export function historyData(book, { filter = {}, today }) {
     years,
     months,
     cumulative,
+    cumulativeStart,
     models: byModel(book, flights, prior),
     airports: visited.slice(0, TOP_AIRPORTS),
     visited,
     tiles: {
       flights: logged.flights,
       airports: visited.length,
-      aircraft: new Set(flights.map(f => f.aircraftId).filter(id => id && !simulators.has(id))).size,
+      aircraft: new Set(real.map(f => f.aircraftId).filter(id => id && !simulators.has(id))).size,
       busiestYear: busiest(inYear),
       busiestMonth: busiest(inMonth),
       longestFlight: longest,

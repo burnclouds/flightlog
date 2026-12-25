@@ -1,7 +1,7 @@
 // Totals and FAA 8710 figures, defined as the owner's spreadsheet defines them.
 // Hours stay at full precision; rounding is for display only.
 
-import { findAirport } from './model.js';
+import { findAirport, isFlight } from './model.js';
 
 const EARTH_RADIUS_NM = 6371.1 * 0.539956803;
 const XC_MINIMUM_NM = 50;
@@ -107,7 +107,7 @@ function addHours(acc, entry, aircraft) {
 
 function addFlight(acc, flight, book) {
   addHours(acc, flight, findAircraft(book, flight.aircraftId));
-  acc.add('flights', 1);
+  acc.add('flights', isFlight(flight) ? 1 : 0);
   acc.add('dayLdg', flight.dayLdg);
   acc.add('nightLdg', flight.nightLdg);
   acc.add('landings', flight.dayLdg);

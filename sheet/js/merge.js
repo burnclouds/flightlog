@@ -51,6 +51,12 @@ function checkUniqueIds(book) {
   }
 }
 
+// `book` with the options of `owner`, which may have none.
+// They stand near the top of the file, where they are easy to find and edit.
+export function withOptions({ app, schema, bookId, options: own, ...rest }, { options }) {
+  return { app, schema, bookId, ...(options !== undefined && { options }), ...rest };
+}
+
 export function merge(base, incoming) {
   const adopt = isBlank(base);
   if (base.bookId !== incoming.bookId && !adopt) {
@@ -94,7 +100,9 @@ export function merge(base, incoming) {
   }
   book.deleted = [...deletions.values()].filter(deletion => !revived.has(deletion.id));
 
-  return { book: structuredClone(book), added, replaced, removed, conflicts };
+  // The options are the base logbook's, unless it is blank and the other is not.
+  const owner = adopt && !isBlank(incoming) ? incoming : base;
+  return { book: structuredClone(withOptions(book, owner)), added, replaced, removed, conflicts };
 }
 
 // `now` is a Date or an ISO time.

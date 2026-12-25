@@ -2,7 +2,7 @@
 // comes in through `env`, so this runs in Node.
 
 import { parseBook } from './model.js';
-import { merge } from './merge.js';
+import { merge, withOptions } from './merge.js';
 
 export function shareName(date) {
   const two = n => String(n).padStart(2, '0');
@@ -104,7 +104,8 @@ export function combine(book, text) {
     : [source.aircraft, source.airports, source.people, source.flights, source.prior]
       .flat().find(record => record.id === id));
   return {
-    book: written.book,
+    // A blank file would otherwise take the other side's options.
+    book: withOptions(written.book, fileBook),
     added,
     replaced,
     removed,

@@ -2,7 +2,7 @@
 // so the two agree. A blank hour field counts as zero, and nothing is clamped.
 // Hours stay at full precision; rounding is for display only.
 
-import { findAirport } from './model.js';
+import { findAirport, isFlight } from './model.js';
 
 // The C++ program's value of pi, short as it is.
 const TO_RADIANS = 3.1415927 / 180;
@@ -119,7 +119,7 @@ function addHours(acc, entry, aircraft) {
 
 function addFlight(acc, flight, book) {
   addHours(acc, flight, findAircraft(book, flight.aircraftId));
-  acc.add('flights', 1);
+  acc.add('flights', isFlight(flight) ? 1 : 0);
   acc.add('dayLdg', flight.dayLdg);
   if (flight.night > 0) acc.add('nightLdg', flight.nightLdg);
   acc.add('landings', flight.dayLdg);

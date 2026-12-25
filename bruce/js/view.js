@@ -132,7 +132,7 @@ const LABELS = {
   nightFullStop: 'Night full stops', approaches: 'Approaches', holding: 'Holding', tracking: 'Tracking',
   total: 'Total', night: 'Night', pic: 'PIC', sic: 'SIC', safety: 'Safety pilot', actInst: 'Actual instrument',
   simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', instructorIds: 'Instructors',
-  studentIds: 'Students', passengers: 'Passengers', notes: 'Notes', note: 'Note', tail: 'Tail number',
+  studentIds: 'Students', passengers: 'Passengers', notes: 'Notes', correction: 'Correction', note: 'Note', tail: 'Tail number',
   model: 'Model', category: 'Category', rg: 'Retractable gear', hp: 'High performance', tw: 'Tailwheel',
   annualDate: 'Annual', ifrCertDate: 'IFR certification', code: 'Code', name: 'Name', state: 'State',
   lat: 'Latitude', lon: 'Longitude', aliases: 'Other codes', birthDate: 'Birth date', medicalDate: 'Medical date',

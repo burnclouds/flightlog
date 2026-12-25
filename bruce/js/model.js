@@ -29,6 +29,8 @@ export function emptyBook() {
     app: 'flightlog',
     schema: 1,
     bookId: crypto.randomUUID(),
+    // Changed only by editing the file.
+    options: { correctionCheckbox: false },
     pilot: {
       id: 'pilot', updated: NEVER_EDITED, birthDate: '', medicalDate: '', medicalClass: '',
       flightReviewDate: '', ipcDate: '', cfiExpires: '',
@@ -54,12 +56,18 @@ export function newFlight(overrides = {}) {
   };
 }
 
+// A correction entry (old or bulk hours) sits in the log like a flight and adds to every total, but is not one.
+export const isFlight = flight => flight.correction !== true;
+
+// Whether the flight form shows the Correction checkbox. A file without the option means no.
+export const correctionOffered = book => book.options?.correctionCheckbox === true;
+
 // What a new flight starts from. The last flight is the latest by date, then by change time; one
 // dated after today is most likely a mistyped year and is passed over.
 export function defaultsFor(book, today) {
   let last = null;
   for (const f of book.flights) {
-    if (f.date > today) continue;
+    if (f.date > today || !isFlight(f)) continue;
     if (!last || f.date > last.date || (f.date === last.date && Date.parse(f.updated) >= Date.parse(last.updated))) {
       last = f;
     }

@@ -2,6 +2,8 @@
 // Nothing is reported as current unless the recorded data shows it. Prior experience is never
 // read: it has no dates to count from.
 
+import { isFlight } from './model.js';
+
 const DAY_MS = 86400000;
 const EXPIRING_DAYS = 30;
 const PASSENGER_DAYS = 90;
@@ -225,7 +227,7 @@ export function currency(book, today) {
   if (!isDate(today)) throw new Error('currency needs today as YYYY-MM-DD.');
   const aircraftById = new Map(book.aircraft.map(a => [a.id, a]));
   // Newest first. Flights without a real date, or dated after today, count for nothing.
-  const flown = book.flights.filter(f => happened(f.date, today))
+  const flown = book.flights.filter(f => isFlight(f) && happened(f.date, today))
     .sort((a, b) => b.date.localeCompare(a.date))
     .map(flight => ({ flight, aircraft: aircraftById.get(flight.aircraftId) }));
   const { pilot } = book;

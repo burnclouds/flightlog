@@ -2,7 +2,7 @@
 // a version with other rules keeps them here too. No DOM or storage.
 
 import { totals, derive, filterFlights } from './calc.js';
-import { findAirport } from './model.js';
+import { findAirport, isFlight } from './model.js';
 import { code } from './flightform.js';
 import { hours } from './view.js';
 
@@ -31,7 +31,8 @@ export function remarksText(flight, names) {
   const people = ids => [...new Set(ids ?? [])].map(id => names.get(id) || id).join('; ');
   const part = (label, text) => text && `${label}: ${text}.`;
   return [
-    // First, so that cutting long remarks never loses it.
+    // These two first, so that cutting long remarks never loses them.
+    !isFlight(flight) && 'Correction.',
     flight.safety > 0 && `Safety pilot ${hours(flight.safety)}.`,
     part('Instr', people(flight.instructorIds)),
     part('Stu', people(flight.studentIds)),
@@ -119,7 +120,7 @@ export function logbookData(book, { from, to } = {}) {
   return {
     reversed: false,
     pages,
-    count: shown.length,
+    count: shown.filter(isFlight).length,
     undated,
     // The flights before From too: they are in the amount forwarded.
     xcUnknownLegs: totals(book, [...before, ...shown], { prior: false }).xcUnknownLegs,
@@ -140,7 +141,7 @@ const PEOPLE = {
 // `kind` is students or instructors. A flight that names several people counts in full for each.
 export function peopleReport(book, kind, filter = {}) {
   const { ids, figure } = PEOPLE[kind];
-  const flights = filterFlights(book, filter).sort(oldestFirst).reverse();
+  const flights = filterFlights(book, filter).filter(isFlight).sort(oldestFirst).reverse();
   const hoursOf = list => totals(book, list, { prior: false })[figure];
   const named = new Map();
   const unnamed = [];
@@ -189,7 +190,7 @@ export function tripReport(book, filter = {}, sort = 'flown') {
   };
   const groups = new Map();
   let skipped = 0;
-  for (const flight of filterFlights(book, filter)) {
+  for (const flight of filterFlights(book, filter).filter(isFlight)) {
     const from = airport(flight.from);
     const to = airport(flight.to);
     if (!from || !to) {

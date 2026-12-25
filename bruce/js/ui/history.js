@@ -65,7 +65,19 @@ function landingsCard({ years }) {
     table(title, ['Year', 'Day', 'Night'], years.map(y => [y.year, String(y.dayLdg), String(y.nightLdg)])));
 }
 
-function cumulativeCard({ cumulative }) {
+// Says what the running total begins with, or '' if it begins at zero.
+function startText({ cumulativeStart, hours: { prior } }) {
+  if (!cumulativeStart) return '';
+  const reasons = [
+    hours(prior) !== '0.0' && 'prior experience',
+    hours(cumulativeStart - prior) !== '0.0' && 'flights without a usable date',
+  ].filter(Boolean).join(' and ');
+  return `Starts at ${hours(cumulativeStart)} h not tied to a date (${reasons}).`;
+}
+
+function cumulativeCard(data) {
+  const { cumulative } = data;
+  const start = startText(data);
   const title = 'Cumulative flight hours';
   const [first, last] = [cumulative[0], cumulative.at(-1)];
   const firstYear = Number(first.month.slice(0, 4));
@@ -80,10 +92,12 @@ function cumulativeCard({ cumulative }) {
   // The last month of each year.
   const ends = [...new Map(cumulative.map(p => [p.month.slice(0, 4), p])).entries()];
   return card(title, 'cumulative',
+    start && el('p', { class: 'note' }, start),
     line(`Cumulative flight hours from ${monthText(first.month)} to ${monthText(last.month)}, `
-      + `reaching ${hours(last.total)} hours. Year-end figures are in the table below.`, points,
+      + `reaching ${hours(last.total)} hours. ${start ? `${start} ` : ''}`
+      + 'Year-end figures are in the table below.', points,
     `${hours(last.total)} h`),
-    table('Hours logged by the end of each year', ['Year', 'Hours'],
+    table(`Total hours by the end of each year${start ? `. ${start}` : ''}`, ['Year', 'Hours'],
       ends.map(([year, p]) => [year, hours(p.total)])));
 }
 
@@ -154,11 +168,12 @@ function notes(data, book) {
       `Filtered: ${shown}. Prior experience has no date, so it is left out while a filter is on.`),
     data.hours.prior > 0 && el('p', { class: 'note reconcile' },
       `Total time is ${hours(data.hours.logged)} h of logged flights plus ${hours(data.hours.prior)} h of prior `
-      + 'experience. Prior experience counts in totals and by model, but has no dates, so it is not in the '
-      + 'time charts, busiest year or month, or flight counts.'),
+      + 'experience. Prior experience counts in totals, by model and in cumulative hours, but has no dates, so it '
+      + 'is not in the per-year or per-month charts, busiest year or month, or flight counts.'),
     data.undated > 0 && el('p', { class: 'warning' },
       `${plural(data.undated, 'flight has', 'flights have')} a missing, impossible or future date, and `
-      + `${data.undated === 1 ? 'is' : 'are'} left out of the time charts.`),
+      + `${data.undated === 1 ? 'is' : 'are'} left out of the per-year and per-month charts. Cumulative hours `
+      + `include ${data.undated === 1 ? 'it' : 'them'} in the starting amount.`),
   ];
 }
 
@@ -175,7 +190,7 @@ export function render(root, ctx) {
     results.replaceChildren(...[
       notes(data, book),
       tiles(data, book),
-      data.tiles.flights === 0 && el('p', {},
+      data.tiles.flights === 0 && data.hours.logged === 0 && el('p', {},
         data.filtered ? 'No flight matches this filter.' : 'No flights yet. Use New flight to add one.'),
       mapCard(data.visited),
       el('div', { class: 'charts' },

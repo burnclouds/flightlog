@@ -2,7 +2,7 @@
 // A save is a merge with what is already stored, so it never stores less.
 
 import { parseBook, sharedFolder, LISTS } from './model.js';
-import { merge } from './merge.js';
+import { merge, withOptions } from './merge.js';
 import { serialize } from './files.js';
 
 const BOOK = 'book';
@@ -143,14 +143,16 @@ export async function openStore(backend = indexedDBBackend()) {
       return parseBook(await backend.update(BOOK, text => text ?? fresh));
     },
 
-    // Returns merge's result; its `book` is what is now stored.
-    async save(book) {
+    // Returns merge's result; its `book` is what is now stored. With `fromFile`, `book` is what the
+    // logbook file holds, so its options replace the ones stored here.
+    async save(book, { fromFile = false } = {}) {
       const incoming = parseBook(serialize(book));
       let result;
       await backend.update(BOOK, text => {
         result = text === undefined
           ? { book: incoming, added: 0, replaced: [], removed: 0, conflicts: [] }
           : merge(parseBook(text), incoming);
+        if (fromFile) result.book = withOptions(result.book, incoming);
         return serialize(result.book);
       });
       return result;

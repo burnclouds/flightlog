@@ -6,7 +6,7 @@ import { askAirport, airportList, describeAirport } from './airport.js';
 import { askAircraft, editValues, changeRecord } from './records.js';
 import { findListed, listedRecord, suggest } from '../airports.js';
 import { dateText } from '../view.js';
-import { airportWarnings, findAirport } from '../model.js';
+import { airportWarnings, findAirport, correctionOffered } from '../model.js';
 import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg,
@@ -230,7 +230,9 @@ function build(ctx, id, original) {
   const day = stepper('dayLdg', () => { dayTouched = true; });
   const assumeDay = () => {
     if (!isNew || dayTouched) return;
-    day.input.value = assumedDayLdg({ nightLdg: controls.nightLdg.value, cfi: controls.cfi.value }, initial.dayLdg);
+    day.input.value = assumedDayLdg({
+      nightLdg: controls.nightLdg.value, cfi: controls.cfi.value, correction: correction.checked,
+    }, initial.dayLdg);
   };
   const nightLdg = stepper('nightLdg', assumeDay);
   const fullStop = stepper('nightFullStop');
@@ -287,6 +289,12 @@ function build(ctx, id, original) {
 
   const passengers = input('passengers', textInput('passengers'));
   const notes = input('notes', el('textarea', { name: 'notes', rows: 3 }));
+  // Shown only if the logbook file asks for it. Hidden, the flight keeps what it has.
+  const offered = correctionOffered(ctx.book);
+  // Not in `controls`: a checkbox's state is not its value.
+  const correction = el('input', { type: 'checkbox', name: 'correction' });
+  correction.checked = !!initial.correction;
+  correction.addEventListener('change', assumeDay);
 
   // Extra groups stay closed unless they hold something.
   const groups = [];
@@ -305,10 +313,8 @@ function build(ctx, id, original) {
   const read = () => ({
     ...Object.fromEntries(Object.entries(controls).map(([key, node]) => [key, node.value])),
     instructorIds: [...chosen.instructorIds], studentIds: [...chosen.studentIds],
+    correction: correction.checked ? 'yes' : '',
   });
-  // As the controls hold it, so that only the pilot's own changes count.
-  const start = read();
-  draft.dirty = () => !same(read(), start) || Object.values(added).some(list => list.length);
   let kept = true;
   // The stored draft as this form last wrote or restored it.
   let written = restored ? JSON.stringify(restored) : null;
@@ -479,11 +485,17 @@ function build(ctx, id, original) {
     group('SIC and safety pilot', ['sic', 'safety'], hoursField('sic'), hoursField('safety')),
     field('Passengers, separated by commas', passengers),
     field('Notes', notes),
+    offered && el('label', { class: 'check' }, correction, 'Correction entry (adds to totals, not a flight)'),
     // In the bar that is always on screen, so a refusal is never out of sight.
     el('div', { class: 'entry-actions' },
       problem,
       el('button', { type: 'button', class: 'button', 'data-action': 'cancel-flight', onclick: cancel }, 'Cancel'),
       save)));
+
+  // As the controls hold it, so that only the pilot's own changes count. Read once the form is built:
+  // several controls are made along with it.
+  const start = read();
+  draft.dirty = () => !same(read(), start) || Object.values(added).some(list => list.length);
 
   // Put back after `start` was read, so that it counts as the pilot's typing.
   if (restored) {
@@ -492,6 +504,7 @@ function build(ctx, id, original) {
     }
     lastAircraft = restored.values.aircraftId ?? lastAircraft;
     fillAircraft(lastAircraft);
+    correction.checked = !!restored.values.correction;
     for (const key of Object.keys(chosen)) chosen[key] = [...restored.values[key] ?? []];
     for (const draw of draws) draw();
     if (restored.picByHand) changedByHand.add('pic');

@@ -6,7 +6,7 @@ import { listFlights, isFiltered } from '../flightlist.js';
 import { remove } from '../merge.js';
 import { discardDraft } from './entry.js';
 import { offerAirport } from './records.js';
-import { airportWarnings } from '../model.js';
+import { airportWarnings, isFlight } from '../model.js';
 
 const PAGE = 50;
 const SHOWN = [['total', 'Total'], ['pic', 'PIC'], ['night', 'Night'], ['xc', 'Cross-country'],
@@ -59,7 +59,8 @@ function row(ctx, flight, { unknown, figure, tails, names }) {
       el('span', { class: 'row-hours' }, `${hours(flight.total)} h`),
       el('span', { class: 'row-route' }, route),
       el('span', { class: 'row-tail' }, tail,
-        figure && figure.kind === 'hours' && figure.key !== 'total' && ` · ${figure.label}`),
+        figure && figure.kind === 'hours' && figure.key !== 'total' && ` · ${figure.label}`,
+        !isFlight(flight) && ' · Correction'),
       unknown && el('span', { class: 'row-flag' }, '! Unknown airport')),
     more);
   // Filled when first opened, which keeps a long list quick.
@@ -101,9 +102,10 @@ export function render(root, ctx, params) {
     const prior = figure ? figures(book).find(f => f.key === figure.key).prior
       : figures(book).find(f => f.key === 'total').prior;
     const n = list.flights.length;
+    const counted = list.totals.flights;
     results.replaceChildren(...[
       el('p', { class: 'count', role: 'status' },
-        `${n} ${n === 1 ? 'flight' : 'flights'}${filtered ? ' matching the filter' : ''}, `
+        `${counted} ${counted === 1 ? 'flight' : 'flights'}${filtered ? ' matching the filter' : ''}, `
         + `${hours(list.totals.total)} h total time`),
       el('dl', { class: 'sums' }, [...SHOWN.slice(1), ['landings', 'Landings']].map(([key, label]) => el('div', {},
         el('dt', {}, label),

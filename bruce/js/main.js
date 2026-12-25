@@ -3,7 +3,7 @@
 import { openStore } from './store.js';
 import { loadSample, isSample } from './sample.js';
 import { openBook, openBooks, saveBook, shareBook, canSaveOver, isPhoneCopy } from './files.js';
-import { emptyBook, localToday } from './model.js';
+import { emptyBook, localToday, isFlight } from './model.js';
 import { merge } from './merge.js';
 import { el, dialog } from './ui/dom.js';
 import { watchForUpdate } from './update.js';
@@ -201,10 +201,10 @@ async function bringIn(opened, keep, target) {
     changes = describeChanges(result, before, opened.book);
     if (!await review(changes)) return;
   }
-  const saved = await state.store.save(opened.book);
-  setBook(saved.book);
   // A phone's copy is something to merge in, not the file to keep up to date.
   const phone = isPhoneCopy(opened.name);
+  const saved = await state.store.save(opened.book, { fromFile: !phone });
+  setBook(saved.book);
   let failure = null;
   if (!phone) {
     keep();
@@ -214,7 +214,7 @@ async function bringIn(opened, keep, target) {
   const about = [
     phone && el('p', {}, `${opened.name} is a copy shared from a phone, so it is not used as the save target. `
       + 'To bring later phone entries in, use “Add phone changes”.'),
-    el('p', {}, before ? counts(result) : `${plural(saved.book.flights.length, 'flight')} loaded.`),
+    el('p', {}, before ? counts(result) : `${plural(saved.book.flights.filter(isFlight).length, 'flight')} loaded.`),
     el('p', { class: 'target' }, target()),
     failure,
   ];
@@ -293,7 +293,7 @@ function writeFile() {
     }
     const changes = describeChanges(result, before);
     const failure = await record(async () => {
-      setBook((await state.store.save(result.book)).book);
+      setBook((await state.store.save(result.book, { fromFile: true })).book);
       await state.store.markExported(result.book);
     });
     persist();
@@ -405,7 +405,7 @@ async function savedToDrive(before, result) {
     if ((await state.store.load())?.bookId !== result.book.bookId) {
       throw new Error('the logbook was removed from it meanwhile.');
     }
-    setBook((await state.store.save(result.book)).book);
+    setBook((await state.store.save(result.book, { fromFile: true })).book);
     await state.store.markExported(result.book);
     // A file still remembered here is one that could not be used.
     if (result.unsettled) driveFile.forget();
