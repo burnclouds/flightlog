@@ -1,8 +1,8 @@
-// The offline copy of the app. It holds the files listed here and nothing else: logbook data is
-// never requested through it, and no other request is answered or stored.
+// The offline copy of the app. It holds the files listed here and nothing else: the pilot's logbook
+// data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = 'ec33529bcbe2';
+const VERSION = '057e96917e61';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -13,6 +13,7 @@ const FILES = [
   'favicon.svg',
   'css/app.css',
   'data/LICENSE-us-atlas.txt',
+  'data/sample-logbook.json',
   'data/us-states.json',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -31,6 +32,7 @@ const FILES = [
   'js/merge.js',
   'js/model.js',
   'js/reports.js',
+  'js/sample.js',
   'js/store.js',
   'js/update.js',
   'js/view.js',

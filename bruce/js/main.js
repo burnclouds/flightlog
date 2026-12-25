@@ -1,6 +1,7 @@
 // Holds the open logbook, the header actions and the messages, and shows one view at a time.
 
 import { openStore } from './store.js';
+import { loadSample, isSample } from './sample.js';
 import { openBook, openBooks, saveBook, shareBook, canSaveOver, isPhoneCopy } from './files.js';
 import { emptyBook, localToday } from './model.js';
 import { merge } from './merge.js';
@@ -550,6 +551,20 @@ function startNew() {
   });
 }
 
+function trySample() {
+  run('The sample data was not loaded', async () => {
+    const loaded = await loadSample(state.store);
+    // A file remembered from an earlier logbook is not this one's.
+    if (loaded) driveFile.forget();
+    setBook(await state.store.load());
+    persist();
+    if (!loaded) {
+      notify('warning', 'The sample data was not loaded',
+        el('p', {}, 'This device already has a logbook. It has not been changed.'));
+    }
+  });
+}
+
 const action = (label, onclick, cls = 'button', name = label) => (
   el('button', { type: 'button', class: cls, 'data-action': name, disabled: state.busy, onclick }, label));
 
@@ -617,7 +632,8 @@ function firstRun() {
     el('p', {}, 'Open the logbook file you already have, or start an empty one on this device.'),
     el('div', { class: 'first-actions' },
       action('Open my logbook', open, 'button primary'),
-      action('Start a new one', startNew)),
+      action('Start a new one', startNew),
+      action('Try it with sample data', trySample, 'button', 'try-sample')),
     driveActions(),
     el('p', { class: 'note' }, 'A new logbook cannot later be merged with another one. If you have a logbook '
       + 'anywhere else, open that instead.'));
@@ -626,6 +642,17 @@ function firstRun() {
 const context = () => ({
   book: state.book, today: state.today, commit, go, refresh, notify, refreshView: render, removeBook,
 });
+
+// Stays on every page while the sample is what is loaded, however it came to be.
+function sampleNotice() {
+  return el('div', { class: 'notice notice-warning sample-notice', role: 'status' },
+    el('h2', {}, 'Sample data'),
+    el('p', {}, 'This is an invented logbook for trying the app out. Do not log real flights in it. Remove it '
+      + 'before you start or open your own: press the button here, or “Remove logbook from this device…” on the '
+      + 'Summary page.'),
+    el('div', { class: 'notice-actions' },
+      action('Remove sample data…', removeBook, 'button', 'remove-sample')));
+}
 
 function render() {
   state.today = localToday();
@@ -636,6 +663,7 @@ function render() {
       el('p', {}, 'Nothing has been changed or deleted.')));
   }
   main.append(...state.notices.map(noticeBox));
+  if (!state.failure && isSample(state.book)) main.append(sampleNotice());
   if (!state.failure) {
     if (!state.book) main.append(firstRun());
     else if (state.view === 'summary') summary.render(main, context());
