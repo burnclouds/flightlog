@@ -1,0 +1,18 @@
+/* The Help pages: the app's colours, set for reading on a phone. */
+* { box-sizing: border-box; }
+body { margin: 0; background: #e8eef1; color: #14283c; font: 16px/1.55 system-ui, sans-serif; overflow-wrap: break-word; }
+main, nav { max-width: 46rem; margin: 0 auto; }
+main { background: #fff; border: 1px solid #c5d3dd; border-radius: 12px; padding: .5rem 1rem 1.5rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; padding: .5rem 1rem; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; }
+a { color: #1f5f99; }
+h1, h2, h3, h4 { line-height: 1.25; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.3rem; margin-top: 1.75rem; }
+h3 { font-size: 1.1rem; }
+ul, ol { padding-left: 1.4rem; }
+li { margin: .2rem 0; }
+code { background: #e8eef1; border-radius: 4px; padding: 0 .25rem; font-size: .9em; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; min-width: 30rem; width: 100%; }
+th, td { border: 1px solid #c5d3dd; padding: .35rem .5rem; text-align: left; vertical-align: top; }

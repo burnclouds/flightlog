@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Hours, solo and cross-country – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="flights.html">Previous: Flights and the new flight form</a>
+<a rel="next" href="forms.html">Next: Flight form: the extra details</a>
+</nav>
+<main>
+<h1 id="hours-solo-and-cross-country">Hours, solo and cross-country</h1>
+<p>Every figure in the totals comes from the hours you type on each flight. This chapter says how they are used. Hours are decimal: 1.5 is an hour and a half, and a comma works as well as a point. Blank means nothing recorded, which counts as 0.</p>
+<h2 id="total-and-its-parts">Total and its parts</h2>
+<p><strong>Total hours</strong> is the flight&#x27;s time, and it must be more than zero. Each of these parts is read as part of the total, so each must be no more than the total: <strong>Night</strong>, <strong>PIC</strong>, <strong>SIC</strong>, <strong>Hours as safety pilot</strong>, <strong>Actual instrument</strong>, <strong>Simulated instrument</strong>, <strong>Instruction received</strong> and <strong>Instruction given</strong>. The form refuses to save a flight where one is more.</p>
+<ul>
+<li><strong>Day</strong> is the total less night.</li>
+<li><strong>PIC</strong> follows the total on a new flight until you type a PIC figure.</li>
+<li><strong>Role time warning.</strong> If instruction received, SIC and safety pilot time together are more than the total, the form warns: &quot;Instruction received, SIC and safety pilot time add up to …, which is more than the total of …. Check these times.&quot; It does not stop you saving. The same check runs in the converter and on imported flights.</li>
+<li><strong>Night landings with no night time</strong> (modern version): if a flight has night landings and its night time is blank or 0, the form says so. Night landings count in your totals and in night currency either way.</li>
+</ul>
+<h2 id="instrument">Instrument</h2>
+<p><strong>Instrument</strong> in the totals is <strong>actual plus simulated</strong> instrument time, for every flight and for prior experience. The Summary shows the instrument total, and the two parts separately.</p>
+<p>When you enter simulated instrument time, the form asks who was safety pilot. Approaches are counted separately from instrument time. Instrument currency reads the approaches, holding and course tracking; see <a href="currency.html">Currency</a>. How holding and tracking are recorded differs by version:</p>
+<ul>
+<li><strong>Modern version:</strong> <strong>Holding done</strong> is a box. It is never ticked for you. Course tracking is counted for any flight with an approach or a hold; see <a href="forms.html#holding-and-course-tracking">Holding and course tracking</a>.</li>
+<li><strong>Strict version:</strong> both are yes-or-no answers on the flight form.</li>
+</ul>
+<h2 id="solo">Solo</h2>
+<p>Solo is worked out from the rest of the flight. It is not typed, except where the rules below say so.</p>
+<p><strong>Modern version</strong></p>
+<ul>
+<li><strong>A simulator</strong> (an aircraft of category SIM) has no solo, whatever is typed. A typed solo is kept, and the form says &quot;The solo typed is not counted, because a simulator counts no solo time.&quot; A simulator session is not flight time at all: see <a href="#simulator-sessions">Simulator sessions</a>.</li>
+<li><strong>A flight with instruction received</strong> has no solo, whatever is typed.</li>
+<li><strong>A flight with instruction given</strong> counts only the time you type in <strong>Solo (with a student)</strong>, under <strong>Instructing</strong>. The logbook cannot tell whether your student was licensed, so that figure is your call. Blank means none. It never counts for more than total time less SIC and safety pilot time.
+<ul>
+<li>If you type a solo that is not counted as typed, the form says why: &quot;Solo is not counted on a flight with instruction received&quot;, &quot;The solo typed is not counted, because there is no instruction given&quot;, or &quot;Solo of … is more than the total less SIC and safety pilot time … Only … is counted.&quot;</li>
+</ul>
+</li>
+<li><strong>Any other flight</strong> counts total time less SIC and safety pilot time. A typed solo on such a flight is not used. Passengers make no difference.</li>
+<li><strong>Prior experience and correction entries</strong> are not single flights. Instruction received is taken off them as well. With instruction given, the typed solo is used, never more than what is left. Without it, instruction given is taken off too.</li>
+<li>Solo is never below zero.</li>
+</ul>
+<p><strong>Strict version</strong></p>
+<p>Solo counts the whole flight, or none of it. It is none if any of these is on the flight: a name listed as a passenger, student, instructor or safety pilot; instruction received or given; SIC or safety pilot time; or simulated instrument time. A simulator is never solo. There is no solo box in this version.</p>
+<h2 id="cross-country">Cross-country</h2>
+<p>A flight is cross-country when the straight-line distance between its departure and destination airports is <strong>more than 50 nautical miles</strong>. The distance comes from the airports&#x27; positions in your logbook.</p>
+<ul>
+<li>The cross-country total is the flight&#x27;s total time.</li>
+<li>Cross-country instruction received, solo and PIC count only that role&#x27;s hours on the flight, not the whole flight. Cross-country non-PIC figures count instruction received and solo on a flight with no PIC time.</li>
+<li>If either airport is not in your logbook, the distance is not known. The leg is not counted as cross-country, and the Summary says how many legs are waiting on an unknown airport. Adding the airport fixes them all. See <a href="airports.html">Airports</a>.</li>
+</ul>
+<h2 id="landings-and-approaches">Landings and approaches</h2>
+<ul>
+<li><strong>Day landings</strong> and <strong>Night landings</strong> both count in the landing totals, with or without night time entered.</li>
+<li><strong>Night full stops</strong> matters for night currency only. See <a href="currency.html#night-currency">Currency</a>.</li>
+<li><strong>Approaches</strong> count toward the totals. The number on a flight is the figure instrument currency uses. If you list the approaches in detail, the count cannot be less than the rows add up to; see <a href="forms.html#approaches">the flight form</a>.</li>
+</ul>
+<h2 id="simulator-sessions">Simulator sessions</h2>
+<p>Both versions. A flight in an aircraft of category <strong>SIM</strong> is not flight time (14 CFR 1.1). Everything you recorded on it is kept, and shown when you open it in the flight list, where it is marked <strong>Simulator</strong>.</p>
+<p><strong>It counts in:</strong></p>
+<ul>
+<li><strong>Simulator time</strong>, shown by itself on the Summary under <strong>Simulator (not flight time)</strong> and never added to total time. It is the session&#x27;s total time, or its recorded simulator time if it has no total.</li>
+<li>Actual, simulated and total instrument time, approaches, holding and course tracking.</li>
+<li>Instruction received and instruction given, and the students and instructors report.</li>
+<li>The <strong>Sim or device</strong> column of the 8710.</li>
+</ul>
+<p><strong>It does not count in:</strong> total time, day, night, PIC, SIC, safety pilot time, solo, any cross-country figure, any class or gear total (tailwheel, high performance, retractable), landings (so none toward passenger currency), the number of flights, airports visited, longest or busiest figures, trips, or hours by aircraft model.</p>
+<p>Prior experience and correction entries in a simulator aircraft follow the same rule. An entry with no aircraft, or one not in the logbook, is counted as before.</p>
+<h2 id="correction-entries">Correction entries</h2>
+<p>A correction entry holds hours, landings or approaches that are not a flight: old hours, or a bulk figure. It counts in every total, but not as a flight. It is not counted in any flight count, trip, visit, longest or busiest figure, and it counts for no currency. It is marked <strong>Correction</strong> in the list.</p>
+<p>The <strong>Correction entry</strong> checkbox is offered only if the logbook file says so. It is off by default, and the option is changed only by editing the logbook file itself (<code>&quot;options&quot;: { &quot;correctionCheckbox&quot;: true }</code>). Opening or saving the file applies the option, and a phone copy never changes it.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="flights.html">Previous: Flights and the new flight form</a>
+<a rel="next" href="forms.html">Next: Flight form: the extra details</a>
+</nav>
+</body>
+</html>

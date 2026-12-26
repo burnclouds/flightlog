@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Flight form: the extra details – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="hours.html">Previous: Hours, solo and cross-country</a>
+<a rel="next" href="aircraft-and-people.html">Next: Aircraft and people</a>
+</nav>
+<main>
+<h1 id="flight-form-the-extra-details">Flight form: the extra details</h1>
+<p>Below the hours and landings, the flight form has closed groups for everything else a flight can hold. Press a group&#x27;s name to open it. A group opens by itself when it holds something other than 0 or No.</p>
+<p>All of these are optional. <strong>Blank</strong> means not recorded, and <strong>0</strong> means zero. Yes-or-no questions offer <strong>Not recorded</strong>, <strong>Yes</strong> and <strong>No</strong>. What you do not touch is saved exactly as it was. If a field you changed, or a date, airport or time that a time you typed is dated by, was also changed in another tab or by a merge while the form was open, the flight is not saved: the form names the field with both values and keeps what you typed, so note it, press <strong>Cancel</strong>, and open the flight again.</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Group</th><th>Extra details</th></tr>
+</thead>
+<tbody>
+<tr><td>Route and times</td><td>Route, legs, distance, time out, off, on and in, planned departure and time en route, on and off duty</td></tr>
+<tr><td>Meters</td><td>Hobbs and tach, out and in</td></tr>
+<tr><td>Takeoffs &amp; landings</td><td>Day and night takeoffs, towered takeoffs, day full stops and touch-and-goes</td></tr>
+<tr><td>Night</td><td>Night vision time and operations</td></tr>
+<tr><td>Instrument</td><td>Approach details, IFR time, holds</td></tr>
+<tr><td>Instruction received</td><td>Instructor&#x27;s name, certificate, expiry and comments, ground instruction received</td></tr>
+<tr><td>Instructing</td><td>Solo (with a student, modern version only), student name, ground instruction given</td></tr>
+<tr><td>SIC and safety pilot</td><td>PICUS, multi-pilot, examiner time, PIC name</td></tr>
+<tr><td>People on board</td><td>Name, role, email and phone of each person</td></tr>
+<tr><td>Events</td><td>Flight review, IPC, checkride, 61.58, night vision proficiency check</td></tr>
+<tr><td>Fuel, oil, expenses</td><td>Fuel, oil and expenses</td></tr>
+<tr><td>Performance</td><td>Maximum altitude, average and maximum speed, simulator time</td></tr>
+<tr><td>Other</td><td>Operator, squawks, columns kept from an import</td></tr>
+</tbody>
+</table>
+</div>
+<p>These do not change your totals, currency or 8710, except that approach details can raise the number of approaches (see below).</p>
+<ul>
+<li>Distance is in nautical miles, altitude in feet and speed in knots. They show to two decimals; the full figure stays stored unless you change it.</li>
+<li>Write numbers without thousands separators: 5500, not 5,500.</li>
+<li>The <strong>←</strong> button copies the total into night vision, PICUS, IFR, examiner and simulator time, as it does for the other hours.</li>
+</ul>
+<p>If you raise the night landings on a flight imported from a service while <strong>Night full stops</strong> is blank, the form says how many it was: all the new number will count as full stops unless you enter a smaller number in Night full stops. It is a warning only.</p>
+<h2 id="times">Times</h2>
+<p>Write times as HH:MM, on the 24-hour clock.</p>
+<p><strong>Show times in</strong>, at the top of Route and times, chooses UTC or a time zone such as US Eastern. Each box says which zone it is in. Times are always stored in UTC; the list only changes how you see and type them. The choice is remembered on this device, not in your logbook. If a time you have typed cannot be converted yet, because it is incomplete or the flight has no date, the zone stays as it was and the form says which time.</p>
+<p>A time stored without a date is always UTC, whatever zone you choose.</p>
+<p>Beside each time is the date it falls on. The logbook works that out from the flight date, the departure airport and the times before and after it. If it is wrong, press <strong>Change date</strong> and choose the right one. Clear the date to go back to the one worked out.</p>
+<p>The form points out times that are out of order or a day or more apart, a time that comes twice when the clocks go back, and stored times that keep their old date when you change the flight date. When you save, it lists these again: press <strong>Save anyway</strong>, or <strong>Keep editing</strong> to correct them.</p>
+<h2 id="columns-from-an-import">Columns from an import</h2>
+<p>Columns that came with an import and have no box of their own are under <strong>Other</strong>, each with its name and value. You can change both. Emptying a value leaves the column there, blank. Two columns cannot have the same name. If a column held a number, a number you type there is stored as a number, so 6.50 is stored as 6.5.</p>
+<h2 id="approaches">Approaches</h2>
+<p>Under <strong>Instrument</strong>, the number of approaches is the figure your instrument currency uses. Below it you can say what they were: press <strong>Add Approach</strong> and enter the type, airport, runway, count and suffix, and tick <strong>Circling</strong> if it was one. Use one row for several approaches of the same kind and set its count.</p>
+<ul>
+<li>The number is never less than your rows add up to. If the rows come to more, the number goes up with them, and the form says so. If you correct a row, it goes back to the number you entered yourself.</li>
+<li>If you type a lower number than the rows add up to, it stays as you typed it, but the flight cannot be saved until you raise the number or change the rows.</li>
+<li>If you count more approaches than you have listed, the form says how many are not detailed. That is fine: rows are optional.</li>
+<li><strong>Removing a row does not lower the number.</strong> Lower it yourself with <strong>−</strong> if the approach should not count.</li>
+<li>An imported flight may count fewer approaches than its rows add up to. The form says so and leaves the number alone until you change it or a row.</li>
+<li>A row you add and leave empty is not saved and counts for nothing, even though its count says 1.</li>
+<li>Every row you fill in needs a count.</li>
+</ul>
+<h2 id="holding-and-course-tracking">Holding and course tracking</h2>
+<p>This section is about the modern version. The Strict version asks yes or no for each.</p>
+<p><strong>Holding done</strong> is one box under <strong>Instrument</strong>, after the approaches.</p>
+<ul>
+<li>It is never ticked for you. Tick it when you flew a hold. Approaches and a number of holds do not tick it.</li>
+<li>A box left unticked records nothing. Unticking a box that was saved ticked saves &quot;no&quot;, which stays.</li>
+<li>A flight from Garmin or ForeFlight comes in with the box unticked, even if it has a number of holds. One imported earlier, which had the box ticked from that number, keeps it.</li>
+<li>The number of holds is a separate box.</li>
+</ul>
+<p><strong>Course tracking</strong> is not asked for. A flight counts it when it has an approach, a ticked <strong>Holding done</strong>, or a number of holds above 0, because none of those can be flown without tracking. A flight with none of them does not count it. An older tracking answer stored on a flight is kept in the file but not used.</p>
+<h2 id="people-on-board">People on board</h2>
+<p>Press <strong>Add person</strong> and enter a name, role, email and phone, any of which may be blank. This list is separate from Passengers, and from the instructors, students and safety pilots you choose elsewhere on the form.</p>
+<p>In both lists, <strong>Remove</strong> takes the row away when you save the flight. If a row holds something the form has no box for, that is shown under it. It stays with the row, and goes only if you remove the row.</p>
+<p>If the same list was changed in another tab while you were editing, the flight is not saved and the form says so. Note your changes, press <strong>Cancel</strong>, and open the flight again.</p>
+<h2 id="aircraft-more-details">Aircraft: More details</h2>
+<p>The forms for a new aircraft and for editing one have a closed <strong>More details</strong> section, reached from the flight form&#x27;s aircraft list or from <strong>Summary</strong>. All of it is optional:</p>
+<ul>
+<li>Type code, make, year, engine type and number of engines.</li>
+<li>Complex, technically advanced, pressurized, EFIS, military, large, FAA type rating.</li>
+<li>EASA category, class, type rating, complex and high performance.</li>
+<li>TCCA category, class, complex and high performance.</li>
+<li>FAA, EASA and TCCA simulator types, operator and cost per hour.</li>
+</ul>
+<p>As on the flight form, blank means not recorded, 0 means zero, and Yes-or-no questions offer <strong>Not recorded</strong>, <strong>Yes</strong> and <strong>No</strong>. Emptying a box removes that detail. What you do not touch stays as it was. Year and number of engines are whole numbers. These details do not change totals, currency or the 8710.</p>
+<p>If something you changed was also changed in another tab or by a merge while the form was open, nothing is saved. The message says what changed elsewhere and lists what you had typed, so that you can edit it again.</p>
+<p>When you save a flight with an aircraft or airport you entered on the form, and the logbook has meanwhile gained one with the same tail number or code, the one in the logbook is kept as it is. A message after <strong>Flight saved</strong> lists what you typed that was not stored. If the flight itself did not change, the first message says <strong>No changes to the flight</strong> instead. The same happens for a new aircraft you entered, or an airport you typed in, and then did not use on the flight. If the logbook already holds it, the message says it was kept as it is. An airport added with one press from the airport list is not mentioned if you do not use it.</p>
+<h2 id="airports-outside-the-airport-list">Airports outside the airport list</h2>
+<p>The built-in airport list covers US airports only. For an airport abroad, or one missing from the list, press <strong>Add</strong> beside its code, and enter its position: type the latitude and longitude, or paste the position from a page such as AirNav into <strong>Paste the coordinates line</strong>. <strong>Other codes</strong> holds any other codes for the same airport. The whole process, with the position formats and the rules for codes, is in <a href="airports.html">Airports</a>.</p>
+<h2 id="opening-a-flight">Opening a flight</h2>
+<p>Press a flight in the flight list to see everything recorded on it, under the headings of the flight form.</p>
+<ul>
+<li><strong>0</strong> and <strong>No</strong> are shown. What was not recorded is left out. That includes a 0 in total, PIC, night, instrument, instruction, SIC and safety pilot hours on a flight that did not come from the sheet: as on the edit form, it means nothing was entered.</li>
+<li>Figures marked <strong>(calculated)</strong> are worked out and not stored: solo (see below), cross-country, total landings, and flight duration (time off to time on). Cross-country says so if an airport is unknown.</li>
+<li><strong>Solo</strong> (modern version; the Strict version counts solo only when you were alone, see <a href="versions.html">Two versions</a>):
+<ul>
+<li>A simulator (category SIM): none, whatever is typed.</li>
+<li>Instruction received: none.</li>
+<li>Instruction you gave: only what you type in <strong>Solo (with a student)</strong>, under <strong>Instructing</strong>. Left blank, it is none. The logbook cannot tell whether your student was licensed, so this is your call. The arrow copies the total. It never counts for more than the total less SIC and safety pilot time.</li>
+<li>Any other flight: the total, less SIC and safety pilot time. Passengers make no difference.</li>
+<li>Prior experience and correction entries are not single flights: instruction received is taken off too, and one with instruction given uses the solo typed, or else has instruction given taken off as well.</li>
+<li>Solo is never below zero. The form warns, without stopping you from saving, when the solo you typed is not counted as typed. The flight&#x27;s details show the calculated solo, and what you typed if it is different.</li>
+</ul>
+</li>
+<li>The flight form warns, without stopping you from saving, when instruction received, SIC and safety pilot time add up to more than the total.</li>
+<li><strong>Cross-country</strong> is a flight whose airports are more than 50 nm apart. Its total counts in cross-country in full. Cross-country instruction received, solo and PIC count only the hours of that role on the flight, and the two non-PIC figures count instruction received and solo hours on a flight with no PIC time.</li>
+<li>Times show in the zone last chosen under <strong>Show times in</strong>, named beside each, with the date. A time stored without a date is UTC.</li>
+<li>Columns kept from an import are under <strong>Other</strong>. <strong>Imported entry</strong>, at the end and closed, holds the original entry as it came in.</li>
+<li>Distance, altitude and speeds show to two decimals, as on the form.</li>
+<li>Flights from ForeFlight, and files made for it, are covered in <a href="foreflight.html">ForeFlight (experimental)</a>. Those features are not yet checked against ForeFlight.</li>
+</ul>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="hours.html">Previous: Hours, solo and cross-country</a>
+<a rel="next" href="aircraft-and-people.html">Next: Aircraft and people</a>
+</nav>
+</body>
+</html>

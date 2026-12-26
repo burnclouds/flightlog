@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Three-file converter – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="history.html">Previous: History and map</a>
+<a rel="next" href="import-export.html">Next: Import and export</a>
+</nav>
+<main>
+<h1 id="three-file-converter">Three-file converter</h1>
+<p>The <strong>Three-file converter</strong> button in the modern version&#x27;s header (also a link on the first screen), at <code>sheet/convert/</code>, turns the old C++ program&#x27;s three files into one Flightlog logbook file. The files are read on your device and nothing is uploaded. Classic&#x27;s <code>classic/convert/</code> address now leads here. The Strict version does not have the converter.</p>
+<ol>
+<li>Choose <code>logbook.csv</code>, <code>input_airports.csv</code> and <code>input_planes.csv</code>.</li>
+<li>Check the page: <strong>What was read</strong> (counts and any warnings), <strong>8710 record of pilot time</strong>, and <strong>Doubtful rows</strong>.</li>
+<li>Press <strong>Save Flightlog file</strong>, then open <code>logbook-converted.json</code> in Flightlog with <strong>Open</strong>. If you already have a logbook in Flightlog, <strong>Open</strong> merges it in after showing the changes; see <a href="saving.html">Saving, opening and merging</a>.</li>
+</ol>
+<p>Convert once, then open that one file on every device. Converting again makes a separate logbook. Keep your CSV files.</p>
+<p><strong>Nothing can be saved</strong> while the page lists blockers under <strong>What was read</strong>. These are:</p>
+<ul>
+<li>a row in <code>logbook.csv</code> with an unreadable date or number;</li>
+<li>a row whose columns look shifted (a double quote before the comments, or XC not a number);</li>
+<li>a tail number in <code>logbook.csv</code> that is not in <code>input_planes.csv</code>;</li>
+<li>an airport in <code>input_airports.csv</code> whose latitude or longitude cannot be read.</li>
+</ul>
+<p><strong>Doubtful rows</strong> are listed in their own table with the flight number, date, route and reason, and they are still saved. They include an unknown airport or tail number, a date after today, a flight number used more than once, a state that differs from <code>input_airports.csv</code>, night landings with no night time, and times or hours that do not add up.</p>
+<p>Warnings, also shown on the page, do not stop saving:</p>
+<ul>
+<li>A repeated airport or tail number in the input files: the first one is used.</li>
+<li>Rows in <code>input_airports.csv</code> with no airport code, and in <code>input_planes.csv</code> with no tail number, are not kept. A warning gives their row numbers.</li>
+<li>A gear, power or tailwheel value in <code>input_planes.csv</code> that is not recognised is read as not set.</li>
+<li>Airport positions that look mistyped. They are kept as written.</li>
+<li>Flights with instruction given and no Solo value, which therefore count no solo time (simulator rows are not among them). The page gives their number and total hours.</li>
+</ul>
+<h2 id="what-is-not-kept">What is not kept</h2>
+<ul>
+<li><code>XC</code>: cross-country time is worked out from the airport positions (over 50 nautical miles).</li>
+<li><code>Aircraft</code>, <code>Dep Airport</code>, <code>Des Airport</code>: names come from the other two files.</li>
+<li><code>St1</code>, <code>St2</code>: compared with <code>input_airports.csv</code>; a difference is listed.</li>
+<li>In <code>input_planes.csv</code>, a gear, power or tailwheel value other than the recognised ones is read as not set, with a warning.</li>
+</ul>
+<h2 id="solo">Solo</h2>
+<p>The old program did not write a solo column. You can add one.</p>
+<p>To add it, open <code>logbook.csv</code> in a spreadsheet or text editor, insert a column headed <code>Solo</code> <strong>before</strong> <code>Comments</code>, fill in decimal hours where you want them, and save as CSV. Leave the other cells blank. In a text editor, put the value (or nothing) between two commas on <strong>every</strong> row. The header&#x27;s name is what counts, so the column can be elsewhere. After <code>Comments</code> it is harder to read: put quotes around any comment that holds commas, and check the rows listed for it.</p>
+<p>The value counts only on a flight with <strong>instruction given and none received</strong>, and never on a simulator:</p>
+<ul>
+<li>A simulator (category <code>SIM</code> in <code>input_planes.csv</code>) has no solo time.</li>
+<li>A flight with instruction received has no solo time.</li>
+<li>A flight with instruction given counts only its Solo value, or what you later type on it under <strong>Solo (with a student)</strong>. The page says how many flights with instruction given have no Solo value, and their total hours.</li>
+<li>Any other flight counts total less SIC and safety pilot time.</li>
+</ul>
+<p>A value that is not counted as typed (on a simulator, on a flight with instruction received, on a flight with no instruction given, or more than total less SIC and safety pilot time) is still kept, and the flight is listed under <strong>Doubtful rows</strong>. A value that is not a number of hours, or is negative, must be fixed before you can save.</p>
+<p>The old program counted these differently, so solo and solo cross-country totals can be lower than it showed.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="history.html">Previous: History and map</a>
+<a rel="next" href="import-export.html">Next: Import and export</a>
+</nav>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Flights and the new flight form – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="drive.html">Previous: Google Drive (optional)</a>
+<a rel="next" href="hours.html">Next: Hours, solo and cross-country</a>
+</nav>
+<main>
+<h1 id="flights-and-the-new-flight-form">Flights and the new flight form</h1>
+<h2 id="the-flights-page">The Flights page</h2>
+<p><strong>Flights</strong> lists every flight, newest first, with <strong>Edit</strong> and <strong>Delete</strong> for each. Press a flight to see everything recorded on it; see <a href="forms.html#opening-a-flight">the flight form</a>.</p>
+<p><strong>Filter</strong> narrows the list. It works on these:</p>
+<ul>
+<li><strong>From date</strong> and <strong>To date</strong>. Both days are included. Blank means no limit.</li>
+<li><strong>Aircraft</strong>, or <strong>All aircraft</strong>.</li>
+<li><strong>Airport</strong>: flights that leave from or arrive at that airport. Other codes of the airport count too (see <a href="airports.html">Airports</a>).</li>
+<li><strong>Unknown airports only</strong>: flights with an airport that is not in your logbook yet.</li>
+</ul>
+<p>The filter applies to this list only. The History and Reports pages each have their own filter, and the Summary and the 8710 record always cover every flight. <strong>Clear filter</strong> removes it. The heading says <strong>Filter (on)</strong> while a filter is set.</p>
+<p>When you press a figure on the Summary, the list opens showing the flights behind that figure, under the heading <strong>Flights behind …</strong>. <strong>Show all flights</strong> leaves that view.</p>
+<p><strong>Delete</strong> asks <strong>Delete this flight?</strong> and offers <strong>Keep it</strong>. Deletions are remembered, so a deleted flight does not come back when an older copy of the logbook is merged.</p>
+<h2 id="new-flight">New flight</h2>
+<p>Press <strong>New flight</strong> in the row of pages. The form starts with:</p>
+<ul>
+<li><strong>Date</strong>: today.</li>
+<li><strong>Aircraft</strong> and <strong>From</strong>: the aircraft of your most recent flight, and that flight&#x27;s destination as the new departure.</li>
+<li><strong>Day landings</strong>: 1, or 0 once you enter night landings or instruction given. A night landing takes the place of a day one, and on a flight giving instruction the landings are usually the student&#x27;s.</li>
+<li><strong>PIC</strong>: follows <strong>Total hours</strong> until you type a PIC figure yourself. Then it stays as you typed it. The <strong>←</strong> button beside each hours box copies the total into that box.</li>
+</ul>
+<p>A correction entry, which adds to the totals without being a flight, is offered only if your logbook file says so. See <a href="hours.html#correction-entries">Hours, solo and cross-country</a>.</p>
+<p>Under the hours and landings is one row of closed groups, for everything else a flight can hold. See <a href="forms.html">the flight form: extra details</a>.</p>
+<h3 id="saving">Saving</h3>
+<p><strong>Save flight</strong> is the button in the bar at the foot of the form, always on screen. A flight is saved only when nothing blocks it:</p>
+<ul>
+<li><strong>Blocking</strong> (shown in a red box beside the buttons, and the flight is not saved):
+<ul>
+<li>Total time must be more than zero.</li>
+<li>Night, PIC, SIC, safety pilot, actual and simulated instrument, instruction received and instruction given must each be no more than total time.</li>
+<li>Date, aircraft, From and To are required.</li>
+<li>A figure that is not a number of hours or a whole number, such as &quot;1:30&quot; for a time, is refused.</li>
+<li>Night full stops cannot be more than night landings.</li>
+<li>Approaches cannot be fewer than the rows you have listed.</li>
+</ul>
+</li>
+<li><strong>Warnings</strong> that do not block, shown on the form as you type:
+<ul>
+<li>Instruction received, SIC and safety pilot time that add up to more than total time.</li>
+<li>A typed solo that is not counted as typed (see <a href="hours.html#solo">Hours, solo and cross-country</a>).</li>
+<li>Night landings with no night time (modern version only).</li>
+<li>An imported flight whose night full stops were blank, and whose night landings you raised (modern version only).</li>
+<li>Times that are out of order or a day or more apart; a time that happens twice when the clocks go back; a stored time that kept its date when you changed the flight date.</li>
+<li>Airports the logbook does not have yet: &quot;Unknown airport: X. The flight still saves.&quot;</li>
+</ul>
+</li>
+</ul>
+<p>When you press <strong>Save flight</strong> with warnings about times, a <strong>Check the times</strong> dialog lists them: <strong>Keep editing</strong> or <strong>Save anyway</strong>. If a flight looks like one already in the logbook (same date, aircraft and airports, and about the same time, or from the same imported entry), a <strong>Possible duplicate</strong> dialog asks <strong>Cancel</strong> or <strong>Save anyway</strong>.</p>
+<p><strong>Cancel</strong> leaves the form. If you have typed anything, <strong>Discard this flight?</strong> asks first.</p>
+<h3 id="drafts">Drafts</h3>
+<p>What you type is kept on this device as you go. If the page is closed or reloaded, the form comes back with a note: <strong>Restored unsaved entry. It is not in your logbook until you save it.</strong> <strong>Discard</strong> removes the draft. A draft is never part of the logbook file until you save the flight.</p>
+<h3 id="editing-a-flight">Editing a flight</h3>
+<p><strong>Edit</strong> on the Flights page opens the same form with the flight&#x27;s values. Saving writes only what you changed; everything else stays as it was, including values the form does not show.</p>
+<ul>
+<li>If the flight was changed in another tab, or by a merge, while the form was open, the form says <strong>This flight has changed since you began editing</strong>. Saving still writes only your changes, but it is safer to cancel and open the flight again to see it as it is now.</li>
+<li>Problems that were already on the flight are shown as <strong>Already wrong on this flight</strong>. They do not stop you saving other changes.</li>
+<li>If you save a person or an airport that the flight does not use, it is not added, and <strong>Not everything typed was stored</strong> says which.</li>
+</ul>
+<h2 id="clocks-times-and-the-form">Clocks, times and the form</h2>
+<p>Times are described in <a href="forms.html#times">the flight form: extra details</a>.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="drive.html">Previous: Google Drive (optional)</a>
+<a rel="next" href="hours.html">Next: Hours, solo and cross-country</a>
+</nav>
+</body>
+</html>

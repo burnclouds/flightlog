@@ -613,6 +613,8 @@ function header() {
   return el('header', { class: 'top' },
     el('div', { class: 'brand-row' },
       el('h1', {}, 'Flightlog Strict'),
+      // In a tab of its own, as is the one on the start screen: nothing open or typed is left behind.
+      el('a', { class: 'button help', href: '../sheet/help/', target: '_blank', rel: 'noopener', 'data-action': 'help' }, 'Help'),
       state.update && el('button', {
         type: 'button', class: 'button update', 'data-action': 'update', onclick: applyUpdate,
       }, 'Update ready'),
@@ -659,6 +661,8 @@ function firstRun() {
       action('Start a new one', startNew),
       action('Try it with sample data', trySample, 'button', 'try-sample')),
     driveActions(),
+    el('p', { class: 'note' }, 'New here? ',
+      el('a', { href: '../sheet/help/', target: '_blank', rel: 'noopener' }, 'Help')),
     el('p', { class: 'note' }, 'A new logbook cannot later be merged with another one. If you have a logbook '
       + 'anywhere else, open that instead.'));
 }

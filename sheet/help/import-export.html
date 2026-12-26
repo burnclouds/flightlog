@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Import and export – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="converter.html">Previous: Three-file converter</a>
+<a rel="next" href="foreflight.html">Next: ForeFlight (experimental)</a>
+</nav>
+<main>
+<h1 id="import-and-export">Import and export</h1>
+<p>These pages are in the modern version only: press <strong>Import, export and convert</strong> in the header, which opens them in a new tab. The Strict version has no Garmin or ForeFlight pages.</p>
+<p>This covers moving flights between your logbook and other services. You can import flights from Garmin and make files to upload to Garmin. ForeFlight is on the same page: see <a href="foreflight.html">ForeFlight (experimental)</a> for importing from it, making files to upload to it, and converting between Garmin and ForeFlight. Those ForeFlight features are experimental and not yet checked against ForeFlight. To type or correct the extra details of a flight, see <a href="forms.html">the flight form</a>.</p>
+<h2 id="import-flights-from-garmin">Import flights from Garmin</h2>
+<h3 id="1-get-the-file-from-garmin">1. Get the file from Garmin</h3>
+<p>Sign in to fly.garmin.com on a computer, open the Logbook and look under Setup for the export. Garmin may move or rename this. It gives two CSV files: log entries (its name starts with <code>fgLogbookEntries</code>) and aircraft types. You need the log entries file. Do not open and save it in a spreadsheet program first. If it arrives inside a zip file, unpack it.</p>
+<h3 id="2-save-your-logbook">2. Save your logbook</h3>
+<p>In Flightlog, press <strong>Save</strong>, so that your logbook file holds everything. The import page reads only the file. It cannot see flights that are only in the app, so it cannot warn you about duplicates of them. If you keep your logbook in Google Drive, you need a copy of it on this device.</p>
+<h3 id="3-choose-the-two-files">3. Choose the two files</h3>
+<p>Press <strong>Import, export and convert</strong> beside Save. The page opens in a new tab, on <strong>Import from Garmin</strong>, and works offline once the app does. (For ForeFlight, which is experimental and not yet checked against ForeFlight, see <a href="foreflight.html">ForeFlight</a>.) Choose your logbook file, then Garmin&#x27;s log entries file. Nothing is sent to Garmin or anywhere else.</p>
+<p>Choosing either file again makes the list again and clears your ticks, your typing and any <strong>Not mine</strong> marks you have not saved.</p>
+<h3 id="4-review-the-list">4. Review the list</h3>
+<ul>
+<li>Nothing is ticked to start with. Tick each flight you want to add.</li>
+<li>Entries imported before are not listed, only counted.</li>
+<li><strong>Not mine</strong> takes an entry out of the list, for example a flight by another pilot who uses the same Garmin account. See below.</li>
+<li><strong>Same flight</strong> matches an entry to a flight you already have, instead of adding it again. See <a href="#same-flight-matching-an-entry-to-a-flight-you-have">Same flight</a> below.</li>
+<li>An entry that looks like a flight you already have is marked, with that flight shown beside it. So is one with the same date and airports but another total time, as <strong>Probably a different flight</strong>. You can still tick either. Other flights on the same day are listed too.</li>
+<li>You can correct the aircraft, airports, total, night, PIC, instruction received and instruction given. Blank hours mean zero. If you change an airport or the total, the entry is compared again.</li>
+<li>The <strong>←</strong> button beside night, PIC, instruction received and instruction given copies the total into that box, just as if you had typed it. With the total box empty it does nothing. The flight form in the app has the same button beside each hours field that is part of total time.</li>
+<li><strong>Set aircraft for ticked rows</strong> gives every ticked row the same aircraft, replacing what is there.</li>
+<li>Differences between Garmin&#x27;s file and the flight are listed under each entry. See below.</li>
+<li><strong>More details</strong> shows everything else that will be brought in. It cannot be changed here.</li>
+</ul>
+<h4 id="differences-to-accept">Differences to accept</h4>
+<p>Where the flight would not have what Garmin&#x27;s file says, the entry lists it: the column, both values, the difference if both are numbers, and why. For example: &quot;Night Duration: Garmin 1.8 → Flightlog 1.53 (−0.27)&quot;. &quot;Blank&quot; means nothing is recorded.</p>
+<ul>
+<li>Press <strong>Accept</strong> on each, or <strong>Accept all</strong> beside the save button. Accept all covers only the ticked flights and says how many it accepted.</li>
+<li>Nothing is saved until every difference on the ticked flights is accepted. The bar at the bottom says how many remain. Entries you do not tick, and <strong>Not mine</strong> marks, need no accepting.</li>
+<li>If you change the entry so that an accepted value becomes another, accept it again.</li>
+<li>Accepting removes nothing. Garmin&#x27;s own values are kept with the flight.</li>
+<li>What you type yourself is not listed, but what follows from it is, such as solo time after you change the total.</li>
+</ul>
+<p><strong>Format differences</strong> are the same thing written another way: KORD for ORD, and a Track Nav Aid of FALSE, which is kept as not recorded. They are on one line that you can open. There is nothing to accept and they are not counted. An airport code that your logbook only has as another name for an airport is not one of these: it has to be accepted.</p>
+<p>An unknown airport has to be accepted too, also one you typed in, and so has a likely or possible duplicate, or a flight that is probably a different one. If you then change the total or an airport, accept it again.</p>
+<h4 id="garmins-later-corrections">Garmin&#x27;s later corrections</h4>
+<p>Above the list, the page also shows, for flights you imported before:</p>
+<ul>
+<li><strong>Later corrections in Garmin:</strong> values that are now different in Garmin&#x27;s file, as they were at import and as they are now. Nothing in your logbook is changed. If Garmin is right, correct the flight in Flightlog. The list compares with what Garmin had at import, so it stays after you have corrected the flight. <strong>Same flight</strong> beside a correction keeps Garmin&#x27;s new values beside your flight, so that they are not listed again.</li>
+<li><strong>Flights imported before may have another entry in this file:</strong> another entry has the same takeoff time as a flight you imported. It may be the same one, changed in Garmin, or a different flight. It is also in the list as a possible duplicate. Compare the two before you add it.</li>
+<li><strong>Flights imported before are not in this file:</strong> imported flights with no entry in it. The file may hold only part of your Garmin logbook, or the takeoff time was changed there.</li>
+<li><strong>Flights imported before cannot be checked for later corrections:</strong> flights imported before Garmin&#x27;s own values were kept, or with more than one entry that could be theirs.</li>
+</ul>
+<h4 id="same-flight-matching-an-entry-to-a-flight-you-have">Same flight: matching an entry to a flight you have</h4>
+<p>Use <strong>Same flight</strong> when an entry is a flight you already have, such as one you typed in by hand. The entry&#x27;s values from Garmin are kept beside your flight, and no second flight is added. <strong>Same flight</strong> is on every row that names a flight of your logbook, and beside each later correction.</p>
+<ul>
+<li>Press <strong>Same flight</strong>. The entry moves into <strong>Same flight as one you have</strong>, above the list. Check the flight in <strong>Your flight</strong>: the flight the row named is chosen first. If one of your flights already has this entry, only that flight is offered. Otherwise the flights a day either side of the entry are offered. A flight that already has an entry from Garmin is marked &quot;(has an entry from Garmin)&quot;.</li>
+<li>Nothing is written yet. The entry says &quot;Not saved yet. No flight is added. Garmin&#x27;s original values are kept with your flight, and nothing else of it changes.&quot; Press <strong>Undo</strong> on it to take it off the list.</li>
+<li>Differences are listed under the entry, and need accepting as for any other entry.</li>
+<li>A flight you typed by hand can be matched this way. The question &quot;The same flight as … / Another flight. Add it.&quot; is asked only for a flight that came from the other service.</li>
+<li>Two entries cannot go with one flight in the same save. Save again to match the other.</li>
+<li>Matches you have saved are listed under the list, as &quot;… flights matched to an entry from Garmin&quot;, each with <strong>Undo</strong>. Press it to take the match out when you save. It then says &quot;(undone, not saved yet)&quot;, and <strong>Keep</strong> puts it back.</li>
+<li><strong>Save to logbook…</strong> lists the matches and the undone matches. The matched flights get Garmin&#x27;s original values, kept beside your own. No hours and no other details change. The message also warns that those flights get a new change time. An edit of one of them in Flightlog that is not saved in this file yet is replaced when the file is opened there, so press <strong>Cancel</strong> and save it first.</li>
+<li><strong>Undo</strong> removes the service&#x27;s original values from the logbook when you save, and an earlier original from Garmin is put back if the flight had one. Your own values stay as they are.</li>
+<li>Nothing is written until <strong>Save to logbook…</strong>, and the match is kept in the logbook file with the flight.</li>
+<li>Merging keeps the match, and the service&#x27;s original values with it, even if another copy of your logbook without the match has a later edit of the flight. That edit&#x27;s own values win, as always. If two copies matched the flight to two different entries, both are kept, the later match on top.</li>
+<li>A match you undid stays undone when an older copy is merged. The exception is a match undone before Flightlog kept a record of it: an older copy that still has it brings it back, once. Undo it again and it stays away. If that copy changed the flight after your undo, the message lists the match under <strong>Taken out again</strong>, in case you wanted it.</li>
+<li>If a merge leaves one entry with two flights, the merge report lists both under <strong>One imported entry on two flights</strong>. Nothing is removed. If they are one flight, delete the extra copy. If not, undo the wrong match here.</li>
+</ul>
+<h4 id="entries-that-are-not-yours">Entries that are not yours</h4>
+<p>If you share an iPad or a Garmin account, some entries may be another pilot&#x27;s. Press <strong>Not mine</strong> on each. It leaves the list, along with its tick if it had one.</p>
+<ul>
+<li>Above the list is a count, such as &quot;30 entries marked as not yours&quot;. Press it to see them. <strong>Restore</strong> puts one back in the list, not ticked.</li>
+<li>Marks and restores are only kept once you save, as in the next step. You can save them without ticking any flight.</li>
+<li>A saved mark is part of your logbook file. The entry is not listed the next time you import, from the same Garmin file or a newer one, and the mark stays when copies of your logbook are merged. If one copy has the mark and another has it restored, the later of the two counts.</li>
+<li>Marking never removes or changes a flight, and no total, currency or 8710 figure changes. An entry you have already imported is not listed, so it cannot be marked. If it was another pilot&#x27;s flight, delete the flight in Flightlog; the entry is then listed again at the next import, where you can mark it.</li>
+<li>In Flightlog, saved marks count as changes until they are in a file, but are not shown as flights added or removed.</li>
+</ul>
+<h3 id="5-save">5. Save</h3>
+<p>Press <strong>Save to logbook…</strong> and confirm what will be done, such as &quot;Add 3 flights, 5.0 hours; mark 30 as not yours&quot;. It also says how many differences you accepted. If anything is wrong with a ticked flight, the page says what and saves nothing, marks included.</p>
+<ul>
+<li><strong>Where the browser can save over a file</strong> (such as Chrome or Edge on a computer), the changes are written into your logbook file and the list is made again. If the file was saved from somewhere else in the meantime, nothing is saved: the list is made again with your typing and marks kept, and you tick the flights again.</li>
+<li><strong>Elsewhere</strong>, an updated logbook is downloaded. That file is now your logbook; the one you chose has not changed. To go on, choose the downloaded file first.</li>
+<li><strong>A copy shared from a phone</strong> is never saved over. The updated logbook is downloaded instead.</li>
+</ul>
+<h3 id="6-open-the-saved-logbook-in-the-app">6. Open the saved logbook in the app</h3>
+<p>In Flightlog, press <strong>Open</strong> and choose the updated file. The new flights and marks are merged in. If you use Google Drive, then press <strong>Save to Drive</strong>.</p>
+<p>If the message then lists <strong>Possible duplicates</strong>, look at each one. This happens, for example, if you imported the same Garmin entries twice from the same original logbook and opened both downloaded files: every flight is then there twice and its hours count twice. Two flights from the same Garmin entry are listed even if you changed the aircraft or the total of one. Nothing is removed for you. If a flight really is there twice, delete the extra copy under <strong>Flights</strong>. The list appears after every merge: <strong>Open</strong>, <strong>Add phone changes</strong>, saving over a file, and Google Drive. It names only what that merge brought in, so deal with it before you dismiss it.</p>
+<h3 id="flights-you-uploaded-to-garmin">Flights you uploaded to Garmin</h3>
+<p>A flight you sent to Garmin from Flightlog is in Garmin&#x27;s file from then on. It did not come from Garmin, so later imports list it, usually as a likely duplicate of your own flight. Leave it unticked each time: adding it would give you the flight twice. Do not press <strong>Not mine</strong> for it. That is for another pilot&#x27;s flights, and this one is yours.</p>
+<h3 id="if-an-imported-flight-shows-up-again">If an imported flight shows up again</h3>
+<p>A Garmin entry is recognised by its takeoff time. If its takeoff time changes in Garmin, a flight you have already imported can be listed again, usually as a likely duplicate. Leave it unticked. It can also be listed again if it was changed in Garmin and another entry now has the same takeoff time: only an entry that is certain to be in your logbook is left out of the list.</p>
+<p>Two entries can have the same takeoff time, airports and total. If the page says that a different entry was imported under this key, enter the flight in Flightlog by hand. An entry you marked <strong>Not mine</strong> can also come back if another gets the same takeoff time; mark it again.</p>
+<h2 id="upload-flights-to-garmin">Upload flights to Garmin</h2>
+<p><strong>Garmin does not remove duplicates.</strong> Uploading the same file twice gives you every flight twice. The page compares your flights with Garmin&#x27;s file, and that is the only protection, so the file has to be current.</p>
+<h3 id="1-get-garmins-current-files-and-save-your-logbook">1. Get Garmin&#x27;s current files and save your logbook</h3>
+<p>Export from Garmin as for an import, each time. You need the log entries file. The aircraft types file is optional. Press <strong>Save</strong> in Flightlog, because the page sees only what is in the logbook file.</p>
+<h3 id="2-choose-the-files">2. Choose the files</h3>
+<p>Press <strong>Import, export and convert</strong>, then <strong>Export to Garmin</strong>. Choose your logbook file and Garmin&#x27;s log entries file. Your logbook file is only read: an export never changes it.</p>
+<ul>
+<li><strong>Garmin&#x27;s aircraft types:</strong> with this file, only types that Garmin does not have are put in a file for you. Without it, the type of every flight you send is in the file; take out those Garmin already has before you upload it.</li>
+<li><strong>First date</strong> and <strong>Last date:</strong> both days are included. Blank means no limit. The page says how many flights are outside the dates.</li>
+<li><strong>Include names and notes</strong> is on. See &quot;Leaving out names and notes&quot; below.</li>
+</ul>
+<p>If Garmin&#x27;s file is empty, or lacks flights you once imported from it, the page warns you: it may be old or hold only part of your Garmin logbook, and then duplicates cannot be found.</p>
+<h3 id="3-review-the-list">3. Review the list</h3>
+<p>Flights that Garmin does not seem to have are ticked. These are not, and each says why:</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Shown as</th><th>What it means</th></tr>
+</thead>
+<tbody>
+<tr><td>Likely or possibly already in Garmin</td><td>An entry matches it, by the rules under &quot;How duplicates are detected&quot;. The entry is shown.</td></tr>
+<tr><td>May already be in Garmin</td><td>The entry shown is of the same day and shares an airport with this flight, or lacks an airport, or fits it as well as the flight it went to.</td></tr>
+<tr><td>Probably a different flight</td><td>The entry shown has the same date and airports, but its total time is more than 0.4 hours from this flight&#x27;s. Both totals are shown. If you flew both, tick it.</td></tr>
+<tr><td>Came from Garmin, but not in the file</td><td>You imported it, and its entry is not in the file you chose.</td></tr>
+<tr><td>Already in an upload file</td><td>You made a file with it since you opened the page, and the file from Garmin does not have it.</td></tr>
+<tr><td>Looks the same as another flight</td><td>Your logbook has two flights alike. Only the first is ticked.</td></tr>
+</tbody>
+</table>
+</div>
+<p>You can tick any of them, but have to accept the reason shown. A flight can have more than one reason. Entries that read the same are one line, such as &quot;2 entries like this&quot;, and are accepted together. If the flight is in Garmin after all, Garmin will then have it twice. A flight that came from Garmin and is still there cannot be ticked. To correct it in Garmin, edit it there.</p>
+<ul>
+<li>Other entries in Garmin that day are named under the flight, and so are less close matches up to three days off that belong to another flight. If one of those is this flight with another date, untick it: the page leaves it ticked, because the same route is often flown on days close together.</li>
+<li>Entries you marked <strong>Not mine</strong> count too, because they are in Garmin.</li>
+<li>Flights that cannot be sent are listed with the reason, whatever the dates if a flight has no valid one.</li>
+<li>Choosing a logbook or log entries file again makes the list again and drops your ticks and what you accepted.</li>
+</ul>
+<p>Under each flight is what the file has otherwise than your logbook, with both values, the difference and why. <strong>Accept</strong> each, or press <strong>Accept all</strong> for the ticked flights. &quot;Garmin&#x27;s original&quot; marks a value that was Garmin&#x27;s and not your logbook&#x27;s. An airport that only gets a K in front is a format difference, with nothing to accept. Times out of order, a time from takeoff to landing far above the total, and an unknown airport have to be accepted too. Below the flights, <strong>Aircraft types</strong> names the types that go in the types file and lists the same for them, by type.</p>
+<h3 id="4-make-the-files">4. Make the files</h3>
+<p>Press <strong>Make upload files…</strong>. No file is made until every difference on the ticked flights and their aircraft types is accepted, and every aircraft has a model. Confirm the summary, then press the download button of each file.</p>
+<h3 id="5-upload-them">5. Upload them</h3>
+<ol>
+<li>In fly.garmin.com, open the import page under <strong>Settings</strong>, not the one under Logbook, Setup.</li>
+<li>If there is an aircraft types file, upload it first, then the log entries file.</li>
+<li>Upload each file <strong>once</strong>, even if Garmin seems slow. Look in the Garmin logbook before you try again.</li>
+<li>Before you make another upload file, export from Garmin again. The page does not use the same choice of Garmin&#x27;s file a second time.</li>
+</ol>
+<p>If you change <strong>Include names and notes</strong> after the files are made, files you have not downloaded are cleared, and you make them again. Files you have downloaded stay, marked with how they were made.</p>
+<p>An aircraft type in a types file you downloaded from this page is not put in a second one, and the page names it. If you did not upload that file, do so.</p>
+<p>The page forgets which flights and types it made files for when you close it. After that, only a new export from Garmin shows that they are there.</p>
+<h3 id="what-is-in-the-log-entries-file">What is in the log entries file</h3>
+<ul>
+<li><strong>A flight that came from Garmin goes back as it came.</strong> Every value you have not edited since the import is sent exactly as Garmin wrote it, and what Garmin left blank stays blank. A value you have edited is sent as it is now.</li>
+<li><strong>Hours</strong> have at least two decimals, and more if your logbook has more: they are never rounded. An hours column with nothing in it is blank.</li>
+<li><strong>Solo and cross-country</strong> are Garmin&#x27;s own figures for a flight that came from Garmin, until you edit what they depend on: for solo, the total, instruction received or given, SIC or safety pilot time, or the solo you typed on a flight giving instruction; for cross-country, the total or the airports. Otherwise they are worked out by the logbook&#x27;s own rules. If an airport is not in your logbook, cross-country is left blank and you are told. What is sent is the solo your logbook counts; if you typed another figure, you are told it is not sent. A simulator counts no solo and no cross-country, so both are sent blank for a simulator flight that did not come from Garmin, here and to ForeFlight. Moving an imported flight onto or off a simulator also stops Garmin&#x27;s solo figure going back. An untouched simulator entry from Garmin goes back with Garmin&#x27;s own figure, and the difference is listed.</li>
+<li><strong>Clock times</strong> are in UTC. A time held without a date, such as 14:05, is taken as UTC on the flight&#x27;s date. If that is earlier than the time before it (in the order out, off, on, in), it is taken as past midnight and put on the next day, and you are told. You are also told if the times are still out of order.</li>
+<li><strong>Flight duration</strong> is Garmin&#x27;s own until you edit the times. Otherwise it is filled in when takeoff and landing both have a full date and time. You are told if the time from takeoff to landing, as written in the file, is more than an hour longer than the total time.</li>
+<li><strong>Distance and average speed</strong> are the recorded ones, a zero included. For a flight that did not come from Garmin and has none, they are worked out from the airports and times.</li>
+<li><strong>Airports:</strong> a three-letter code gets a K in front if your logbook has the airport in one of the 48 states or DC. Any other code is written as you have it, and so is one your logbook only lists as another code for an airport.</li>
+<li><strong>Approaches</strong> are listed only if the list still adds up to the flight&#x27;s number of approaches. Otherwise the number goes in the remarks and you are told.</li>
+<li><strong>Night:</strong> if less night is sent than Garmin had, you are told, whether you edited it or it was held down to the total.</li>
+<li><strong>Night landings:</strong> Garmin treats every night landing as a full stop. If a flight has a different number of night full stops recorded, a zero included, you are told. If none is recorded, all its night landings are taken as full stops and nothing is said.</li>
+<li><strong>Names:</strong> the student or instructor name typed in and the people chosen on the flight are both sent, each once. You are told if two people chosen have the same name.</li>
+<li><strong>Operator:</strong> the flight&#x27;s own, or the aircraft&#x27;s if the flight has none and did not come from Garmin. You are told when it is taken from the aircraft.</li>
+<li><strong>Holds:</strong> if you unticked a saved <strong>Holding done</strong> (which saves &quot;no&quot;) on a flight, its number of holds is not sent, and you are told. A box never ticked changes nothing that is sent.</li>
+<li><strong>Track Nav Aid</strong> (modern version): TRUE for a flight with an approach or a hold, else FALSE. A flight from Garmin whose approaches, holding and holds are unchanged sends Garmin&#x27;s own cell. Where what is sent differs from what your logbook counts or had recorded, it is listed.</li>
+<li><strong>Edited dates and airports:</strong> if you change the date and a clock time is then more than a day away from it, you are told. The same goes for a recorded distance or route that belongs to the airports the flight had before.</li>
+<li><strong>Ground instruction</strong> given and received go in one column, because Garmin has only one.</li>
+<li><strong>Simulator time</strong> is filled in with the total for a flight in a simulator that has none and did not come from Garmin.</li>
+<li><strong>Remarks</strong> hold your notes, then passengers, people aboard, instructor comments, duty times and any other columns kept with the flight, then safety pilot hours. None of these has a column in Garmin.</li>
+</ul>
+<p>A value that should be a number and is not is left out, and you are told. The rest of the flight is still sent.</p>
+<p><strong>Everything altered or left out is listed, flight by flight,</strong> with the value in your logbook, the value in the file, the difference and the reason. That covers anything Garmin has no place for, such as IFR time or a checkride, and also a recorded zero or &quot;no&quot;. It also covers a distance, average speed or simulator time that was worked out, and values moved to the remarks or written another way, such as ORD as KORD.</p>
+<h3 id="leaving-out-names-and-notes">Leaving out names and notes</h3>
+<p>Untick <strong>Include names and notes</strong> to leave them out. The PIC, student and instructor names, the instructor&#x27;s certificate and its expiry, the aircraft operator and squawks are then blank, and the remarks hold only safety pilot hours and the number of approaches. Each value left out is listed. <strong>The route is still sent.</strong></p>
+<h3 id="flights-that-are-left-out">Flights that are left out</h3>
+<ul>
+<li>Correction entries, flights with no valid date or with a total that rounds to 0.00 (Garmin refuses zero), and flights whose aircraft is not in your logbook.</li>
+<li>A second copy of a flight that came from the same Garmin entry. If the two are not alike, the reason names what differs.</li>
+</ul>
+<p>Prior hours are not flights, so they are not sent either. The page says how many corrections and prior hours your logbook has. Garmin&#x27;s totals will be lower than yours by these.</p>
+<h3 id="the-aircraft-types-file">The aircraft types file</h3>
+<p>Garmin ties each flight to its type by the model, so every aircraft needs a model in your logbook. One without is reported. Each model is written once. Models Garmin already has are left out if you give its aircraft types file, and if none are left there is no file.</p>
+<ul>
+<li>If two aircraft of one model are recorded differently, the one with more flights in the export is used, and each value that differs is listed.</li>
+<li>A mark that is not recorded, such as complex, is sent as FALSE, and each one is listed. Complex is never assumed from retractable gear.</li>
+<li>The type code, year, technically advanced mark, operator, annual and IFR certification dates have no place in Garmin&#x27;s types file. They are listed as not sent.</li>
+<li>A flight that came from Garmin keeps Garmin&#x27;s name for the type, and the types file uses the same name.</li>
+</ul>
+<h2 id="extra-details-the-logbook-can-hold">Extra details the logbook can hold</h2>
+<p>Beyond the hours and landings, a flight can hold the other things Garmin and ForeFlight record:</p>
+<ul>
+<li>clock times, duty times, Hobbs and tach readings;</li>
+<li>more kinds of time (such as IFR, PICUS, NVG, simulator and ground instruction);</li>
+<li>route, distance, takeoffs and more kinds of landing;</li>
+<li>a list of approaches, fuel, oil, expenses and performance figures;</li>
+<li>names, people aboard, squawks and instructor comments;</li>
+<li>events such as a flight review, IPC or checkride;</li>
+<li>anything else from an imported file, kept by its column name.</li>
+</ul>
+<p>An aircraft can hold details such as type code, make, year, engines, EASA and TCCA classes, type-rating and complex or high-performance marks, and cost per hour.</p>
+<p>Saving, merging and editing keep all of these, including the ones no form shows yet: the lists of approaches and people aboard, and the aircraft details.</p>
+<h2 id="blank-is-not-zero">Blank is not zero</h2>
+<p>An extra detail that was not recorded is left out altogether. It is never filled in with 0. A 0 or &quot;false&quot; that Garmin did record is kept.</p>
+<p>This is true only of the extra details above. The figures the flight form has always had (such as night, PIC, landings and approaches) are 0 on a new flight when nothing was recorded.</p>
+<h2 id="units">Units</h2>
+<p>Distance is in nautical miles, maximum altitude in feet, and average and maximum speed in knots. They are kept unrounded.</p>
+<h2 id="what-is-worked-out-not-stored">What is worked out, not stored</h2>
+<p>Solo time, cross-country time, flight duration and landing totals are calculated from other entries, so they are not stored; the one exception is the solo you type for instruction you gave. Garmin&#x27;s own figures for them are kept in its row with an imported flight.</p>
+<h2 id="how-duplicates-are-detected">How duplicates are detected</h2>
+<p>Each entry coming from Garmin or ForeFlight is compared with the flights already in your logbook. The ForeFlight import is experimental and not yet checked against ForeFlight; see <a href="foreflight.html">ForeFlight (experimental)</a>.</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Result</th><th>What it means</th></tr>
+</thead>
+<tbody>
+<tr><td>Already imported</td><td>This exact entry was brought in before: its takeoff time identifies it, or every value in Garmin&#x27;s row is the same. It is recognised even if you have since changed the flight&#x27;s date or other details.</td></tr>
+<tr><td>Likely duplicate</td><td>Same takeoff time, airports and total as an entry you imported, but not the same in every value. Or the same departure and destination on the same day, with total times no more than 0.4 hours apart. Or the same departure and destination one day apart, whatever the totals.</td></tr>
+<tr><td>Probably a different flight</td><td>The same departure and destination on the same day, but total times more than 0.4 hours apart.</td></tr>
+<tr><td>Possible duplicate</td><td>Same takeoff time as an entry you imported that cannot be found for certain. Or the same day or one day apart with the same departure or the same destination, or the same departure and destination two or three days apart.</td></tr>
+<tr><td>No match</td><td>Anything else.</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>KORD and ORD are the same airport, as are a code and any alias your logbook gives it.</li>
+<li>Total times are rounded to 0.1 before they are compared, so 2.2 and 2.6 are close, and 2.2 and 2.7 are not. A total that is zero or not recorded says nothing, so the flight stays a likely duplicate.</li>
+<li>When several flights could go with an entry, one with a close total is preferred, then the nearest date, then the nearest total.</li>
+<li>An entry and a flight are matched one to one. Garmin can hold the same flight twice, so if an entry is left over and a flight has the same date and airports, it is still shown as a likely duplicate, or as probably a different flight, and names that flight. This works also if you have corrected an imported flight since: Garmin&#x27;s own entry for it is compared too, or the values kept from it if it is no longer in the file. If you flew the route twice that day with much the same total, tick it.</li>
+<li>A flight of the same date with a close total is named before one a day off.</li>
+<li>Flights on the same route a day before or after an entry are listed under it as a note, with nothing to accept. One of them may be the same flight with another date.</li>
+<li>An entry left over with no flight of that date and route shows no match. Any other flight on the same date is listed with it, so check that list before adding it.</li>
+<li>An entry that was already imported stays so, whatever the totals. One with the takeoff time of an imported flight is not called a different flight because of its total.</li>
+<li>Correction entries are never matched.</li>
+<li>An entry with no airports cannot be matched, unless it was already imported.</li>
+</ul>
+<h2 id="what-a-garmin-import-brings-in">What a Garmin import brings in</h2>
+<p>This describes how Garmin&#x27;s log entries file (its name starts with <code>fgLogbookEntries</code>) becomes flights.</p>
+<p><strong>Your existing flights are never changed.</strong> An import only adds flights, any airports they need, and your <strong>Not mine</strong> marks. If anything is wrong with one of the flights you chose, none of them are added, and each problem is named by date and route.</p>
+<ul>
+<li><strong>Date:</strong> the local date Garmin recorded.</li>
+<li><strong>Total time:</strong> Garmin&#x27;s figure, usually from takeoff to landing, so often less than your block time. You can correct it before adding the flight.</li>
+<li><strong>Garmin&#x27;s own row:</strong> every value in it is kept with the flight, exactly as Garmin wrote it, also where your logbook uses another. It stays through saving, merging and editing.</li>
+<li><strong>Night:</strong> Garmin&#x27;s figure, but never more than the total time you settle on.</li>
+<li><strong>PIC, SIC, instrument, instruction received and instruction given:</strong> taken only from Garmin&#x27;s own columns for them. If Garmin&#x27;s PIC column is empty, PIC is 0. It is never assumed.</li>
+<li><strong>Solo and cross-country:</strong> worked out by the logbook&#x27;s own rules, even if Garmin&#x27;s figures differ. A flight with instruction received, or on a simulator, has no solo.</li>
+<li><strong>Solo on instruction you gave:</strong> if an entry has instruction given, no instruction received and a solo figure above zero, the figure is put in <strong>Solo (with a student)</strong> and shown before you add the flight. If it is more than can count, it is kept and the difference is listed. ForeFlight imports do the same. Flights imported before this have nothing there: type it on the flight.</li>
+<li><strong>Ground instruction:</strong> counted as given if the flight has instruction given (including a figure you type), otherwise as received. Garmin does not say which it was.</li>
+<li><strong>Landings, approaches, holds, tracking, remarks and the extra details:</strong> copied. A number of holds does not tick <strong>Holding done</strong>. Distance, altitude and speed are changed from metric to nautical miles, feet and knots. Zeros and &quot;false&quot; in the extra details are kept. The exceptions are holding and tracking: Garmin&#x27;s 0 or FALSE leaves the logbook&#x27;s yes-or-no answer as not recorded, not as a &quot;no&quot;. (The modern version counts tracking from the approaches and holds.)</li>
+<li><strong>Night full stops:</strong> Garmin&#x27;s night landings are full-stop landings. If the night full stops would equal the night landings, they are left blank, and a blank counts as all of the night landings being full stops. A smaller number from Garmin is kept. So if you later raise the night landings of an imported flight, all of the new number count as full stops. Flights already in your logbook with a number keep it, and are not changed. See <a href="currency.html">Night currency</a>.</li>
+<li><strong>Any column the logbook does not know:</strong> kept with the flight under its own name.</li>
+</ul>
+<p><strong>Aircraft.</strong> The aircraft is chosen for you when Garmin&#x27;s Aircraft ID is the same as a tail number in your logbook. Otherwise you choose it. Garmin&#x27;s Aircraft ID is kept in its own row. Add a new aircraft in the app first.</p>
+<p><strong>Airports.</strong> An airport is written the way your logbook writes it, so KORD becomes ORD if that is what you use. An airport your logbook lacks is added from the public airport list. If it is not there either, the code is kept and pointed out to you. The flight can still be added, but cross-country cannot be worked out for it.</p>
+<p><strong>A flight cannot be added</strong> if it has no aircraft, no departure or destination, or a total time of zero (you can fill these in before adding it), if one of its times is more than the total, or if the same entry, or one with exactly the same values, is already in your logbook.</p>
+<p><strong>If the file is refused,</strong> the message names the column, and the row if one value is at fault. The column names are row 1. Lines with nothing at all on them are not counted, so if the file has any, the row is further down in a spreadsheet. The usual causes are:</p>
+<ul>
+<li>the wrong file, such as the aircraft types file;</li>
+<li>a file opened and saved in a spreadsheet program, which can rewrite dates as 03/10/2026. Export it from Garmin again and use it without opening it first;</li>
+<li>a file that is not UTF-8 text, or is damaged: a row with fewer values than there are columns, a value under a column with no name, text after a closing quote, or lines that end in a carriage return alone;</li>
+<li>a value that is not a number where one is needed, such as 1:30 for a time. Nothing is guessed or left out.</li>
+</ul>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="converter.html">Previous: Three-file converter</a>
+<a rel="next" href="foreflight.html">Next: ForeFlight (experimental)</a>
+</nav>
+</body>
+</html>

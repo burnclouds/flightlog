@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>8710 and reports – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="currency.html">Previous: Currency</a>
+<a rel="next" href="history.html">Next: History and map</a>
+</nav>
+<main>
+<h1 id="8710-and-reports">8710 and reports</h1>
+<p>Two pages print your figures: the <strong>8710</strong> page, and <strong>Reports</strong>. Both are for paper, and both print from the browser&#x27;s own print dialog, with the <strong>Print</strong> button.</p>
+<h2 id="8710">8710</h2>
+<p><strong>8710</strong> is the record of pilot time that the FAA&#x27;s 8710 form asks for. It shows two columns, <strong>Airplanes</strong> and <strong>Sim or device</strong>, with these rows:</p>
+<ul>
+<li>Total, Instruction received, Solo, Pilot in command.</li>
+<li>Cross-country instruction received, Cross-country solo and Cross-country PIC.</li>
+<li>Instrument.</li>
+<li>Night instruction received, Night take-offs and landings, Night PIC, and Night take-offs and landings as PIC.</li>
+</ul>
+<p>Hours are shown to the tenth of an hour and landings as counts. The page says &quot;Hours from the whole logbook as of&quot; today&#x27;s date. It always uses every flight, whatever filter is set on other pages.</p>
+<ul>
+<li>Simulator sessions count only in the <strong>Sim or device</strong> column (total and instrument). Rotorcraft time is not in the <strong>Airplanes</strong> column.</li>
+<li>An entry whose aircraft is not in the logbook, or has no category, is left out of these figures. The page says how many entries, and their total hours, are left out.</li>
+<li>Legs with an airport that is not in the logbook have their cross-country time left out, and the page says how many legs.</li>
+<li>Rotorcraft time is not reported on this page, and the page gives its total as a note.</li>
+</ul>
+<p>In the Strict version the printed page is headed &quot;Flightlog Strict: 8710 record of pilot time&quot;, so a printout says which version made it. Solo is worked out by the Strict rule (see <a href="versions.html">Two versions</a>).</p>
+<p>The 8710 is not an official form. Check it against the current FAA form before you sign anything.</p>
+<h2 id="reports">Reports</h2>
+<p><strong>Reports</strong> has three reports, chosen with the buttons at the top of the page:</p>
+<ul>
+<li><strong>Logbook</strong> (<strong>Pilot logbook</strong>): your flights in order, printed as logbook pages. Each page holds 18 rows, with totals for the page and the amount carried forward from the page before. A certification line, &quot;I certify that the entries in this log are true.&quot;, ends the report, with a space for your signature. Print it on landscape paper.
+<ul>
+<li>Remarks longer than a page are cut off with &quot;…&quot; in print. A correction mark and safety pilot time come first in the remarks, so cutting never loses them.</li>
+<li>A simulator session shows its time in <strong>Sim device</strong>, not in Total, and says &quot;Simulator, not flight time.&quot; in the remarks. Its PIC, night, landings and other flight figures are not printed; they stay on the flight.</li>
+<li>Columns include day and night landings, approaches, total, night, cross-country, actual and simulated instrument, instruction received and given, PIC, SIC and solo.</li>
+</ul>
+</li>
+<li><strong>Students</strong> (<strong>Students and instructors</strong>): students you gave instruction to, and instructors you received instruction from, with the hours of each. Press a name to list its flights. Only the lists you have opened are printed.</li>
+<li><strong>Trips</strong>: routes and local flights. <strong>Sort by</strong> chooses <strong>Most flown</strong>, <strong>Longest</strong>, <strong>Most hours</strong> or <strong>Airport code</strong>. For each route it gives the route each way, the distance (the great-circle distance between the two airports), the first and last date, the number of flights, the hours and the average. Each leg is one flight; prior experience has no legs, and simulator sessions are not trips.</li>
+</ul>
+<p>Reports has its own <strong>Filter</strong>: dates, aircraft and airport, as on the Flights page. The filter applies to the report on this page only. <strong>Clear filter</strong> removes it.</p>
+<p>Press <strong>Print</strong> to print the report on the screen. The Students and Trips reports print with their title and the filter in effect; the Logbook pages print without a heading of their own.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="currency.html">Previous: Currency</a>
+<a rel="next" href="history.html">Next: History and map</a>
+</nav>
+</body>
+</html>

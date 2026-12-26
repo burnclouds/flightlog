@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Google Drive (optional) – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="saving.html">Previous: Saving, opening and merging</a>
+<a rel="next" href="flights.html">Next: Flights and the new flight form</a>
+</nav>
+<main>
+<h1 id="google-drive-optional">Google Drive (optional)</h1>
+<p>Flightlog can keep one logbook file in your Google Drive and save into it from any device. This is optional. Until it is set up, there are no Drive buttons and the app asks nothing of Google. Setting it up needs a Google account and some one-time steps, done by whoever hosts the app.</p>
+<h2 id="what-it-does">What it does</h2>
+<ul>
+<li><strong>Open from Drive</strong> shows a list of the logbook files Flightlog can see in your Drive, newest first. Choose one. What is already on the device is merged with it, after the same review as <strong>Open</strong>.</li>
+<li><strong>Save to Drive</strong> rereads the Drive file, merges your changes into it, and writes the file. If someone saves at the same moment, it reads and merges again before writing. Flightlog does not write into a file that is not this logbook.</li>
+<li><strong>Open &lt;name&gt; from Drive</strong> opens the file you used last, in one press. It is offered once a file has been remembered on this device.</li>
+<li><strong>Stop</strong> appears while Flightlog waits for Google. Pressing it stops the wait.</li>
+<li><strong>Sign out of Google (all devices)</strong> asks Google to withdraw Flightlog&#x27;s access to your Drive for your whole account. Your other devices then have to sign in again too. Removing the logbook from one device does not sign out.</li>
+</ul>
+<h2 id="which-files-it-can-see">Which files it can see</h2>
+<p>Flightlog asks Google for access only to files it makes. It cannot see the rest of your Drive. A logbook file you copied into Drive yourself does not appear in the list. To use such a file, open it with <strong>Open</strong> on the device, then press <strong>Save to Drive</strong>: that makes a new file in Drive, which is the one to keep.</p>
+<h2 id="when-there-is-no-file-yet">When there is no file yet</h2>
+<p>With no file remembered on this device, <strong>Save to Drive</strong> first looks through the files it can see for one that holds this logbook. It looks inside the files, not at their names. If one is found, it is used. If more than one is found, you choose one. If none is found, Flightlog asks before it makes a new <code>logbook.json</code> in My Drive.</p>
+<p>If two files end up holding the same logbook, for example because two devices saved for the first time at once, Flightlog says so and asks which to use. Use the same file on every device. Neither file is deleted, and nothing is removed for you.</p>
+<h2 id="old-versions">Old versions</h2>
+<p>Google keeps old versions of a file for about 30 days. Flightlog asks Google to keep the version it has just saved, at least once in every 30 days that you save. If a Drive save went over a save someone else had just made, that other version stays in Drive and is merged back at the next save. To see versions, right-click the file in Google Drive and choose <strong>Manage versions</strong>.</p>
+<p>If Flightlog cannot check whether another save happened, or cannot merge, it says so and tells you where to look.</p>
+<h2 id="the-two-versions">The two versions</h2>
+<p>The modern and Strict versions both have the Drive buttons and remember the same file. Each version&#x27;s folder has its own copy of the setting that turns Drive on.</p>
+<h2 id="your-data">Your data</h2>
+<p>Your logbook is in your Drive file, and in this browser. Drive is one more place it is kept. Anyone who can open that Google account can open the file, as with any file in Drive.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="saving.html">Previous: Saving, opening and merging</a>
+<a rel="next" href="flights.html">Next: Flights and the new flight form</a>
+</nav>
+</body>
+</html>

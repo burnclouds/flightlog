@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = '6b2058eca9e3';
+const VERSION = '5013378a346a';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -12,6 +12,7 @@ const FILES = [
   'manifest.webmanifest',
   'favicon.svg',
   'css/app.css',
+  'css/help.css',
   'data/LICENSE-us-atlas.txt',
   'data/sample-logbook.json',
   'data/us-states.json',
@@ -23,6 +24,23 @@ const FILES = [
   'convert/convert.js',
   'convert/index.html',
   'convert/main.js',
+  'help/aircraft-and-people.html',
+  'help/airports.html',
+  'help/converter.html',
+  'help/currency.html',
+  'help/drive.html',
+  'help/flights.html',
+  'help/foreflight.html',
+  'help/forms.html',
+  'help/history.html',
+  'help/hours.html',
+  'help/import-export.html',
+  'help/index.html',
+  'help/reports.html',
+  'help/saving.html',
+  'help/start.html',
+  'help/summary.html',
+  'help/versions.html',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'js/airports.js',
@@ -178,7 +196,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     url.search = '';
     // The pages in folders of their own.
-    const folder = ['convert/', 'exchange/'].find(path => url.href === address(path));
+    const folder = ['convert/', 'exchange/', 'help/'].find(path => url.href === address(path));
     if (folder) url.href = address(`${folder}index.html`);
   }
   if (!listed.has(url.href)) return;

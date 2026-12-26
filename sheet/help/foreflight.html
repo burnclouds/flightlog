@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>ForeFlight (experimental) – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="import-export.html">Previous: Import and export</a>
+</nav>
+<main>
+<h1 id="foreflight-experimental">ForeFlight (experimental)</h1>
+<p>These pages are in the modern version only, as the Garmin pages are (see <a href="import-export.html">Import and export</a>).</p>
+<p><strong>Experimental.</strong> The ForeFlight features on this page (importing from ForeFlight, making files for ForeFlight, and converting between Garmin and ForeFlight) are not yet checked against ForeFlight. Use them with care, and check every flight in ForeFlight.</p>
+<p>This covers moving flights between your logbook and ForeFlight, and converting a file directly between Garmin and ForeFlight. Press <strong>Import, export and convert</strong> in the row of buttons beside Save, once a logbook is open. The page opens in a new tab. For Garmin, see <a href="import-export.html">Import and export</a>.</p>
+<p><strong>Not yet checked against ForeFlight.</strong> The layout of ForeFlight&#x27;s files is known only from an example made by others. Check each flight in ForeFlight after you upload it, and keep the files you made until you have.</p>
+<p>Everything on this page is read on this device only. Nothing is sent to ForeFlight, Garmin or anywhere else.</p>
+<p>Three things apply everywhere:</p>
+<ul>
+<li><strong>Distances are taken as nautical miles.</strong> Garmin&#x27;s file is in metres, and the converter changes them. This is not yet checked against ForeFlight.</li>
+<li><strong>Times are read as UTC.</strong> A time with no date is taken as UTC on the flight&#x27;s date. Times the page writes are UTC too. This is not yet checked against ForeFlight.</li>
+<li><strong>Upload each file once.</strong> It is not known whether ForeFlight keeps duplicates, so look in your ForeFlight logbook before you try again.</li>
+</ul>
+<h2 id="tabs-on-the-page">Tabs on the page</h2>
+<p>The page has six tabs. Only the tab you have chosen is shown.</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Tab</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Import from ForeFlight</strong></td><td>Adds flights from a ForeFlight file to your logbook</td></tr>
+<tr><td><strong>Export to ForeFlight</strong></td><td>Makes a file to upload to ForeFlight from your logbook</td></tr>
+<tr><td><strong>Garmin to ForeFlight</strong></td><td>Converts a Garmin file to a ForeFlight file, without your logbook</td></tr>
+<tr><td><strong>ForeFlight to Garmin</strong></td><td>Converts a ForeFlight file to a Garmin file, without your logbook</td></tr>
+<tr><td><strong>Import from Garmin</strong> and <strong>Export to Garmin</strong></td><td>See <a href="import-export.html">Import and export</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>Changing to a tab for the other service asks first if anything would be lost, such as ticks, typing or accepted differences you have not saved. Press <strong>Stay</strong> to keep them, or <strong>Close it</strong> to lose them.</p>
+<h2 id="import-flights-from-foreflight">Import flights from ForeFlight</h2>
+<h3 id="1-get-the-file-from-foreflight">1. Get the file from ForeFlight</h3>
+<p>Export your logbook from ForeFlight as a CSV file. Do not open it in a spreadsheet program and save it again first, because the spreadsheet may change the dates. If it arrives inside a zip file, unpack it.</p>
+<h3 id="2-save-your-logbook">2. Save your logbook</h3>
+<p>In Flightlog, press <strong>Save</strong>, so that your logbook file holds everything. The page reads only the file. It cannot see flights that are only in the app, so it cannot warn you about duplicates of them.</p>
+<h3 id="3-choose-the-two-files">3. Choose the two files</h3>
+<p>Open the <strong>Import from ForeFlight</strong> tab. Press <strong>Choose logbook file</strong> and choose your logbook. Then press <strong>Choose ForeFlight’s logbook file (CSV)</strong> and choose the ForeFlight file.</p>
+<p>Choosing either file again makes the list again and clears your ticks, your typing and any <strong>Not mine</strong> marks you have not saved.</p>
+<h3 id="4-review-the-list">4. Review the list</h3>
+<p>The heading says <strong>Tick the flights and aircraft to add</strong>. Nothing is ticked to start with.</p>
+<ul>
+<li>A row that is the same in every cell as one already in your logbook is not listed. It is only counted.</li>
+<li>A row that is not the same in every cell, but has the same date, aircraft, airports and time out (or, with no time out, the same date, airports and total) as a flight you imported before, is listed with the reason. See &quot;How duplicates are shown&quot; below.</li>
+<li><strong>Not mine</strong> takes that one row out of the list, for example a flight by another pilot. It hides only that exact row. Marks are saved as they are for Garmin; see <a href="import-export.html#entries-that-are-not-yours">Entries that are not yours</a>.</li>
+<li>You can correct the aircraft, airports, total, night, PIC, instruction received and instruction given. Blank hours mean zero. If you change an airport or the total, the row is compared again.</li>
+<li>The <strong>←</strong> button beside night, PIC, instruction received and instruction given copies the total into that box, as if you had typed it.</li>
+<li><strong>Night full stops</strong> that would equal the night landings are left blank, as for Garmin. A blank counts as all of the night landings being full stops. See <a href="import-export.html#what-a-garmin-import-brings-in">What a Garmin import brings in</a>.</li>
+<li><strong>Set aircraft for ticked rows</strong> gives every ticked row the same aircraft. Choose one and press <strong>Set</strong>.</li>
+<li><strong>More details</strong> shows everything else that will be brought in. It cannot be changed here.</li>
+</ul>
+<h3 id="aircraft-in-the-file">Aircraft in the file</h3>
+<p>Aircraft in the file that are not in your logbook are listed under a heading that gives their number, for example &quot;2 aircraft in this file are not in your logbook&quot;. Tick those to add. They are then set as the aircraft of the flights flown in them.</p>
+<ul>
+<li>If the file gives no tail number for an aircraft, a box reads <strong>Tail number (the file has none)</strong>. Type the tail number there. The aircraft is added with it. An aircraft with no tail number cannot be added.</li>
+<li>Aircraft that are already in your logbook are not changed. If the file has other details for one, the page lists them under &quot;aircraft in your logbook has other details in this file&quot;. These are not kept. If ForeFlight is right, correct the aircraft in Flightlog.</li>
+</ul>
+<h3 id="how-duplicates-are-shown">How duplicates are shown</h3>
+<p>Each row is compared with the flights already in your logbook. The labels are:</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Shown as</th><th>What it means</th></tr>
+</thead>
+<tbody>
+<tr><td>Likely duplicate</td><td>The row matches a flight you have closely, and may be that flight.</td></tr>
+<tr><td>Possible duplicate</td><td>The row matches a flight less closely.</td></tr>
+<tr><td>Probably a different flight</td><td>The date and airports are the same, but the total times are more than 0.4 hours apart.</td></tr>
+<tr><td>Probably this entry, changed since</td><td>The same key as an entry you imported before, but other values differ.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The rules are the same as for Garmin, in <a href="import-export.html#how-duplicates-are-detected">How duplicates are detected</a>. The reason is listed under the row, and you have to accept it before the row can be saved. Accepting says that it is another flight. If the row is the same flight as one already in your logbook, do not add it.</p>
+<p>A row that may be a flight that came from the other service is offered two choices. If it is a likely match, the first is already chosen, but the row is not ticked:</p>
+<ul>
+<li><strong>The same flight as</strong> the flight beside it. No flight is added. The file&#x27;s values are kept with that flight, and nothing else of it changes. Any differences are listed for you to accept.</li>
+<li><strong>Another flight. Add it.</strong></li>
+</ul>
+<p>The first choice is offered only for a flight that came from the other service, not from this one. A flight you typed by hand is not offered it. For a flight you typed by hand, use <strong>Same flight</strong> on the row instead, which is on every row that names a flight of your logbook. It keeps the file&#x27;s values beside your flight, as the first choice does, and it is saved only by <strong>Save to logbook…</strong>. See <a href="import-export.html#same-flight-matching-an-entry-to-a-flight-you-have">Same flight</a> for how it works, and how to undo it.</p>
+<p>A ForeFlight row you have imported, or matched with <strong>Same flight</strong>, and later corrected in ForeFlight is listed under <strong>Later corrections in ForeFlight</strong>. It is also listed again at each import as a likely duplicate of its flight, because a ForeFlight key is not certain. Leave it unticked. <strong>Same flight</strong> beside a correction keeps ForeFlight&#x27;s new values beside your flight, so that they are not listed again.</p>
+<h3 id="later-corrections">Later corrections</h3>
+<p>Above the list, for flights you imported before, the page can show:</p>
+<ul>
+<li><strong>Later corrections in ForeFlight:</strong> values that the file now gives differently from when you imported. Your logbook is not changed. If ForeFlight is right, correct the flight in Flightlog.</li>
+<li><strong>Flights imported before may have another entry in this file:</strong> an entry with the same key may be the same flight, changed, or another flight.</li>
+<li><strong>Flights imported before are not in this file:</strong> the file may hold only part of your ForeFlight logbook, or the date, aircraft, airports or time was changed there.</li>
+<li><strong>Flights imported before cannot be checked for later corrections:</strong> ForeFlight&#x27;s own values were not kept when they were imported, or more than one entry could be theirs.</li>
+</ul>
+<h3 id="differences-to-accept">Differences to accept</h3>
+<p>Where the flight would not have what the file says, the row lists it: the column, both values, the difference if both are numbers, and why.</p>
+<ul>
+<li>Press <strong>Accept</strong> on each, or <strong>Accept all</strong> beside the save button. Accept all covers the ticked rows and the ticked aircraft.</li>
+<li>Nothing is saved until every difference on the ticked rows and aircraft is accepted. The bar at the bottom says how many remain.</li>
+<li>If you change a row so that an accepted value becomes another, accept it again.</li>
+<li>Values the page writes another way are <strong>format differences</strong>. They are kept on one line that you can open, and need no accepting.</li>
+<li>A column your logbook has no place for is listed with the row, to be accepted. The file&#x27;s original row is kept with the flight.</li>
+</ul>
+<h3 id="5-save">5. Save</h3>
+<p>Press <strong>Save to logbook…</strong>. A dialog lists what will be added and asks you to confirm. If anything is wrong with a ticked row or aircraft, the page says what, and saves nothing.</p>
+<ul>
+<li><strong>Where the browser can save over a file</strong> (such as Chrome or Edge on a computer), the changes are written into your logbook file.</li>
+<li><strong>Elsewhere</strong>, an updated logbook is downloaded. That file is now your logbook. Choose it before you go on.</li>
+</ul>
+<h3 id="6-open-the-saved-logbook-in-the-app">6. Open the saved logbook in the app</h3>
+<p>In Flightlog, press <strong>Open</strong> and choose the updated file, as for Garmin. Then press <strong>Save to Drive</strong> if you use Google Drive.</p>
+<h2 id="export-to-foreflight">Export to ForeFlight</h2>
+<p>Use this to make a file of flights from your logbook that ForeFlight does not have yet.</p>
+<h3 id="1-save-your-logbook">1. Save your logbook</h3>
+<p>Press <strong>Save</strong> in Flightlog first. The page sees only what is in the file.</p>
+<h3 id="2-choose-the-files">2. Choose the files</h3>
+<p>Open the <strong>Export to ForeFlight</strong> tab. Press <strong>Choose logbook file</strong> and choose your logbook. Then press <strong>Choose ForeFlight’s logbook file (CSV)</strong> and choose the file exported from ForeFlight. Export it again each time before you make an upload file, because the page compares with what is in the file you choose.</p>
+<ul>
+<li><strong>First date</strong> and <strong>Last date</strong> limit the flights. Both days are included. Blank means no limit.</li>
+<li><strong>Include names and notes</strong> is on by default. If you turn it off, the names, email addresses and phone numbers of people, instructor comments, remarks, squawks, the operator and any other added columns are not sent. The route still is.</li>
+</ul>
+<h3 id="3-review-the-list">3. Review the list</h3>
+<p>Flights that ForeFlight does not seem to have are ticked. Flights that came from ForeFlight and are still in your logbook are listed, but cannot be sent again. Each flight with a reason to check has the reason under it, and you accept it as on the import page.</p>
+<ul>
+<li>A flight that is listed as possibly already in ForeFlight needs accepting before the file is made.</li>
+<li>A flight already in a file made on this page is listed as <strong>Already in an upload file</strong>, and needs accepting before it is sent again.</li>
+<li>A flight with no tail number on its aircraft cannot be sent: the page says &quot;Its aircraft has no tail number, which ForeFlight goes by.&quot; Add the tail number in Flightlog and save first.</li>
+<li>Corrections and prior hours are not flights, so they are not sent. The page says how many there are.</li>
+</ul>
+<h3 id="4-make-the-file">4. Make the file</h3>
+<p>Press <strong>Make upload files…</strong>. Nothing is made until every difference on the ticked flights and their aircraft is accepted. A dialog titled with the number of flights asks you to confirm, and says what was accepted and what was left out.</p>
+<p>Press <strong>Download logbook</strong> to save the file. It holds the flights and the aircraft of those flights.</p>
+<p>After the files are made, the list is not shown again until you choose ForeFlight&#x27;s file again. Upload the files first, export from ForeFlight again, and choose the new file.</p>
+<h3 id="what-is-in-the-file">What is in the file</h3>
+<ul>
+<li><strong>Airport codes</strong> are sent as your logbook has them. No K is added, unlike the Garmin file.</li>
+<li><strong>Distance</strong> is not worked out from the airports when a flight has none.</li>
+<li><strong>Day landings</strong> with no full-stop or touch-and-go figure are sent as full stops. The page lists this. Where full stops and touch-and-goes do not add up to the day landings, the total is kept and the difference is listed.</li>
+<li><strong>Night landings</strong> above the night full stops: the full stops are sent, and the number of night landings goes in the remarks. The page lists this.</li>
+<li><strong>Night full stops left blank</strong> are sent as all of the night landings, and the page lists this. It does not list it when the flight was imported with that same night figure as its full stops.</li>
+<li><strong>Times</strong> that are not on the flight&#x27;s date, or have seconds, are written in full, as UTC.</li>
+<li><strong>Approaches</strong> and <strong>people aboard</strong> go back to the column they came from. What does not fit, or holds a semicolon, goes into the comments (<code>PilotComments</code>) and is listed. With names left out, these are not sent and are listed.</li>
+<li><strong>Values with no column</strong> in ForeFlight go in the comments, and are listed. They are not carried into a column of their own.</li>
+</ul>
+<h3 id="5-upload-it">5. Upload it</h3>
+<p>Use ForeFlight&#x27;s logbook import. <strong>Where to find it has not been checked.</strong> Upload the file once, then check your ForeFlight logbook before you make another.</p>
+<h2 id="convert-between-garmin-and-foreflight">Convert between Garmin and ForeFlight</h2>
+<p>These tabs take one service&#x27;s file and make the other service&#x27;s upload file. <strong>Your logbook is not read or changed.</strong> Use them when you have a file from one service and want its flights in the other, without the logbook.</p>
+<h3 id="1-choose-the-files">1. Choose the files</h3>
+<p>Open <strong>Garmin to ForeFlight</strong> or <strong>ForeFlight to Garmin</strong>. Then choose:</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Button</th><th>What it is</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Choose Garmin’s log entries to convert (CSV)</strong></td><td>The Garmin file, on the Garmin to ForeFlight tab</td></tr>
+<tr><td><strong>Choose ForeFlight’s logbook file to convert (CSV)</strong></td><td>The ForeFlight file, on the ForeFlight to Garmin tab</td></tr>
+<tr><td><strong>Choose Garmin’s aircraft types (CSV)</strong></td><td>Optional. Garmin&#x27;s types file. See below</td></tr>
+<tr><td><strong>Choose ForeFlight’s current logbook file (CSV)</strong> or <strong>Choose Garmin’s current log entries (CSV)</strong></td><td>Optional. The current file of the service you convert to. With it, likely duplicates are shown</td></tr>
+</tbody>
+</table>
+</div>
+<p>The types file works differently in each direction:</p>
+<ul>
+<li><strong>Garmin to ForeFlight:</strong> with it, the aircraft get their details. Without it they are left blank.</li>
+<li><strong>ForeFlight to Garmin:</strong> with it, only the types Garmin does not have are put in a file, and details of the others are not sent. Without it, every type of the ticked flights goes in the file.</li>
+</ul>
+<p>Without the current file of the service you convert to, the page says that duplicates cannot be checked, and entries that the other service already has may be there twice.</p>
+<h3 id="2-tail-numbers">2. Tail numbers</h3>
+<p>ForeFlight goes by tail number, so when converting to ForeFlight, an entry with no tail number cannot be converted until you give one:</p>
+<ul>
+<li><strong>Tail number for entries that have none</strong> applies to every flight without one. It is shown on each such flight, and needs accepting.</li>
+<li><strong>Tail number for this entry</strong> is on each flight without one, to give it a different tail number.</li>
+</ul>
+<p>The row says &quot;Cannot be converted:&quot; with the reason until a tail number is given. A tail number typed here goes only into the file made on this page. It is not saved in your logbook.</p>
+<h3 id="3-tick-the-flights">3. Tick the flights</h3>
+<p>Nothing is ticked to start with, because the page cannot know which flights are yours. <strong>Tick all</strong> and <strong>Untick all</strong> are beside the list. Each entry shows its date, route, total and aircraft. An entry that cannot be converted says why, and cannot be ticked. For example, a ForeFlight entry with a blank total cannot be converted, because Garmin refuses a zero total.</p>
+<p><strong>Include names and notes</strong> leaves out what the receiving service&#x27;s file would not take as names and notes. The text beside the box says what is left out.</p>
+<h3 id="4-values-that-have-no-column">4. Values that have no column</h3>
+<p>Each value in the source file is followed to the other file. A value that is changed, or written another way, is listed with both values, and needs <strong>Accept</strong>, as on the import page. A difference only of form is a <strong>format difference</strong>: it is kept on one line, and needs no accepting.</p>
+<p>A value with no column in the receiving file is listed, and is one of two things:</p>
+<ul>
+<li>If it is put in the receiving file&#x27;s remarks, it is listed as going in the remarks.</li>
+<li>Otherwise it is <strong>not sent</strong>, and is listed as such.</li>
+</ul>
+<p>Nothing is dropped without being listed. Accept each one, or press <strong>Accept all</strong>. Before the files are made, the dialog lists the values that were not sent, by column name.</p>
+<h3 id="5-make-the-files">5. Make the files</h3>
+<p>Press <strong>Make upload files…</strong>. Nothing is made until every difference on the ticked flights and aircraft is accepted. A dialog titled with the number of flights confirms what was accepted and what was not sent, and reminds you to upload each file once.</p>
+<p>Converting to ForeFlight makes one file, <strong>Download logbook</strong>. Converting to Garmin makes <strong>Download aircraft types</strong>, if there is one, and <strong>Download log entries</strong>. Upload the aircraft types file first, then the log entries file. The Garmin steps are in <a href="import-export.html#upload-flights-to-garmin">Upload flights to Garmin</a>.</p>
+<p>Once you have downloaded a file, the page remembers it until you reload. A flight downloaded before needs accepting again, and an aircraft type already in a downloaded types file is not put in another.</p>
+<h2 id="what-is-not-known-about-foreflight">What is not known about ForeFlight</h2>
+<p>These have not been checked against ForeFlight:</p>
+<ul>
+<li>The layout of both files, and whether they import as shown here.</li>
+<li>Where the import is in ForeFlight.</li>
+<li>Whether ForeFlight keeps or removes duplicate flights.</li>
+<li>Whether ForeFlight changes aircraft it already has when the file holds the same tail number.</li>
+<li>That times are UTC and distances nautical miles, as the page assumes.</li>
+</ul>
+<p>Check each flight in ForeFlight after you upload.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="import-export.html">Previous: Import and export</a>
+</nav>
+</body>
+</html>

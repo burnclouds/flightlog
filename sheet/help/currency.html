@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Currency – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="summary.html">Previous: Summary</a>
+<a rel="next" href="reports.html">Next: 8710 and reports</a>
+</nav>
+<main>
+<h1 id="currency">Currency</h1>
+<p>The <strong>Currency</strong> panel on the <a href="summary.html">Summary</a> works out what your logbook shows about your currency, as of today. It reads only what you have recorded. Nothing is shown as current unless the recorded data supports it. When a rule needs something you have not recorded, the item says <strong>Unknown</strong> and the detail says what is missing.</p>
+<p>Every landing counts as a takeoff and landing flown by you as sole manipulator. Prior experience is not read: it has no dates to count from.</p>
+<h2 id="what-the-summary-checks">What the Summary checks</h2>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Item</th><th>Rule as the logbook applies it</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Passengers</strong>, for each airplane class you flew in the last 24 months (SEL, MEL, SES, MES)</td><td>3 takeoffs and landings, day or night, in 90 days, in that class. Current until 90 days after the date of the third most recent landing. Covers nosewheel airplanes only.</td></tr>
+<tr><td><strong>Passengers, tailwheel</strong></td><td>Shown as Unknown. Tailwheel currency needs full-stop landings, and day full stops are not recorded.</td></tr>
+<tr><td><strong>Night passengers</strong>, for each class</td><td>3 full-stop night landings in 90 days, in that class. See <a href="#night-currency">Night currency</a>.</td></tr>
+<tr><td><strong>Night passengers, tailwheel</strong></td><td>3 full-stop night landings in tailwheel airplanes in 90 days. Shown only when a tailwheel airplane was flown in the class in the last 24 months.</td></tr>
+<tr><td><strong>Instrument</strong></td><td>6 approaches, holding and course tracking, or an IPC. Current through the end of the sixth calendar month after the earliest of the holding, tracking and sixth-approach dates.</td></tr>
+<tr><td><strong>IPC</strong></td><td>An IPC is needed once instrument currency has lapsed for more than 6 calendar months, and no later IPC has been entered. Entering the IPC date in the profile clears it.</td></tr>
+<tr><td><strong>Flight review</strong></td><td>24 calendar months from the date of your last flight review, to the end of that month.</td></tr>
+<tr><td><strong>Medical</strong></td><td>To the end of the month 60 months after the exam, if you were under 40 on the exam date; otherwise 24 months after. Third-class privileges only. BasicMed is not checked and shows as Unknown.</td></tr>
+<tr><td><strong>Annual</strong>, for each airplane with an annual date</td><td>12 calendar months, to the end of the month. Simulators have none.</td></tr>
+<tr><td><strong>IFR certification</strong>, for each airplane with a date</td><td>24 calendar months, to the end of the month.</td></tr>
+<tr><td><strong>CFI recent experience</strong></td><td>See <a href="#cfi-recent-experience">CFI recent experience</a>.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="instrument-what-counts">Instrument: what counts</h3>
+<ul>
+<li><strong>Modern version:</strong> <strong>holding</strong> counts only on a flight whose <strong>Holding done</strong> box you ticked. It is never ticked for you: not by approaches, and not by a number of holds. A flight with holding never recorded counts none, so records made before this may now show Expired or IPC needed until the box is ticked, or an IPC date or a confirmed date is entered. <strong>Course tracking</strong> is counted on any flight with an approach, a ticked holding or a number of holds. Stored tracking answers are not used. See <a href="forms.html#holding-and-course-tracking">Holding and course tracking</a>.</li>
+<li><strong>Strict version:</strong> both must be answered Yes on the flight. Not recorded is Unknown, not current, until it is recorded.</li>
+<li>Approaches are counted from the flights&#x27; approach counts.</li>
+<li><strong>Simulator</strong> (SIM) approaches, holding and tracking count (14 CFR 61.57(c)(2)). The logbook does not record whether the device is approved. Where the answer depends on simulator sessions, the item says that each device must be an FAA-approved FFS, FTD or ATD for the airplane category. Check that yourself. See <a href="#simulators-and-currency">Simulators and currency</a>.</li>
+<li><strong>Date I was last legally instrument current</strong> in the profile counts as a day you were current. It ends a lapse before that date, so that the history before it is not read as a lapse. In the Strict version it does not clear a lapse that the records themselves show.</li>
+</ul>
+<h3 id="status-words">Status words</h3>
+<ul>
+<li><strong>Current</strong>: good until the date shown.</li>
+<li><strong>Expiring soon</strong>: ends within 30 days.</li>
+<li><strong>Expired</strong>: ended. For instrument, the detail says whether it can still be regained without an IPC.</li>
+<li><strong>IPC needed</strong>: more than 6 calendar months since instrument currency, with no IPC since.</li>
+<li><strong>Unknown</strong>: the data does not show it. The detail says what would show it.</li>
+</ul>
+<h2 id="night-currency">Night currency</h2>
+<p>Night passenger currency needs 3 full-stop night landings in 90 days, in the same class of airplane. For tailwheel airplanes, only landings in tailwheel airplanes count. Simulator landings never count toward it; see <a href="#simulators-and-currency">Simulators and currency</a>.</p>
+<p><strong>Night</strong> is the period from 1 hour after sunset to 1 hour before sunrise. The logbook cannot check the time of a landing, so it takes each night landing as a full stop within that period. You do not have to enter night full stops unless some night landings were not full stops.</p>
+<p><strong>Night full stops</strong> on the flight form is for that exception:</p>
+<ul>
+<li><strong>Blank:</strong> all the flight&#x27;s night landings were full stops.</li>
+<li><strong>A number:</strong> only that many were. It never counts for more than the flight&#x27;s night landings.</li>
+<li><strong>0:</strong> none were, so night currency counts none from that flight. This is not the same as blank. The minus button turns a blank into 0; clear the box to make it blank again. A recorded 0 is shown in the flight&#x27;s details in the flight list.</li>
+</ul>
+<p>This also applies to flights already in your logbook. Nothing stored in them is changed.</p>
+<p><strong>Strict version.</strong> Only full stops you have recorded count. A flight with night landings and no recorded full stops is not taken as full stops. Where that would change the answer, the item shows <strong>Unknown</strong> rather than current.</p>
+<p>Flights brought in from Garmin or ForeFlight are covered in <a href="import-export.html">Import and export</a> and <a href="foreflight.html">ForeFlight (experimental)</a>. The ForeFlight features are not yet checked against ForeFlight.</p>
+<h3 id="night-landings-with-no-night-time">Night landings with no night time</h3>
+<p>If a flight has night landings and its night time is blank or 0, the flight form shows &quot;Night landings with no night time: check the night hours.&quot; It is only a reminder (modern version). You can save the flight as it is, and its night landings still count in your totals and in night currency.</p>
+<h2 id="simulators-and-currency">Simulators and currency</h2>
+<p>A simulator can count toward some currency, but not all of it. The rules are in 14 CFR 61.57.</p>
+<ul>
+<li><strong>Instrument:</strong> approaches, holding and course tracking done in a full flight simulator (FFS), flight training device (FTD) or aviation training device (ATD) for the right category of airplane count toward instrument currency, and the logbook counts them. So an ATD can keep you instrument current.</li>
+<li><strong>Passengers (day takeoffs and landings):</strong> only an FFS or FTD approved for landings, used in an approved course at a Part 142 training center, counts. An ATD does not count.</li>
+<li><strong>Night:</strong> only an FFS approved for takeoffs and landings, with its visual system set to the night period, used in an approved Part 142 course, counts. An ATD does not count.</li>
+</ul>
+<p>The logbook does not record which device or which course a session used, so it cannot tell whether these conditions were met. For that reason:</p>
+<ul>
+<li><strong>Simulator landings are not counted</strong> toward passenger or night currency, or in your landing totals, even when they came from a qualifying Part 142 course. If you rely on simulator landings for currency, check that yourself.</li>
+<li><strong>Simulator time is not flight time</strong> (14 CFR 1.1). It is kept out of total time, PIC, solo time and landings. Simulator approaches, holding, tracking, instrument time and instruction received or given are still counted.</li>
+</ul>
+<h2 id="cfi-recent-experience">CFI recent experience</h2>
+<p>Flight instructor certificates no longer expire (since 1 December 2024). What lapses is recent experience. The Summary page shows <strong>CFI recent experience</strong>, and <strong>Edit profile and dates</strong> has:</p>
+<ul>
+<li><strong>CFI recent experience: current through.</strong> The last month you may instruct. A date within a month counts to the end of that month. A date you enter here always wins. After you renew, update this date, or clear it to have it worked out from the renewal date.</li>
+<li><strong>Last CFI renewal.</strong> If current through is blank, the logbook works it out: the end of the 24th calendar month after the renewal month.</li>
+<li><strong>How renewed.</strong> A note of how you renewed. It does not change the calculation.</li>
+</ul>
+<p>If you renewed early, within the 3 months before your month ran out, you keep your original month. The worked-out date can then be up to 3 months too early, so enter the current-through date yourself.</p>
+<p>While current, the logbook says when you can renew and keep the same month. After it lapses you may not instruct. For 3 calendar months a FIRC and an FAA application can reinstate you; after that a practical test is needed.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="summary.html">Previous: Summary</a>
+<a rel="next" href="reports.html">Next: 8710 and reports</a>
+</nav>
+</body>
+</html>

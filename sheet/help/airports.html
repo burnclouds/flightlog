@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Airports – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="aircraft-and-people.html">Previous: Aircraft and people</a>
+<a rel="next" href="summary.html">Next: Summary</a>
+</nav>
+<main>
+<h1 id="airports">Airports</h1>
+<p>A flight has a departure and a destination airport. Flightlog has a built-in list of US airports. Any other airport, or one missing from the list, is added to your logbook once, with its position. The position is what makes a leg&#x27;s distance, and so its cross-country time, known.</p>
+<h2 id="unknown-airports">Unknown airports</h2>
+<p>Type a code in <strong>From</strong> or <strong>To</strong>. If the code is not in your logbook, the form says <strong>Unknown airport: X. The flight still saves.</strong> You do not have to add it before saving, but until you do, the leg&#x27;s cross-country time is unknown, and the Summary counts it under <strong>Legs waiting on an airport</strong>.</p>
+<p>If the airport is on the built-in US list, the form offers it: <strong>Add X</strong> (the listed airport), or <strong>Enter it yourself</strong>. Otherwise it offers <strong>Add X</strong>. Press it to open <strong>New airport</strong>.</p>
+<p>An airport you add on the form is written to your logbook when you save the flight. Until then the form shows <strong>X will be added to your logbook when you save.</strong> with <strong>Edit X</strong> beside it.</p>
+<h2 id="the-airport-form">The airport form</h2>
+<p>The form asks for:</p>
+<ul>
+<li><strong>Code</strong>: the code you use for the airport.</li>
+<li><strong>Name</strong> and <strong>State</strong> (two letters, for a US airport; leave it blank for one abroad).</li>
+<li><strong>Position</strong>: latitude and longitude. Type them, or paste text into <strong>Paste the coordinates line</strong>. The app reads a position from the text and fills in both boxes, then says <strong>Position read. Check it below.</strong> If it finds nothing, it says <strong>No position found in that text.</strong></li>
+<li><strong>Other codes</strong>: see below.</li>
+</ul>
+<p><strong>Open X on AirNav (new tab)</strong> opens AirNav&#x27;s page for the code, so you can copy its coordinates line. Flightlog does not read AirNav itself.</p>
+<h2 id="positions">Positions</h2>
+<p>Flightlog reads these styles, in the text you paste or type:</p>
+<ul>
+<li>Decimal degrees with a sign for south and west: <code>51.4775, -0.4614</code>, or with letters: <code>51.4775 N 0.4614 W</code>.</li>
+<li>Degrees, minutes and seconds: <code>51°28′39″N 000°27′41″W</code>, or with the letters in front.</li>
+<li>Degrees and decimal minutes: <code>51°28.65′N 000°27.68′W</code>.</li>
+<li>ICAO-style: <code>512839N 0002741W</code>, or <code>5128N 00027W</code>.</li>
+</ul>
+<p>Latitude comes first. A minus sign must touch its number. Text that is incomplete, or has a word, letter or number beside the position that could change its meaning (such as West, a stray letter or a third figure), is not read.</p>
+<p>The form asks you to check a position that looks like a slip. Examples: a US airport with a missing minus sign, swapped figures, or an east longitude for a code of an airport in Canada or the Caribbean. Positions are kept as you typed them once you confirm.</p>
+<h2 id="airports-abroad">Airports abroad</h2>
+<p>For an airport outside the US, type its code (such as EGLL), enter its position, and leave <strong>State</strong> blank. A four-letter code is read as one outside the US unless it has the form of a US airport&#x27;s code (beginning K, or P or T for Alaska, Hawaii and the Pacific islands and Puerto Rico). The map shows US states, so airports abroad are listed under it rather than drawn.</p>
+<h2 id="codes-the-k-form-and-other-codes">Codes: the K form and other codes</h2>
+<p>A US airport&#x27;s code may also be written with a K in front: KORD is the same as ORD. Flightlog treats the two as one airport, so a flight typed either way finds the same airport. This applies only to US airports. The built-in list has MAN as Nampa, Idaho. If you add MAN as another code of Manchester (EGCC), KMAN still means the US airport, because the K form belongs to US airports only.</p>
+<p><strong>Other codes</strong> lists any further codes for the same airport, separated by commas. For example, the built-in list has Anchorage as ANC. To log it with PANC as well, add the airport as ANC, then enter PANC under <strong>Other codes</strong> on its form, so that a flight typed PANC finds it. Put the extra code in <strong>Other codes</strong>, never as an airport of its own. Two airports in one logbook cannot be joined afterwards, but an airport with another code is found under either code when you type a flight, look for duplicates, or import and export.</p>
+<ul>
+<li>A code that another airport in your logbook already has is refused, and the form names that airport.</li>
+<li>If the built-in US list has the code for another airport, or flights in your logbook already use the code, the form says so and asks you to press the button again to confirm.</li>
+<li>Your own code cannot be listed as another code.</li>
+</ul>
+<p>To change the codes or position of an airport you have added, press <strong>Edit</strong> beside it under <strong>Aircraft, airports and this device</strong> on the Summary (see <a href="summary.html">Summary</a>).</p>
+<h2 id="two-airports-with-one-code-after-a-merge">Two airports with one code after a merge</h2>
+<p>If a merge brings in an airport whose other code is another airport&#x27;s code, both airports are kept and the merge report says <strong>One code for two airports</strong>. To settle it, edit the first airport and take the code out of <strong>Other codes</strong>. A code you took out stays out, unless an older copy of the logbook still has it, in which case the merge report lists it under <strong>Taken out again</strong>.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="aircraft-and-people.html">Previous: Aircraft and people</a>
+<a rel="next" href="summary.html">Next: Summary</a>
+</nav>
+</body>
+</html>
