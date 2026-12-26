@@ -7,6 +7,8 @@ import { readZone } from '../zones.js';
 import { remove } from '../merge.js';
 import { discardDraft } from './entry.js';
 import { offerAirport } from './records.js';
+import { searchBox, aircraftFilter, aircraftProblem } from './searchbox.js';
+import { matchAirports } from '../search.js';
 import { airportWarnings, isFlight } from '../model.js';
 
 const PAGE = 50;
@@ -89,10 +91,29 @@ export function render(root, ctx, params) {
   const results = el('div', { class: 'results' });
   const heading = el('summary', {}, 'Filter');
 
+  const reset = el('button', {
+    type: 'button', class: 'button', 'data-action': 'reset-all',
+    onclick: () => {
+      resetFilter();
+      for (const node of [dateFrom, dateTo]) node.value = '';
+      for (const box of [aircraft, airport]) box.set('');
+      unknownOnly.checked = false;
+      draw();
+      // The button is now hidden, and would take the focus with it.
+      heading.focus({ preventScroll: true });
+    },
+  }, 'Reset filters and sorting');
+
   const draw = () => {
-    const list = listFlights(book, filter, figure?.key);
     const filtered = isFiltered(filter);
+    reset.hidden = !filtered;
     heading.textContent = filtered ? 'Filter (on)' : 'Filter';
+    // Aircraft text that names none shows no flights, rather than all of them.
+    if (filter.aircraftText) {
+      results.replaceChildren(el('p', { class: 'count', role: 'status' }, aircraftProblem(book, filter.aircraftText)));
+      return;
+    }
+    const list = listFlights(book, filter, figure?.key);
     const prior = figure ? figures(book).find(f => f.key === figure.key).prior
       : figures(book).find(f => f.key === 'total').prior;
     const n = list.flights.length;
@@ -121,11 +142,12 @@ export function render(root, ctx, params) {
     ].filter(Boolean));
   };
 
-  const apply = (key, value) => {
-    filter = { ...filter, [key]: value };
+  const applyAll = changes => {
+    filter = { ...filter, ...changes };
     limit = PAGE;
     draw();
   };
+  const apply = (key, value) => applyAll({ [key]: value });
   const bound = (key, node, event = 'input') => {
     node.value = filter[key] ?? '';
     node.addEventListener(event, () => apply(key, node.value));
@@ -133,9 +155,13 @@ export function render(root, ctx, params) {
   };
   const dateFrom = bound('from', el('input', { type: 'date', name: 'filter-from' }));
   const dateTo = bound('to', el('input', { type: 'date', name: 'filter-to' }));
-  const aircraft = bound('aircraftId', el('select', { name: 'filter-aircraft' },
-    el('option', { value: '' }, 'All aircraft'), book.aircraft.map(a => el('option', { value: a.id }, a.tail))), 'change');
-  const airport = bound('airport', el('input', { type: 'text', name: 'filter-airport', class: 'code', autocomplete: 'off' }));
+  const aircraft = aircraftFilter(book, 'filter-aircraft', filter, applyAll);
+  aircraft.text.placeholder = 'All aircraft';
+  const airport = searchBox({
+    name: 'filter-airport', label: 'Airport', value: filter.airport, free: true, attrs: { class: 'code' },
+    options: query => matchAirports(book.airports, null, query),
+  });
+  airport.field.addEventListener('input', () => apply('airport', airport.field.value));
   const unknownOnly = el('input', { type: 'checkbox', name: 'filter-unknown' });
   unknownOnly.checked = !!filter.unknownOnly;
   unknownOnly.addEventListener('change', () => apply('unknownOnly', unknownOnly.checked));
@@ -144,23 +170,15 @@ export function render(root, ctx, params) {
   const bar = el('details', { class: 'filter', open: isFiltered(filter) },
     heading,
     el('div', { class: 'fields' }, field('From date', dateFrom), field('To date', dateTo),
-      field('Aircraft', aircraft), field('Airport', airport)),
+      aircraft.node, airport.node),
     el('div', { class: 'filter-foot' },
-      el('label', { class: 'check' }, unknownOnly, 'Unknown airports only'),
-      el('button', {
-        type: 'button', class: 'button', 'data-action': 'clear-filter',
-        onclick: () => {
-          resetFilter();
-          for (const node of [dateFrom, dateTo, aircraft, airport]) node.value = '';
-          unknownOnly.checked = false;
-          draw();
-        },
-      }, 'Clear filter')));
+      el('label', { class: 'check' }, unknownOnly, 'Unknown airports only')));
 
   draw();
   root.append(el('section', { class: 'flights', 'aria-labelledby': 'flights-title' },
     el('div', { class: 'section-head' },
       el('h2', { id: 'flights-title' }, figure ? `Flights behind ${figure.label.toLowerCase()}` : 'Flights'),
+      reset,
       figure && el('button', { type: 'button', class: 'button', onclick: () => ctx.go('flights') }, 'Show all flights')),
     bar, results));
 }

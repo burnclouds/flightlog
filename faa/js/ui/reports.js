@@ -2,25 +2,52 @@
 
 import { el, field, hours } from './dom.js';
 import { dateText } from '../view.js';
-import { LOG_COLUMNS, logbookData, peopleReport, tripReport } from '../reports.js';
+import { aircraftFilter, aircraftProblem } from './searchbox.js';
+import { dataTable, isTableSet } from './datatable.js';
+import {
+  LOG_COLUMNS, TABLE_COLUMNS, PEOPLE_COLUMNS, ROUTE_COLUMNS, LOCAL_COLUMNS, personColumns, peopleTotals,
+  logbookData, peopleReport, tripReport, flightTableData, flightTableTotals,
+} from '../reports.js';
 
 // Goes before each printed title. A version that names itself on its 8710 page puts the name here.
 const TITLE_PREFIX = 'Flightlog Strict: ';
 
-const REPORTS = [['logbook', 'Logbook', 'Pilot logbook'], ['people', 'Students', 'Students and instructors'],
-  ['trips', 'Trips', 'Trips']];
-const SORT_NAMES = [['flown', 'Most flown'], ['longest', 'Longest'], ['hours', 'Most hours'], ['code', 'Airport code']];
+const REPORTS = [['logbook', 'Logbook', 'Pilot logbook'], ['table', 'Flight table', 'Flight table'],
+  ['people', 'Students', 'Students and instructors'], ['trips', 'Trips', 'Trips']];
+// Each report table's own order, which is not a sort the pilot has set. People start in the order given: by
+// name, the row with no name last.
+const NEWEST = { key: 'date', dir: 'desc' };
+const MOST_FLOWN = { key: 'flights', dir: 'desc' };
+const TABLE_SORTS = { table: NEWEST, students: null, instructors: null, routes: MOST_FLOWN, locals: MOST_FLOWN };
 
 // Kept while the pilot visits other pages.
 let report = 'logbook';
 let filter = {};
-let sort = 'flown';
+// The column filters and sort of every report table, each made when first shown.
+let tables = {};
+// The names whose flights are listed. Not a filter or a sort, so reset leaves them.
+let opened = new Set();
+
+// `own` is the table's own order. A table of one name's flights has a name of its own, and is newest first.
+function tableState(name, own = TABLE_SORTS[name]) {
+  tables[name] ??= { filters: {}, sort: own && { ...own }, own };
+  return tables[name];
+}
+
+// Every filter and sort on the page, but not which report is open.
+function clearAll() {
+  filter = {};
+  tables = {};
+}
 
 export function resetFilter() {
   report = 'logbook';
-  filter = {};
-  sort = 'flown';
+  opened = new Set();
+  clearAll();
 }
+
+const anythingSet = () => !!(filter.from || filter.to || filter.aircraftId || filter.aircraftText
+  || Object.values(tables).some(state => isTableSet(state, state.own)));
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const title = name => TITLE_PREFIX + REPORTS.find(([key]) => key === name)[2];
@@ -37,7 +64,7 @@ const range = () => {
 const filterText = book => {
   if (report === 'logbook') return range();
   const tail = book.aircraft.find(a => a.id === filter.aircraftId)?.tail;
-  return `${range()}, ${tail ?? 'all aircraft'}`;
+  return `${range()}, ${filter.aircraftText ? `aircraft “${filter.aircraftText}” not chosen` : tail ?? 'all aircraft'}`;
 };
 
 // ---- Logbook pages ----
@@ -112,95 +139,104 @@ function logbook(book) {
   ];
 }
 
+// ---- Flight table ----
+
+const TOTALLED = TABLE_COLUMNS.slice(5, -1);
+
+function footRow(book, shown) {
+  const sums = flightTableTotals(book, shown);
+  return el('tr', { 'data-sum': 'shown' },
+    el('th', { colspan: '5', scope: 'row' }, 'Totals of the flights shown'),
+    TOTALLED.map(column => el('td', { class: 'num', 'data-col': column.key },
+      column.type === 'count' ? count(sums[column.key]) : hours(sums[column.key]))),
+    el('td', {}));
+}
+
+function tableReport(book, onChange) {
+  const { rows } = flightTableData(book, filter);
+  return [dataTable({
+    columns: TABLE_COLUMNS,
+    rows,
+    state: tableState('table'),
+    label: title('table'),
+    caption: shown => `Shown: ${shown.length} of ${plural(rows.length, 'flight')}. Prior experience is not included.`,
+    note: shown => (shown.some(row => row.xcUnknown)
+      ? '? = unknown airport. Such legs have no cross-country counted.' : ''),
+    footer: shown => footRow(book, shown),
+    onChange,
+  })];
+}
+
 // ---- Students and instructors ----
 
-const scrolled = table => el('div', { class: 'scroll' }, table);
-
-function flightTable(entry, label, tails) {
-  return scrolled(el('table', {},
-    el('thead', {}, el('tr', {}, ['Date', 'Aircraft', 'Route', label].map(h => el('th', { scope: 'col' }, h)))),
-    el('tbody', {}, entry.flights.map(({ flight, hours: given }) => el('tr', {},
-      el('td', {}, dateText(flight.date) || 'No date'),
-      el('td', {}, tails.get(flight.aircraftId) ?? 'Unknown'),
-      el('td', {}, `${flight.from || '?'} to ${flight.to || '?'}`),
-      el('td', {}, hours(given)))))));
-}
-
-// The flights are listed when asked for, and print only then.
-function personItem(entry, name, label, tails) {
-  const list = el('div', {});
-  const details = el('details', { class: 'person', 'data-person': name },
-    el('summary', {},
-      el('span', { class: 'person-name' }, name),
-      el('span', { class: 'person-hours' }, `${hours(entry.hours)} h`),
-      el('span', { class: 'person-detail' }, `${plural(entry.count, 'flight')}, `
-        + `${dateText(entry.first) || 'no date'} to ${dateText(entry.last) || 'no date'}`)),
-    list);
-  details.addEventListener('toggle', () => {
-    if (details.open && !list.childElementCount) list.append(flightTable(entry, label, tails));
-  });
-  return details;
-}
-
-function peopleSection(book, kind, heading, label, tails) {
+function peopleSection(book, kind, heading, label, tails, onChange) {
   const data = peopleReport(book, kind, filter);
   const one = kind === 'students' ? 'student' : 'instructor';
+  const rows = [...data.rows, ...(data.unnamed ? [{ ...data.unnamed, id: '', name: `No ${one} named` }] : [])];
+  const columns = personColumns(label, tails);
+  const key = row => `${kind}:${row.id}`;
   return el('section', { class: 'people', 'data-people': kind },
     el('h3', {}, heading),
-    data.rows.length === 0 && !data.unnamed && el('p', { class: 'note' }, `No ${one} in these flights.`),
-    data.rows.map(row => personItem(row, row.name, label, tails)),
-    data.unnamed && personItem(data.unnamed, `No ${one} named`, label, tails),
-    data.rows.length > 0 && el('p', { class: 'note reconcile' },
-      `The ${kind} above add up to ${hours(data.summed)} h. Counting each flight once, it is ${hours(data.once)} h.`));
+    rows.length === 0 ? el('p', { class: 'note' }, `No ${one} in these flights.`) : dataTable({
+      columns: PEOPLE_COLUMNS,
+      rows,
+      state: tableState(kind),
+      label: kind === 'students' ? 'Students' : 'Instructors',
+      note: shown => {
+        if (!shown.some(row => row.id)) return '';
+        const { summed, once } = peopleTotals(book, kind, shown);
+        return `The ${kind} above add up to ${hours(summed)} h. Counting each flight once, it is ${hours(once)} h.`;
+      },
+      onChange,
+      detail: {
+        column: 'name',
+        isOpen: row => opened.has(key(row)),
+        setOpen: (row, open) => opened[open ? 'add' : 'delete'](key(row)),
+        build: row => dataTable({
+          columns,
+          rows: row.flights,
+          state: tableState(key(row), NEWEST),
+          label: `flights with ${row.name}${row.id ? ` as ${one}` : ''}`,
+          onChange,
+        }),
+      },
+    }));
 }
 
-function people(book) {
+function people(book, onChange) {
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
   return [
     el('p', { class: 'note' }, 'A flight with several names counts in full for each of them, so the names can add up '
       + 'to more than the logbook total. Prior experience names nobody, so it is not here. '
       + 'Open a name to list its flights; only open lists are printed.'),
-    peopleSection(book, 'students', 'Students: instruction given', 'Instr. given', tails),
-    peopleSection(book, 'instructors', 'Instructors: instruction received', 'Instr. received', tails),
+    peopleSection(book, 'students', 'Students: instruction given', 'Instr. given', tails, onChange),
+    peopleSection(book, 'instructors', 'Instructors: instruction received', 'Instr. received', tails, onChange),
   ];
 }
 
 // ---- Trips ----
 
-const distanceText = nm => (nm === null ? 'unknown' : `${Math.round(nm)} nm`);
-
-function tripTable(heading, rows, local) {
-  const heads = local
-    ? ['Airport', 'First', 'Last', 'Flights', 'Hours', 'Average']
-    : ['Route', 'Each way', 'Distance', 'First', 'Last', 'Flights', 'Hours', 'Average'];
-  return el('section', { class: 'trips', 'data-trips': local ? 'local' : 'routes' },
+function tripTable(name, heading, columns, rows, onChange) {
+  return el('section', { class: 'trips', 'data-trips': name === 'locals' ? 'local' : 'routes' },
     el('h3', {}, heading),
-    rows.length === 0 ? el('p', { class: 'note' }, 'None in these flights.') : scrolled(el('table', {},
-      el('thead', {}, el('tr', {}, heads.map(h => el('th', { scope: 'col' }, h)))),
-      el('tbody', {}, rows.map(r => el('tr', {},
-        el('th', { scope: 'row' }, local ? r.a : `${r.a} – ${r.b}`),
-        [
-          !local && `${r.a} to ${r.b}: ${r.there}, back: ${r.back}`,
-          !local && distanceText(r.distance),
-          dateText(r.first) || 'No date', dateText(r.last) || 'No date',
-          String(r.flights), hours(r.hours), hours(r.average),
-        ].filter(Boolean).map(text => el('td', {}, text))))))));
+    rows.length === 0 ? el('p', { class: 'note' }, 'None in these flights.')
+      : dataTable({ columns, rows, state: tableState(name), label: heading, onChange }));
 }
 
-function trips(book) {
-  const data = tripReport(book, filter, sort);
+function trips(book, onChange) {
+  const data = tripReport(book, filter);
   return [
-    el('p', { class: 'note' }, `Sorted by ${SORT_NAMES.find(([key]) => key === sort)[1].toLowerCase()}. `
-      + 'Distance is the great circle between the two airports. Each leg is one flight; prior experience has none.'),
+    el('p', { class: 'note' },
+      'Distance is the great circle between the two airports. Each leg is one flight; prior experience has none.'),
     data.skipped > 0 && el('p', { class: 'warning' },
       `${plural(data.skipped, 'flight has', 'flights have')} no departure or destination, and `
       + `${data.skipped === 1 ? 'is' : 'are'} not listed.`),
-    tripTable('Routes', data.routes, false),
-    tripTable('Local flights', data.locals, true),
+    tripTable('routes', 'Routes', ROUTE_COLUMNS, data.routes, onChange),
+    tripTable('locals', 'Local flights', LOCAL_COLUMNS, data.locals, onChange),
   ];
 }
 
-const VIEWS = { logbook, people, trips };
+const VIEWS = { logbook, table: tableReport, people, trips };
 
 export function render(root, ctx) {
   const { book } = ctx;
@@ -211,11 +247,11 @@ export function render(root, ctx) {
 
   const from = el('input', { type: 'date', name: 'report-from' });
   const to = el('input', { type: 'date', name: 'report-to' });
-  const aircraft = el('select', { name: 'report-aircraft' },
-    el('option', { value: '' }, 'All aircraft'), book.aircraft.map(a => el('option', { value: a.id }, a.tail)));
-  const order = el('select', { name: 'report-sort' }, SORT_NAMES.map(([key, label]) => el('option', { value: key }, label)));
-  const aircraftField = field('Aircraft', aircraft);
-  const sortField = field('Sort by', order, 'sort-field');
+  const aircraft = aircraftFilter(book, 'report-aircraft', filter, changes => {
+    filter = { ...filter, ...changes };
+    draw();
+  });
+  aircraft.text.placeholder = 'All aircraft';
 
   const picker = el('div', { class: 'report-picker', role: 'group', 'aria-label': 'Report' },
     REPORTS.map(([key, label]) => el('button', {
@@ -226,18 +262,37 @@ export function render(root, ctx) {
       },
     }, label)));
 
+  const reset = el('button', {
+    type: 'button', class: 'button', 'data-action': 'reset-all',
+    onclick: () => {
+      clearAll();
+      for (const node of [from, to]) node.value = '';
+      aircraft.set('');
+      draw();
+      // The button is now hidden, and would take the focus with it.
+      heading.focus({ preventScroll: true });
+    },
+  }, 'Reset filters and sorting');
+
+  const tableChanged = () => {
+    reset.hidden = !anythingSet();
+  };
+
   function draw() {
     for (const button of picker.children) {
       button.setAttribute('aria-pressed', String(button.dataset.report === report));
     }
-    aircraftField.hidden = report === 'logbook';
-    sortField.hidden = report !== 'trips';
-    const on = filter.from || filter.to || (report !== 'logbook' && filter.aircraftId);
+    aircraft.node.hidden = report === 'logbook';
+    const on = filter.from || filter.to || (report !== 'logbook' && (filter.aircraftId || filter.aircraftText));
     heading.textContent = on ? 'Filter (on)' : 'Filter';
     // Each logbook page carries its own heading.
     printHead.hidden = report === 'logbook';
     printHead.replaceChildren(el('h2', {}, title(report)), el('p', {}, filterText(book)));
-    results.replaceChildren(...VIEWS[report](book).flat().filter(Boolean));
+    reset.hidden = !anythingSet();
+    // Aircraft text that names none shows no flights, rather than all of them. The logbook has no such filter.
+    const unnamed = report !== 'logbook' && filter.aircraftText;
+    results.replaceChildren(...unnamed ? [el('p', { role: 'status' }, aircraftProblem(book, unnamed))]
+      : VIEWS[report](book, tableChanged).flat().filter(Boolean));
   }
 
   const bind = (key, node, event) => {
@@ -249,32 +304,18 @@ export function render(root, ctx) {
   };
   bind('from', from, 'change');
   bind('to', to, 'change');
-  bind('aircraftId', aircraft, 'change');
-  order.value = sort;
-  order.addEventListener('change', () => {
-    sort = order.value;
-    draw();
-  });
 
   draw();
   root.append(el('section', { class: 'reports', 'aria-labelledby': 'reports-title' },
     el('div', { class: 'section-head screen-only' },
       el('h2', { id: 'reports-title' }, 'Reports'),
+      reset,
       el('button', { type: 'button', class: 'button primary', 'data-action': 'print', onclick: () => window.print() },
         'Print')),
     picker,
-    el('details', { class: 'filter', open: !!(filter.from || filter.to || filter.aircraftId) },
+    el('details', { class: 'filter', open: !!(filter.from || filter.to || filter.aircraftId || filter.aircraftText) },
       heading,
-      el('div', { class: 'fields' }, field('From date', from), field('To date', to), aircraftField),
-      el('div', { class: 'filter-foot' }, el('button', {
-        type: 'button', class: 'button', 'data-action': 'clear-filter',
-        onclick: () => {
-          filter = {};
-          for (const node of [from, to, aircraft]) node.value = '';
-          draw();
-        },
-      }, 'Clear filter'))),
-    el('div', { class: 'fields sort-row' }, sortField),
+      el('div', { class: 'fields' }, field('From date', from), field('To date', to), aircraft.node)),
     printHead,
     results));
 }

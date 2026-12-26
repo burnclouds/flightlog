@@ -3,6 +3,9 @@
 import { currency } from '../currency.js';
 import { el, dialog } from './dom.js';
 import { changeRecord } from './records.js';
+import { searchBox, aircraftBox } from './searchbox.js';
+import { matchAirports } from '../search.js';
+import { findAirport } from '../model.js';
 import {
   STATUS, FIGURE_GROUPS, figures, shownFigure, leftOutWarning, untilText, dateText, formatList, parseList, applyEdits,
 } from '../view.js';
@@ -196,27 +199,58 @@ async function editProfile(ctx) {
   await ctx.refresh();
 }
 
+const airportLabel = a => [a.code, a.name].filter(Boolean).join(' · ');
+
+function airportPicker(ctx, value) {
+  const airports = () => ctx.book.airports;
+  const squeeze = text => text.replace(/\s+/g, '').toUpperCase();
+  return searchBox({
+    name: 'pick-airports', label: 'Airport', value,
+    emptyText: 'No airport matches.', chooseText: 'Choose an airport from the list.',
+    options: query => matchAirports(airports(), null, query).map(found => {
+      const airport = findAirport(airports(), found.value);
+      return { value: airport.id, label: airportLabel(airport) };
+    }),
+    // A whole code, or a whole line of the list.
+    resolve: text => {
+      if (!text.trim()) return '';
+      const line = airports().filter(a => squeeze(airportLabel(a)) === squeeze(text));
+      return (line.length === 1 ? line[0] : findAirport(airports(), squeeze(text)))?.id ?? null;
+    },
+    labelFor: id => {
+      const found = airports().find(a => a.id === id);
+      return found ? airportLabel(found) : `${id.replace(/^ap:/, '')} (not in the logbook)`;
+    },
+  });
+}
+
 // Choose one and edit it. The tail number or code is what it is known by, and stays.
-function picker(ctx, list, label, name) {
+function picker(ctx, list, name) {
   const records = [...ctx.book[list]].sort((a, b) => a[name].localeCompare(b[name]));
   if (!records.length) return null;
-  const select = el('select', { name: `pick-${list}` }, records.map(r => el('option', { value: r.id }, r[name])));
-  return el('div', { class: 'picker' },
-    el('label', { class: 'field' }, el('span', {}, label), select),
+  const box = list === 'aircraft'
+    ? aircraftBox(() => ctx.book.aircraft, { name: `pick-${list}`, value: records[0].id })
+    : airportPicker(ctx, records[0].id);
+  const none = el('p', { class: 'search-problem', role: 'alert' });
+  box.field.addEventListener('input', () => { none.textContent = ''; });
+  return el('div', {}, el('div', { class: 'picker' },
+    box.node,
     el('button', {
       type: 'button', class: 'button', 'data-action': `edit-${list}`,
       onclick: () => {
-        const record = ctx.book[list].find(r => r.id === select.value);
+        // Unresolved text says so under its box.
+        const record = ctx.book[list].find(r => r.id === box.field.value);
+        none.textContent = !record && !box.unresolved() ? 'Choose one from the list first.' : '';
         if (record) changeRecord(ctx, list, record);
       },
-    }, 'Edit'));
+    }, 'Edit')), none);
 }
 
 function settings(ctx) {
   return el('section', { class: 'pilot settings', 'aria-labelledby': 'settings-title' },
     el('h2', { id: 'settings-title' }, 'Aircraft, airports and this device'),
-    picker(ctx, 'aircraft', 'Aircraft', 'tail'),
-    picker(ctx, 'airports', 'Airport', 'code'),
+    picker(ctx, 'aircraft', 'tail'),
+    picker(ctx, 'airports', 'code'),
     el('p', {}, el('button', {
       type: 'button', class: 'button', 'data-action': 'remove-book', onclick: () => ctx.removeBook(),
     }, 'Remove logbook from this device…')));

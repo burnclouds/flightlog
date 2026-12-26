@@ -38,7 +38,7 @@
 <p>In the Strict version the printed page is headed &quot;Flightlog Strict: 8710 record of pilot time&quot;, so a printout says which version made it. Solo is worked out by the Strict rule (see <a href="versions.html">Two versions</a>).</p>
 <p>The 8710 is not an official form. Check it against the current FAA form before you sign anything.</p>
 <h2 id="reports">Reports</h2>
-<p><strong>Reports</strong> has three reports, chosen with the buttons at the top of the page:</p>
+<p><strong>Reports</strong> has four reports, chosen with the buttons at the top of the page:</p>
 <ul>
 <li><strong>Logbook</strong> (<strong>Pilot logbook</strong>): your flights in order, printed as logbook pages. Each page holds 18 rows, with totals for the page and the amount carried forward from the page before. A certification line, &quot;I certify that the entries in this log are true.&quot;, ends the report, with a space for your signature. Print it on landscape paper.
 <ul>
@@ -47,11 +47,56 @@
 <li>Columns include day and night landings, approaches, total, night, cross-country, actual and simulated instrument, instruction received and given, PIC, SIC and solo.</li>
 </ul>
 </li>
-<li><strong>Students</strong> (<strong>Students and instructors</strong>): students you gave instruction to, and instructors you received instruction from, with the hours of each. Press a name to list its flights. Only the lists you have opened are printed.</li>
-<li><strong>Trips</strong>: routes and local flights. <strong>Sort by</strong> chooses <strong>Most flown</strong>, <strong>Longest</strong>, <strong>Most hours</strong> or <strong>Airport code</strong>. For each route it gives the route each way, the distance (the great-circle distance between the two airports), the first and last date, the number of flights, the hours and the average. Each leg is one flight; prior experience has no legs, and simulator sessions are not trips.</li>
+<li><strong>Flight table</strong>: every flight that passes the Reports filter, one row each, newest first. Its columns are the date, model, tail, From and To, the same figure columns as the Logbook pages, and the remarks in full. Its last row adds up the flights shown. It has no amounts forwarded and no certification line, so it is for looking things up, sorting and checking, not for signing. Its caption says how many flights are shown, out of how many match, and that prior experience is not included.</li>
+<li><strong>Students</strong> (<strong>Students and instructors</strong>): two tables, one for students you gave instruction to and one for instructors you received instruction from. Each has a row per name, with its hours, flights, and first and last dates. Press a name to open its flights beneath it, in a table of their own with the date, aircraft, route and hours. Only the lists you have opened are printed. A flight with no name is a row of its own, and the note under the tables says how the names add up.</li>
+<li><strong>Trips</strong>: <strong>Routes</strong> and <strong>Local flights</strong>, each its own table. A route gives its two airports, the flights each way (for example, 3 from A to B and 2 back), the distance (the great-circle distance between the two airports), the first and last date, the number of flights, the hours and the average. Local flights give the same for each airport flown from and back to. Each leg is one flight; prior experience has no legs, and simulator sessions are not trips.</li>
 </ul>
-<p>Reports has its own <strong>Filter</strong>: dates, aircraft and airport, as on the Flights page. The filter applies to the report on this page only. <strong>Clear filter</strong> removes it.</p>
-<p>Press <strong>Print</strong> to print the report on the screen. The Students and Trips reports print with their title and the filter in effect; the Logbook pages print without a heading of their own.</p>
+<p>The <strong>Filter</strong> above the reports has <strong>From date</strong>, <strong>To date</strong> and <strong>Aircraft</strong>. The aircraft box is not shown on the Logbook report, which has no aircraft filter. The filter applies to all four reports, and is separate from the filters on the Flights and History pages. The heading says <strong>Filter (on)</strong> while one is set. Aircraft are chosen as described in <a href="flights.html#finding-an-aircraft-or-airport">Finding an aircraft or airport</a>.</p>
+<p><strong>Reset filters and sorting</strong>, beside the page heading, clears the Filter and the filters and sorting of every table on this page, all at once, and sends each table back to its own order. It shows only while something is set. The report you have chosen, and the names you have opened, stay as they are.</p>
+<h3 id="sorting-and-filtering-the-tables">Sorting and filtering the tables</h3>
+<p>The Flight table, the Students and Instructors tables (and the flights opened under a name), and the Routes and Local flights tables all work the same way.</p>
+<ul>
+<li><strong>Sort</strong>: press a column heading to sort by it, smallest or oldest first. Press it again to reverse the order. Text sorts A to Z, then Z to A.</li>
+<li><strong>Filter</strong>: each column has a box under its heading. Type in as many as you need: a row must pass every box that is filled in. Text matches any part of a cell, ignoring capitals. Numbers and dates are typed as in the table below.</li>
+<li>Each table starts in its own order: the Flight table newest first, Students and Instructors by name, and Routes and Local flights with the most flights first.</li>
+</ul>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Column</th><th>You type</th><th>Shows rows where</th></tr>
+</thead>
+<tbody>
+<tr><td>Hours</td><td><code>4</code></td><td>4.0 to 4.9</td></tr>
+<tr><td>Hours</td><td><code>4.1</code></td><td>exactly 4.1</td></tr>
+<tr><td>Hours</td><td><code>2-5</code> or <code>2..5</code></td><td>from 2.0 to 5.9</td></tr>
+<tr><td>Hours</td><td><code>2.5-5.0</code></td><td>from 2.5 to 5.0</td></tr>
+<tr><td>Hours</td><td><code>&gt;4</code></td><td>over 4.0, so 4.1 and up</td></tr>
+<tr><td>Hours</td><td><code>&lt;2</code></td><td>under 2.0, so 1.9 and less</td></tr>
+<tr><td>Count (landings, flights, distance)</td><td><code>4</code></td><td>exactly 4</td></tr>
+<tr><td>Count</td><td><code>2-5</code></td><td>from 2 to 5</td></tr>
+<tr><td>Count</td><td><code>&gt;4</code> or <code>&lt;2</code></td><td>over 4, or under 2</td></tr>
+<tr><td>Date</td><td><code>2026</code></td><td>any date in 2026</td></tr>
+<tr><td>Date</td><td><code>2026-06</code></td><td>any date in June 2026</td></tr>
+<tr><td>Date</td><td><code>2026-06-15</code></td><td>that day</td></tr>
+<tr><td>Date</td><td><code>2026-01..2026-06</code></td><td>from January to June 2026</td></tr>
+<tr><td>Date</td><td><code>&gt;2026-06</code> or <code>&lt;2026-06</code></td><td>from July 2026 on, or before June 2026</td></tr>
+<tr><td>Text</td><td><code>ANC</code></td><td>any cell with those letters in it, ignoring capitals</td></tr>
+</tbody>
+</table>
+</div>
+<p>How the boxes are read:</p>
+<ul>
+<li>Hours are compared as shown, to one tenth. A whole number takes in all its tenths, so <code>4</code> is 4.0 to 4.9, while <code>4.1</code> is exactly 4.1.</li>
+<li>Counts, such as landings, flights and distance, are whole numbers, and are exact.</li>
+<li>Ranges include both ends. Hours and counts use <code>-</code> or <code>..</code> between the numbers. Dates use <code>..</code>: a hyphen does not work between dates.</li>
+<li>Dates may be partial, as in <code>2026</code> or <code>2026-06</code>. Months and days are typed with two figures, so <code>2026-06</code>, not <code>2026-6</code>.</li>
+<li>A blank hours or count cell counts as zero, so <code>0</code> finds it.</li>
+<li>Unknown values sort last in either direction, and no number or date filter finds them. They are the <code>?</code> cross-country figure of a leg with an unknown airport, a distance that is not known, and a flight with no date.</li>
+<li>A box that cannot be read, such as <code>&gt;abc</code>, shows a message under it. That box does not narrow the table until its text reads.</li>
+<li>A route shows as <code>ANC – PAE</code>; type one airport code, or both with a space or hyphen between them (<code>ANC-PAE</code>), in the order shown. The Each way column is text, and sorts by the count in one direction and then the other.</li>
+</ul>
+<p>A table lists its first 200 matching rows. <strong>Show more</strong> adds 400 at a time. The line below the table says how many are listed, for example &quot;The first 200 of 540 rows are listed.&quot; The caption, the totals and the Students note count every matching row.</p>
+<p>Press <strong>Print</strong> to print the report on the screen. Each table prints every matching row, with a line that says which filters and sort were in effect. The Logbook pages each print with their own heading: the title, the date range and the page number. The other reports print with their title and the filter in effect.</p>
 </main>
 <nav aria-label="Help, after the page">
 <a href="../">Back to the app (modern version)</a>

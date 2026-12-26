@@ -4,7 +4,8 @@
 import { el, dialog, hours, field, textInput, ask, copyField } from './dom.js';
 import { askAirport, airportList, describeAirport } from './airport.js';
 import { askAircraft, editValues, changeRecord } from './records.js';
-import { findListed, listedFor, suggest } from '../airports.js';
+import { findListed, listedFor } from '../airports.js';
+import { matchAirports } from '../search.js';
 import { dateText, withValues, overwritten } from '../view.js';
 import { airportWarnings, findAirport, correctionOffered, parseHours, ROLES } from '../model.js';
 import {
@@ -21,6 +22,7 @@ import { TABLES, approachCount, undetailed, approachCounter, readTable, writeRow
 import { ZONES, knownZone, zoneName, readZone, writeZone } from '../zones.js';
 import { writeDraft, readDraft, clearDraft, holdsDraft } from '../draft.js';
 import { rowTable } from './rowtable.js';
+import { searchBox, aircraftBox } from './searchbox.js';
 import { resetFilter } from './flights.js';
 
 const NEW = 'new';
@@ -54,9 +56,6 @@ export const discardDraft = id => drafts.delete(id);
 export const discardAll = () => drafts.clear();
 
 const hoursInput = key => textInput(key, { inputmode: 'decimal' });
-const codeInput = name => textInput(name, {
-  class: 'code', autocapitalize: 'characters', spellcheck: 'false', list: 'airport-codes',
-});
 
 function askPerson(people) {
   const name = textInput('person', { list: 'person-names' });
@@ -106,7 +105,7 @@ function build(ctx, id, original) {
   // They hold while the flight date and the departure airport's position are those of `exactFor`.
   let exact = {};
   let exactFor = {};
-  const datedNow = () => datedBy({ date: date.value, from: from.value }, bookNow());
+  const datedNow = () => datedBy({ date: date.value, from: from.field.value }, bookNow());
   let flightId = original?.id ?? restored?.flightId ?? crypto.randomUUID();
   const added = restored?.added ?? { aircraft: [], airports: [], people: [] };
   // `deviceZone` is the device's choice as this form last saw it.
@@ -126,18 +125,10 @@ function build(ctx, id, original) {
   };
 
   // Aircraft
-  const aircraft = el('select', { name: 'aircraftId' });
-  let lastAircraft = initial.aircraftId;
-  const fillAircraft = chosen => {
-    const list = known('aircraft');
-    aircraft.replaceChildren(
-      el('option', { value: '' }, 'Choose…'),
-      ...list.map(a => el('option', { value: a.id }, a.model ? `${a.tail} · ${a.model}` : a.tail)),
-      ...(chosen && !list.some(a => a.id === chosen)
-        ? [el('option', { value: chosen }, `${chosen.replace(/^ac:/, '')} (not in the logbook)`)] : []),
-      el('option', { value: NEW }, 'New aircraft…'),
-    );
-    aircraft.value = chosen;
+  const pendingAircraft = el('div', {});
+  // Says that the chosen aircraft is one waiting for this flight to be saved.
+  const showPending = () => {
+    const chosen = aircraft.field.value;
     const pending = added.aircraft.find(a => a.id === chosen && !draft.ctx.book.aircraft.some(b => b.id === a.id));
     pendingAircraft.replaceChildren(...pending ? [el('p', { class: 'note' },
       `${pending.tail} will be added to your logbook when you save. `,
@@ -146,7 +137,25 @@ function build(ctx, id, original) {
         onclick: () => edit('aircraft', pending),
       }, `Edit ${pending.tail}`))] : []);
   };
-  const pendingAircraft = el('div', {});
+  const newAircraft = async () => {
+    const record = await askAircraft(known('aircraft'));
+    // Cancelled, the box stays as it was.
+    if (!record) return;
+    if (record.existing) {
+      // Chosen first, so that the form counts as used and is not rebuilt under the edit.
+      aircraft.set(record.existing.id);
+      await edit('aircraft', record.existing);
+      return;
+    }
+    added.aircraft.push(record);
+    aircraft.set(record.id);
+    showPending();
+    keep();
+  };
+  const aircraft = aircraftBox(() => known('aircraft'), {
+    name: 'aircraftId', value: initial.aircraftId,
+    actions: [{ value: 'new', label: 'New aircraft…' }], onAction: newAircraft,
+  });
   // One already in the book is edited there; one waiting for this flight is changed here.
   const edit = async (list, record) => {
     const stored = draft.ctx.book[list].find(r => r.id === record.id);
@@ -159,43 +168,30 @@ function build(ctx, id, original) {
         if (list === 'airports' && Object.keys(changes.values).length) noteListed(record.id, false);
       }
     }
-    fillAircraft(lastAircraft);
+    aircraft.refresh();
+    showPending();
     showUnknown();
     keep();
   };
-  fillAircraft(initial.aircraftId);
-  controls.aircraftId = aircraft;
-  aircraft.addEventListener('change', async () => {
-    if (aircraft.value !== NEW) {
-      lastAircraft = aircraft.value;
-      fillAircraft(lastAircraft);
-      return;
-    }
-    aircraft.value = lastAircraft;
-    const record = await askAircraft(known('aircraft'));
-    if (!record) return;
-    if (record.existing) {
-      // Chosen first, so that the form counts as used and is not rebuilt under the edit.
-      lastAircraft = record.existing.id;
-      fillAircraft(lastAircraft);
-      await edit('aircraft', record.existing);
-      return;
-    }
-    added.aircraft.push(record);
-    lastAircraft = record.id;
-    fillAircraft(record.id);
-    keep();
-  });
+  showPending();
+  controls.aircraftId = aircraft.field;
+  aircraft.field.addEventListener('input', showPending);
 
   // Airports
   const date = input('date', el('input', { type: 'date', name: 'date' }));
-  const from = input('from', codeInput('from'));
-  const to = input('to', codeInput('to'));
-  const codes = el('datalist', { id: 'airport-codes' });
   // The public list, once it has loaded. Without it, only the book's airports are known.
   let list = [];
-  const suggestCodes = prefix => codes.replaceChildren(...suggest(known('airports'), list, prefix)
-    .map(({ value, label }) => el('option', { value }, label)));
+  // What is typed is kept: a choice replaces it only when picked.
+  const airportBox = (name, label) => {
+    const box = searchBox({
+      name, label, value: initial[name], free: true, tidy: code, attrs: { class: 'code', autocapitalize: 'characters' },
+      options: query => matchAirports(known('airports'), list, query),
+    });
+    controls[name] = box.field;
+    return box;
+  };
+  const from = airportBox('from', 'From');
+  const to = airportBox('to', 'To');
   const unknown = el('div', { class: 'unknown', 'aria-live': 'polite' });
   // Which of them came from the public list with nothing typed.
   const noteListed = (id, listed) => {
@@ -216,7 +212,7 @@ function build(ctx, id, original) {
   };
   const link = (text, attrs, onclick) => el('button', { type: 'button', class: 'link', ...attrs, onclick }, text);
   const showUnknown = () => {
-    const flight = { from: code(from.value), to: code(to.value) };
+    const flight = { from: code(from.field.value), to: code(to.field.value) };
     const missing = [...new Set([flight.from, flight.to])]
       .filter(airport => airport && airportWarnings({ from: airport }, { airports: known('airports') }).length);
     const pending = added.airports.filter(a => !findAirport(draft.ctx.book.airports, a.code)
@@ -235,28 +231,20 @@ function build(ctx, id, original) {
       link(`Edit ${a.code}`, { 'data-edit-pending': a.code }, () => edit('airports', a)))));
   };
   for (const box of [from, to]) {
-    box.addEventListener('change', () => {
-      box.value = code(box.value);
-      showUnknown();
-    });
-    box.addEventListener('focus', () => suggestCodes(box.value));
-    box.addEventListener('input', event => {
-      suggestCodes(box.value);
-      // Picking a suggestion is not always followed by a change until the box is left.
-      if (!event.inputType || event.inputType === 'insertReplacementText') showUnknown();
-    });
+    box.field.addEventListener('change', showUnknown);
   }
-  suggestCodes('');
   showUnknown();
   draft.refreshBook = () => {
     for (const redraw of draws) redraw();
     showSuggestions();
-    fillAircraft(lastAircraft);
+    for (const box of [aircraft, from, to]) box.refresh();
+    showPending();
     showUnknown();
     showTimes();
   };
   airportList().then(found => {
     list = found;
+    for (const box of [from, to]) box.refresh();
     showUnknown();
   });
 
@@ -574,6 +562,8 @@ function build(ctx, id, original) {
 
   const read = () => ({
     ...Object.fromEntries(Object.entries(controls).map(([key, node]) => [key, node.value])),
+    // Aircraft text that names none, so that it counts as typing and is kept with the draft.
+    aircraftText: aircraft.unresolved() ? aircraft.text.value : '',
     ...Object.fromEntries(Object.entries(chosen).map(([key, ids]) => [key, [...ids]])),
     correction: correction.checked ? 'yes' : '',
     ...Object.fromEntries(Object.entries(tables).map(([key, table]) => [key, writeRows(table.read(), TABLES[key])])),
@@ -686,6 +676,10 @@ function build(ctx, id, original) {
       const values = read();
       const form = readAll(values, old);
       const problems = [...form.problems];
+      // Never saved as blank, or as the aircraft chosen before.
+      if (aircraft.unresolved()) {
+        problems.push(`Aircraft: “${aircraft.text.value}” does not name one aircraft. Choose one from the list.`);
+      }
       // A half-typed date reads as blank.
       if (date.validity.badInput) problems.push('The date is incomplete or does not exist.');
       for (const { picked, label } of timeRows) {
@@ -798,10 +792,9 @@ function build(ctx, id, original) {
         submit();
       },
     },
-    codes,
-    el('div', { class: 'pair dated' }, field('Date', date), field('Aircraft', aircraft)),
+    el('div', { class: 'pair dated' }, field('Date', date), aircraft.node),
     pendingAircraft,
-    el('div', { class: 'pair' }, field('From', from), field('To', to)),
+    el('div', { class: 'pair' }, from.node, to.node),
     unknown,
     el('div', { class: 'pair' }, field('Total hours', total, 'big'), copyField('PIC hours', pic, total, 'big')),
     picHint,
@@ -852,12 +845,17 @@ function build(ctx, id, original) {
   // Put back after `start` was read, so that it counts as the pilot's typing.
   if (restored) {
     for (const [key, node] of Object.entries(controls)) {
-      if (key !== 'aircraftId' && typeof restored.values[key] === 'string') node.value = restored.values[key];
+      if (['aircraftId', 'from', 'to'].includes(key) || typeof restored.values[key] !== 'string') continue;
+      node.value = restored.values[key];
+    }
+    for (const [key, box] of [['from', from], ['to', to]]) {
+      if (typeof restored.values[key] === 'string') box.set(restored.values[key]);
     }
     exact = Object.fromEntries(TIMES.map(key => `${key}At`).filter(at => typeof restored.values[at] === 'string')
       .map(at => [at, restored.values[at]]));
-    lastAircraft = restored.values.aircraftId ?? lastAircraft;
-    fillAircraft(lastAircraft);
+    if (restored.values.aircraftText) aircraft.setTyped(restored.values.aircraftText);
+    else aircraft.set(restored.values.aircraftId ?? initial.aircraftId);
+    showPending();
     correction.checked = !!restored.values.correction;
     for (const key of Object.keys(chosen)) chosen[key] = [...restored.values[key] ?? []];
     for (const draw of draws) draw();

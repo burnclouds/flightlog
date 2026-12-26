@@ -24,11 +24,19 @@
 <p><strong>Filter</strong> narrows the list. It works on these:</p>
 <ul>
 <li><strong>From date</strong> and <strong>To date</strong>. Both days are included. Blank means no limit.</li>
-<li><strong>Aircraft</strong>, or <strong>All aircraft</strong>.</li>
-<li><strong>Airport</strong>: flights that leave from or arrive at that airport. Other codes of the airport count too (see <a href="airports.html">Airports</a>).</li>
+<li><strong>Aircraft</strong>: type any part of the tail number or model and choose from the list. Blank, or <strong>All aircraft</strong>, means every aircraft. If the text names no aircraft, the list shows no flights and says <strong>No aircraft matches.</strong> or <strong>Choose an aircraft from the list, or clear the box.</strong></li>
+<li><strong>Airport</strong>: type a code, another code of the airport, or part of its name, and choose from the list, which offers the airports in your logbook only. Flights that leave from or arrive at that airport are shown, and its other codes count too (see <a href="airports.html">Airports</a>). A name that you type without choosing matches no flight.</li>
 <li><strong>Unknown airports only</strong>: flights with an airport that is not in your logbook yet.</li>
 </ul>
-<p>The filter applies to this list only. The History and Reports pages each have their own filter, and the Summary and the 8710 record always cover every flight. <strong>Clear filter</strong> removes it. The heading says <strong>Filter (on)</strong> while a filter is set.</p>
+<p>The filter applies to this list only. The History and Reports pages each have their own filter, and the Summary and the 8710 record always cover every flight. <strong>Reset filters and sorting</strong>, beside the page heading, removes it. It shows only while something is set. The heading says <strong>Filter (on)</strong> while a filter is set.</p>
+<p>The Flights list is not a table: it has no column sorting or column filters. Those are on the Flight table in Reports (see <a href="reports.html#sorting-and-filtering-the-tables">8710 and reports</a>).</p>
+<h2 id="finding-an-aircraft-or-airport">Finding an aircraft or airport</h2>
+<p>The aircraft and airport boxes, on the flight form and in the filters, are search boxes. Type, and a list of matches opens under the box. Choose a match by pressing it, or by moving to it with the arrow keys and pressing Enter. Escape closes the list. A list offers up to 20 matches, and <strong>Keep typing to narrow.</strong> shows when there are more.</p>
+<ul>
+<li><strong>Aircraft</strong> match any part of the tail number or the model. A whole tail number that belongs to one aircraft is taken without choosing it. <strong>New aircraft…</strong> is the last line of the flight form&#x27;s list.</li>
+<li><strong>Airports</strong> match the code, another code, or part of the name. Exact codes come first, then codes that start with what you typed, then names. Within each, the airports in your logbook come before the built-in list. On the flight form, the built-in list is searched from two characters.</li>
+<li><strong>Typed text is kept.</strong> In <strong>From</strong> and <strong>To</strong>, what you type stays in the box, in capitals and without spaces, until you choose a suggestion. Choosing one puts that airport&#x27;s code in the box. If you type a name and do not choose a suggestion, the name itself is kept as the code, so choose the airport from the list to get its code.</li>
+</ul>
 <p>When you press a figure on the Summary, the list opens showing the flights behind that figure, under the heading <strong>Flights behind …</strong>. <strong>Show all flights</strong> leaves that view.</p>
 <p><strong>Delete</strong> asks <strong>Delete this flight?</strong> and offers <strong>Keep it</strong>. Deletions are remembered, so a deleted flight does not come back when an older copy of the logbook is merged.</p>
 <h2 id="new-flight">New flight</h2>
@@ -49,6 +57,7 @@
 <li>Total time must be more than zero.</li>
 <li>Night, PIC, SIC, safety pilot, actual and simulated instrument, instruction received and instruction given must each be no more than total time.</li>
 <li>Date, aircraft, From and To are required.</li>
+<li>Aircraft text that names no aircraft: <strong>Aircraft: “…” does not name one aircraft. Choose one from the list.</strong> The flight is never saved as blank, or with the aircraft you had before.</li>
 <li>A figure that is not a number of hours or a whole number, such as &quot;1:30&quot; for a time, is refused.</li>
 <li>Night full stops cannot be more than night landings.</li>
 <li>Approaches cannot be fewer than the rows you have listed.</li>

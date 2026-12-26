@@ -134,6 +134,52 @@ export function logbookData(book, { from, to } = {}) {
   };
 }
 
+// ---- Flight table ----
+
+// Text for a figure of the table. Zero is left blank, as in the Logbook.
+const figureShown = (kind, value) => (value ? (kind === 'count' ? String(Math.round(value)) : hours(value)) : '');
+
+const identity = (key, label, type, value) => ({ key, label, type, value });
+
+export const TABLE_COLUMNS = [
+  {
+    ...identity('date', 'Date', 'date', row => row.flight.date ?? ''),
+    show: row => row.flight.date || 'No date',
+    newestFirst: true,
+  },
+  identity('model', 'Model', 'text', row => row.model),
+  identity('tail', 'Tail', 'text', row => row.tail),
+  identity('from', 'From', 'text', row => row.flight.from ?? ''),
+  identity('to', 'To', 'text', row => row.flight.to ?? ''),
+  ...LOG_COLUMNS.map(({ key, label, kind }) => {
+    const value = row => (key === 'xc' && row.xcUnknown ? null : row.values[key]);
+    return { key, label, type: kind, value, show: row => (value(row) === null ? '?' : figureShown(kind, value(row))) };
+  }),
+  identity('remarks', 'Remarks', 'text', row => row.remarks),
+];
+
+// One row to a flight that passes the date and aircraft filters, newest first.
+export function flightTableData(book, filter = {}) {
+  const sim = inSimulator(book);
+  const aircraft = new Map(book.aircraft.map(a => [a.id, a]));
+  const names = new Map(book.people.map(p => [p.id, p.name]));
+  const rows = filterFlights(book, filter).sort(oldestFirst).reverse().map(flight => {
+    const plane = aircraft.get(flight.aircraftId);
+    return {
+      flight,
+      values: totals(book, [flight], { prior: false }),
+      xcUnknown: derive(flight, book).xcUnknown,
+      model: plane?.model ?? '',
+      tail: plane?.tail ?? 'Unknown',
+      remarks: remarksText(flight, names, sim(flight)),
+    };
+  });
+  return { rows };
+}
+
+// Totals of the rows shown. Prior experience has no flights, so none of it is here.
+export const flightTableTotals = (book, rows) => totals(book, rows.map(row => row.flight), { prior: false });
+
 const span = flights => {
   const dates = flights.map(dateOf).filter(Boolean).sort();
   return { first: dates[0] ?? '', last: dates.at(-1) ?? '' };
@@ -144,6 +190,39 @@ const PEOPLE = {
   instructors: { ids: 'instructorIds', figure: 'dual' },
 };
 
+const dateColumn = (key, label, value) => ({
+  ...identity(key, label, 'date', value), show: row => value(row) || 'No date',
+});
+const hoursColumn = (key, label, value) => ({ ...identity(key, label, 'hours', value), show: row => hours(value(row)) });
+const countColumn = (key, label, value) => identity(key, label, 'count', value);
+
+export const PEOPLE_COLUMNS = [
+  { ...identity('name', 'Name', 'text', row => row.name), header: true },
+  hoursColumn('hours', 'Hours', row => row.hours),
+  countColumn('flights', 'Flights', row => row.count),
+  dateColumn('first', 'First', row => row.first),
+  dateColumn('last', 'Last', row => row.last),
+];
+
+// The flights of one name. `label` names the hours, and `tails` is a Map of aircraft id to tail number.
+export const personColumns = (label, tails) => [
+  { ...dateColumn('date', 'Date', row => row.flight.date ?? ''), newestFirst: true },
+  identity('aircraft', 'Aircraft', 'text', row => tails.get(row.flight.aircraftId) ?? 'Unknown'),
+  identity('route', 'Route', 'text', row => `${row.flight.from || '?'} to ${row.flight.to || '?'}`),
+  hoursColumn('hours', label, row => row.hours),
+];
+
+// The add-up line for the names shown: their hours added up, and their flights counted once each. The row
+// of flights with no name, which has no id, is in neither.
+export function peopleTotals(book, kind, rows) {
+  const named = rows.filter(row => row.id);
+  const flights = new Set(named.flatMap(row => row.flights.map(entry => entry.flight)));
+  return {
+    summed: named.reduce((sum, row) => sum + row.hours, 0),
+    once: totals(book, [...flights], { prior: false })[PEOPLE[kind].figure],
+  };
+}
+
 // `kind` is students or instructors. A flight that names several people counts in full for each.
 export function peopleReport(book, kind, filter = {}) {
   const { ids, figure } = PEOPLE[kind];
@@ -151,11 +230,9 @@ export function peopleReport(book, kind, filter = {}) {
   const hoursOf = list => totals(book, list, { prior: false })[figure];
   const named = new Map();
   const unnamed = [];
-  const withName = [];
   for (const flight of flights) {
     const people = new Set(flight[ids] ?? []);
-    if (people.size) withName.push(flight);
-    else if (hoursOf([flight]) > 0) unnamed.push(flight);
+    if (!people.size && hoursOf([flight]) > 0) unnamed.push(flight);
     for (const id of people) {
       if (!named.has(id)) named.set(id, []);
       named.get(id).push(flight);
@@ -173,23 +250,14 @@ export function peopleReport(book, kind, filter = {}) {
   return {
     rows,
     unnamed: unnamed.length ? entry(unnamed) : null,
-    // The names' hours added up, and the same flights counted once each.
-    summed: rows.reduce((sum, row) => sum + row.hours, 0),
-    once: hoursOf(withName),
+    ...peopleTotals(book, kind, rows),
   };
 }
 
 const byCode = (x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b);
-const SORTS = {
-  flown: (x, y) => y.flights - x.flights,
-  longest: (x, y) => (y.distance ?? -1) - (x.distance ?? -1),
-  hours: (x, y) => y.hours - x.hours,
-  code: () => 0,
-};
-
 // Routes between two airports, either direction, and local flights from one airport back to it.
-// `sort` is flown, longest, hours or code.
-export function tripReport(book, filter = {}, sort = 'flown') {
+// Both lists are in order of airport code, which ties keep in the tables.
+export function tripReport(book, filter = {}) {
   const airport = text => {
     const entered = code(text);
     return entered && (findAirport(book.airports, entered)?.code ?? entered);
@@ -222,6 +290,36 @@ export function tripReport(book, filter = {}, sort = 'flown') {
       hours: sum.total,
       average: sum.total / sum.flights,
     };
-  }).sort((x, y) => SORTS[sort](x, y) || byCode(x, y));
+  }).sort(byCode);
   return { routes: all.filter(r => r.a !== r.b), locals: all.filter(r => r.a === r.b), skipped };
 }
+
+const nmOf = row => (row.distance === null ? null : Math.round(row.distance));
+const TRIP_FIGURES = [
+  dateColumn('first', 'First', row => row.first),
+  dateColumn('last', 'Last', row => row.last),
+  countColumn('flights', 'Flights', row => row.flights),
+  hoursColumn('hours', 'Hours', row => row.hours),
+  hoursColumn('average', 'Average', row => row.average),
+];
+
+export const ROUTE_COLUMNS = [
+  {
+    ...identity('route', 'Route', 'text', row => `${row.a} – ${row.b}`),
+    header: true,
+    // Any dash or space between the two airports will do.
+    fold: text => text.replace(/[\s\u2013\u2014-]+/g, ' '),
+  },
+  {
+    ...identity('eachWay', 'Each way', 'text', row => `${row.a} to ${row.b}: ${row.there}, back: ${row.back}`),
+    compare: (x, y) => x.there - y.there || x.back - y.back,
+    orderAs: 'count',
+  },
+  {
+    ...countColumn('distance', 'Distance', nmOf),
+    show: row => (row.distance === null ? 'unknown' : `${nmOf(row)} nm`),
+  },
+  ...TRIP_FIGURES,
+];
+
+export const LOCAL_COLUMNS = [{ ...identity('airport', 'Airport', 'text', row => row.a), header: true }, ...TRIP_FIGURES];

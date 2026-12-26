@@ -5,6 +5,7 @@ import { rowBars, namedBars, columns, line, swatch } from './charts.js';
 import { mapCard, resetMap } from './map.js';
 import { historyData } from '../history.js';
 import { dateText } from '../view.js';
+import { aircraftFilter, aircraftProblem } from './searchbox.js';
 
 // Kept while the pilot visits other pages.
 let filter = {};
@@ -183,8 +184,26 @@ export function render(root, ctx) {
   if (!book.aircraft.some(a => a.id === filter.aircraftId)) delete filter.aircraftId;
   const results = el('div', { class: 'history-results' });
   const heading = el('summary', {}, 'Filter');
+  const reset = el('button', {
+    type: 'button', class: 'button', 'data-action': 'reset-all',
+    onclick: () => {
+      filter = {};
+      for (const node of [from, to]) node.value = '';
+      aircraft.set('');
+      draw();
+      // The button is now hidden, and would take the focus with it.
+      heading.focus({ preventScroll: true });
+    },
+  }, 'Reset filters and sorting');
 
   const draw = () => {
+    reset.hidden = !Object.values(filter).some(Boolean);
+    // Aircraft text that names none shows no flights, rather than all of them.
+    if (filter.aircraftText) {
+      heading.textContent = 'Filter (on)';
+      results.replaceChildren(el('p', { role: 'status' }, aircraftProblem(book, filter.aircraftText)));
+      return;
+    }
     const data = historyData(book, { filter, today });
     heading.textContent = data.filtered ? 'Filter (on)' : 'Filter';
     const dated = data.years.length > 0;
@@ -216,25 +235,21 @@ export function render(root, ctx) {
   };
   const from = bound('from', el('input', { type: 'date', name: 'history-from' }), 'input');
   const to = bound('to', el('input', { type: 'date', name: 'history-to' }), 'input');
-  const aircraft = bound('aircraftId', el('select', { name: 'history-aircraft' },
-    el('option', { value: '' }, 'All aircraft'), book.aircraft.map(a => el('option', { value: a.id }, a.tail))), 'change');
+  const aircraft = aircraftFilter(book, 'history-aircraft', filter, changes => {
+    filter = { ...filter, ...changes };
+    draw();
+  });
+  aircraft.text.placeholder = 'All aircraft';
 
   draw();
   root.append(el('section', { class: 'history', 'aria-labelledby': 'history-title' },
     el('div', { class: 'section-head' },
       el('h2', { id: 'history-title' }, 'History'),
+      reset,
       el('button', { type: 'button', class: 'button', 'data-action': 'print', onclick: () => window.print() },
         'Print')),
     el('details', { class: 'filter', open: Object.values(filter).some(Boolean) },
       heading,
-      el('div', { class: 'fields' }, field('From date', from), field('To date', to), field('Aircraft', aircraft)),
-      el('div', { class: 'filter-foot' }, el('button', {
-        type: 'button', class: 'button', 'data-action': 'clear-filter',
-        onclick: () => {
-          filter = {};
-          for (const node of [from, to, aircraft]) node.value = '';
-          draw();
-        },
-      }, 'Clear filter'))),
+      el('div', { class: 'fields' }, field('From date', from), field('To date', to), aircraft.node)),
     results));
 }
