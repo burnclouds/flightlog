@@ -576,7 +576,7 @@ async function removeBook() {
         ? `${plural(unshared, 'change is', 'changes are')} not in any saved or shared file and will be lost.`
         : 'No change is waiting to be saved or shared.'),
       el('p', {}, 'This removes the copy kept in this browser and any half-typed flight, for both versions: '
-        + 'modern and FAA share them. Files you have saved or shared are not touched.'),
+        + 'modern and Strict share them. Files you have saved or shared are not touched.'),
       el('p', {}, 'Close other Flightlog tabs of every version first: saving in one of them can put the logbook back.'),
     ],
     actions: [['Cancel', null], canShare && ['Share first', 'share'], ['Save first', 'save'],

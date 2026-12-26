@@ -132,7 +132,7 @@ export function report8710View(book) {
   const rotor = totals(book).rotor;
   if (rotor) warnings.push(`Rotorcraft time (${hours(rotor)} h) is not reported on this page.`);
   // Printed, so a page on paper says which version's figures it shows.
-  return { title: 'Flightlog FAA: 8710 record of pilot time', columns, warnings };
+  return { title: 'Flightlog Strict: 8710 record of pilot time', columns, warnings };
 }
 
 export { labelOf };

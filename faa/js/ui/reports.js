@@ -5,7 +5,7 @@ import { dateText } from '../view.js';
 import { LOG_COLUMNS, logbookData, peopleReport, tripReport } from '../reports.js';
 
 // Goes before each printed title. A version that names itself on its 8710 page puts the name here.
-const TITLE_PREFIX = 'Flightlog FAA: ';
+const TITLE_PREFIX = 'Flightlog Strict: ';
 
 const REPORTS = [['logbook', 'Logbook', 'Pilot logbook'], ['people', 'Students', 'Students and instructors'],
   ['trips', 'Trips', 'Trips']];
