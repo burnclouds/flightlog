@@ -636,7 +636,7 @@ function header() {
       canShare && action('Share', share, 'button primary'),
       // In a tab of its own, so that the opened file and a half-typed flight stay as they are here.
       el('a', { class: 'button', href: 'exchange/', target: '_blank', rel: 'noopener', 'data-action': 'exchange' },
-        'Garmin import and export')),
+        'Import, export and convert')),
     state.book && driveActions(),
     state.book && el('nav', { 'aria-label': 'Pages' }, TABS.map(([view, label]) => el('button', {
       type: 'button', class: 'tab', 'data-tab': view,

@@ -16,10 +16,16 @@ export const FLIGHT_FIELDS = byKind({
   flag: 'multiPilot flightReview ipc checkride faa6158 nvgProficiency',
   // approachList holds {airport, type, runway, count, suffix?, circling?}; crew {name, role, email, phone}.
   list: 'approachList crew',
-  // custom is name to value; imported is {garmin?, foreflight?, garminRow?}: the keys of the entries brought
-  // in, and Garmin's own cells by column name, exactly as they were.
+  // custom is name to value; imported is {garmin?, foreflight?, garminRow?, foreflightRow?}: the keys of the
+  // entries brought in, and the service's own cells by column name, exactly as they were.
   map: 'custom imported',
 });
+
+// The services a flight may come from: `imported` has the entry's key under the ID, and its cells under `rowKey`.
+export const IMPORT_SOURCES = {
+  garmin: { name: 'Garmin', rowKey: 'garminRow' },
+  foreflight: { name: 'ForeFlight', rowKey: 'foreflightRow' },
+};
 
 export const AIRCRAFT_FIELDS = byKind({
   text: 'typeCode make easaCategory easaClass tccaCategory tccaClass faaSimType easaSimType tccaSimType '

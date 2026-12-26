@@ -1,11 +1,10 @@
-// The export side of the Garmin page: the ticked flights of the logbook go into files for Garmin's import
-// page. Garmin keeps every copy it is given, so the flights are first compared with its current entries.
+// The export side of the converter page: the ticked flights of the logbook go into files for a service's import
+// page. It may keep every copy it is given, so the flights are first compared with its current entries.
 // Nothing here writes the logbook file.
 
 import { decodeText } from '../js/csv.js';
 import { acceptedText, exportChangeText, exportRows, exportText, notSentText, toAcceptText } from '../js/exchangeview.js';
 import { download } from '../js/files.js';
-import { typeNames, writeEntries, writeTypes } from '../js/garmin.js';
 import { localToday } from '../js/model.js';
 import { dialog, el, field, hours } from '../js/ui/dom.js';
 import { dateText } from '../js/view.js';
@@ -13,10 +12,17 @@ import { acceptance, alertText, differenceView, filePicker, plural, refusalBox }
 
 const flightText = ({ date, route, total, aircraft }) => `${dateText(date) || 'No date'}, ${route}, ${hours(total)} h, ${aircraft}`;
 
-export function makeExport() {
+// `service` is one of SERVICES.
+export function makeExport(service) {
+  const { name: theirs } = service;
+  // One file holds the flights and their aircraft, where the service has no types file of its own.
+  const hasTypes = !!service.writeTypes;
+  const theirFile = service.text.file ?? 'log entries';
+  const fileTitle = hasTypes ? 'log entries' : 'logbook';
+  const unverified = () => service.text.unverified && el('p', { class: 'warning' }, `${service.text.unverified}.`);
   let book = null;
-  let entries = null; // Garmin's, or null with no usable file
-  let known = null; // the names of Garmin's own types, or null with no usable file
+  let entries = null; // the service's, or null with no usable file
+  let known = null; // the names of the service's own types, or null with no usable file
   let readingTypes = false;
   let spent = null; // the entries that the last files were compared with
   let made = null; // the files last made, as {count, added, ticks, names, parts: [{title, name, csv,
@@ -61,23 +67,24 @@ export function makeExport() {
 
   const node = el('div', { class: 'export' },
     result,
+    service.text.unverified && el('p', { class: 'warning', 'data-unverified': true },
+      el('strong', {}, `${service.text.unverified}. `), service.text.assumedExport),
     el('section', { class: 'exchange' },
       el('h2', {}, 'Before you export'),
-      el('p', { class: 'warning' }, el('strong', {}, 'Garmin keeps duplicates. '), 'Whatever you upload twice is there twice. '
-        + 'Export your log entries from Garmin again each time before you make an upload file, and choose that new file '
+      el('p', { class: 'warning' }, el('strong', {}, `${service.text.duplicates} `),
+        `Whatever you upload twice ${hasTypes ? 'is' : 'may be'} there twice. Export your ${theirFile} from ${theirs} again each time before you make an upload file, and choose that new file `
         + 'above. Flights that are already in it are not ticked.'),
-      el('div', { class: 'file-row' },
+      hasTypes && el('div', { class: 'file-row' },
         filePicker({
-          label: 'Choose Garmin’s aircraft types (CSV)', name: 'Garmin aircraft types file', action: 'choose-types',
+          label: `Choose ${theirs}’s aircraft types (CSV)`, name: `${theirs} aircraft types file`, action: 'choose-types',
           onchoose: chooseTypes,
         }),
         typesStatus),
-      el('p', { class: 'note' }, 'Optional. With it, only the types that Garmin does not have are put in a file.'),
+      hasTypes && el('p', { class: 'note' }, `Optional. With it, only the types that ${theirs} does not have are put in a file.`),
       el('div', { class: 'range' }, field('First date', first), field('Last date', last)),
       el('p', { class: 'note' }, 'Both days are included. Blank means no limit.'),
       el('label', { class: 'check' }, names, el('span', {}, 'Include names and notes')),
-      el('p', { class: 'note' }, 'Without them, the names of people, instructor certificates, remarks, squawks and the '
-        + 'aircraft operator are not sent. The route still is.')),
+      el('p', { class: 'note' }, service.text.withoutNames)),
     el('section', { class: 'exchange' },
       el('h2', {}, 'Tick the flights to send'),
       review,
@@ -96,7 +103,7 @@ export function makeExport() {
       let names = null;
       let problem = null;
       try {
-        names = typeNames(decodeText(await file.arrayBuffer()));
+        names = service.typeNames(decodeText(await file.arrayBuffer()));
       } catch (error) {
         problem = error.message;
       }
@@ -142,7 +149,7 @@ export function makeExport() {
     const say = text => review.replaceChildren(el('p', { class: 'note' }, text));
     if (entries && entries === spent) {
       review.replaceChildren(el('p', { class: 'warning' }, 'Upload files were made from this file. Before you make more, '
-        + 'upload them, export your log entries from Garmin again and choose the new file above.'));
+        + `upload them, export your ${theirFile} from ${theirs} again and choose the new file above.`));
       return;
     }
     if (!book || !entries) return void say('The flights are listed here once both files are chosen.');
@@ -153,8 +160,8 @@ export function makeExport() {
     if (first.value && last.value && first.value > last.value) {
       return void review.replaceChildren(alertText('The first date is after the last.'));
     }
-    const found = exportRows(book, entries, { from: first.value, to: last.value, sent });
-    leftOut = notSentText(found);
+    const found = exportRows(book, entries, { from: first.value, to: last.value, sent, service });
+    leftOut = notSentText(found, theirs, service.text);
     const imported = found.rows.filter(row => row.level === 'imported');
     const refused = found.rows.filter(row => row.level !== 'imported' && row.reason);
     rows = found.rows.filter(row => row.level !== 'imported' && !row.reason).map(makeRow);
@@ -163,14 +170,14 @@ export function makeExport() {
     list.replaceChildren(...rows.map(row => row.node));
     list.hidden = !rows.length;
     review.replaceChildren(...[
-      el('p', {}, `${plural(rows.length, 'flight')} to choose from. Those that Garmin does not seem to have are ticked.`),
-      !entries.length && el('p', { class: 'warning' }, 'Garmin’s file has no entries, so there is nothing to find '
-        + 'duplicates with. Go on only if your Garmin logbook is empty.'),
-      found.absent > 0 && el('p', { class: 'warning' }, `${plural(found.absent, 'flight')} that came from Garmin `
-        + `${found.absent === 1 ? 'is' : 'are'} not in Garmin’s file. It may be old or hold only part of your Garmin `
-        + 'logbook, and then flights that are in Garmin can be ticked here. Export it from Garmin again if you are not sure.'),
+      el('p', {}, `${plural(rows.length, 'flight')} to choose from. Those that ${theirs} does not seem to have are ticked.`),
+      !entries.length && el('p', { class: 'warning' }, `${theirs}’s file has no entries, so there is nothing to find `
+        + `duplicates with. Go on only if your ${theirs} logbook is empty.`),
+      found.absent > 0 && el('p', { class: 'warning' }, `${plural(found.absent, 'flight')} that came from ${theirs} `
+        + `${found.absent === 1 ? 'is' : 'are'} not in ${theirs}’s file. It may be old or hold only part of your ${theirs} `
+        + `logbook, and then flights that are in ${theirs} can be ticked here. Export it from ${theirs} again if you are not sure.`),
       found.outside > 0 && el('p', {}, `${plural(found.outside, 'flight is', 'flights are')} outside the dates and not listed.`),
-      listed('imported', `${plural(imported.length, 'flight')} from Garmin ${imported.length === 1 ? 'is' : 'are'} still there and `
+      listed('imported', `${plural(imported.length, 'flight')} from ${theirs} ${imported.length === 1 ? 'is' : 'are'} still there and `
         + 'cannot be sent again', imported, false, flightText),
       listed('refused', `${plural(refused.length, 'flight')} cannot be sent`, refused, true,
         row => [el('p', {}, el('strong', {}, flightText(row))), el('p', {}, row.reason)]),
@@ -179,13 +186,15 @@ export function makeExport() {
     ].filter(Boolean));
   }
 
+  const wordsOf = change => exportChangeText(change, theirs);
+
   const matchText = ({ partners, sameDay }) => sameDay.length > 0 && el('p', { class: 'note' },
-    `${partners.length ? 'Also in' : 'In'} Garmin around that day: ${sameDay.map(flightText).join('; ')}`);
+    `${partners.length ? 'Also in' : 'In'} ${theirs} around that day: ${sameDay.map(flightText).join('; ')}`);
 
   function makeRow(data) {
     const heading = `${dateText(data.date)}, ${data.route}`;
     const row = { ...data, ticked: ticks.get(data.id) ?? data.ticked, changes: [] };
-    const view = differenceView({ accepting, name: () => heading, text: exportChangeText });
+    const view = differenceView({ accepting, name: () => heading, text: wordsOf });
     const box = el('input', {
       type: 'checkbox', autocomplete: 'off', checked: row.ticked,
       onchange: () => {
@@ -197,7 +206,7 @@ export function makeExport() {
     });
     row.show = () => view.show(row.changes);
     row.refresh = () => {
-      row.changes = [...row.checks, ...writeEntries(book, [row.id], { names: names.checked }).changes];
+      row.changes = [...row.checks, ...service.writeEntries(book, [row.id], { names: names.checked }).changes];
       row.show();
     };
     row.node = el('li', { 'data-level': row.level, 'data-flight': row.id },
@@ -211,13 +220,17 @@ export function makeExport() {
   const aircraftViews = new Map(); // aircraft ID to {node, view, changes}
   const typeAircraft = el('ul', { class: 'imports' });
   const typeAdvice = el('div', {});
-  types.append(el('h3', {}, 'Aircraft types'), typeAdvice, typeAircraft);
+  types.append(el('h3', {}, hasTypes ? 'Aircraft types' : 'Aircraft'), typeAdvice, typeAircraft);
 
   // The types file for these flights, without the types in one made here before, which are in `again`.
   function typesOf(ids) {
-    const { names: wanted } = writeTypes(book, ids, known ?? []);
+    if (!hasTypes) {
+      const notSent = service.writeEntries(book, ids, { names: names.checked }).aircraftChanges;
+      return { csv: null, names: [], problems: [], notSent, again: [] };
+    }
+    const { names: wanted } = service.writeTypes(book, ids, known ?? []);
     const again = wanted.filter(name => typesGiven.has(name));
-    return { ...writeTypes(book, ids, [...known ?? [], ...again]), again };
+    return { ...service.writeTypes(book, ids, [...known ?? [], ...again]), again };
   }
 
   const againText = again => `Already in an aircraft types file you downloaded from this page, so not put in another: ${
@@ -226,16 +239,16 @@ export function makeExport() {
   // What the types file for the ticked flights would leave out or fill in, which depends on all of them.
   function showTypes() {
     const ids = idsNow();
-    types.hidden = !ids.length;
     const { names: going, problems: wrong, notSent, again } = typesOf(ids);
+    types.hidden = !ids.length || (!hasTypes && !notSent.length);
     typeChanges = notSent;
-    typeAdvice.replaceChildren(...[
+    typeAdvice.replaceChildren(...!hasTypes ? [] : [
       going.length > 0 && el('p', { 'data-going': true }, 'In the aircraft types file: ', el('strong', {}, going.join(', ')), '.'),
-      going.length > 0 && !known && el('p', {}, 'You did not choose Garmin’s aircraft types, so Garmin may have some of these '
+      going.length > 0 && !known && el('p', {}, `You did not choose ${theirs}’s aircraft types, so ${theirs} may have some of these `
         + 'already: choose its types file above, or take those out before you upload.'),
       again.length > 0 && el('p', { 'data-again': true }, againText(again)),
       !going.length && !again.length && el('p', {}, known && !wrong.length
-        ? 'Garmin has the types of all ticked flights, so there is no aircraft types file to upload.'
+        ? `${theirs} has the types of all ticked flights, so there is no aircraft types file to upload.`
         : 'There is no aircraft types file to upload.'),
       ...wrong.map(text => el('p', { class: 'warning' }, text)),
     ].filter(Boolean));
@@ -250,7 +263,7 @@ export function makeExport() {
       if (!aircraftViews.has(id)) {
         const { tail, model } = book.aircraft.find(a => a.id === id);
         const title = [tail, model].filter(Boolean).join(', ');
-        const view = differenceView({ accepting, name: () => title, text: exportChangeText });
+        const view = differenceView({ accepting, name: () => title, text: wordsOf });
         aircraftViews.set(id, { node: el('li', {}, el('p', {}, el('strong', {}, title)), view.nodes), view });
         typeAircraft.append(aircraftViews.get(id).node);
       }
@@ -295,7 +308,7 @@ export function makeExport() {
     const ids = idsNow();
     // Files that arrive while the question is open must not change what was agreed to.
     const compared = entries;
-    const flights = writeEntries(book, ids, { names: names.checked });
+    const flights = service.writeEntries(book, ids, { names: names.checked });
     const typesFile = typesOf(ids);
     // By the files as they are, and not by what the page shows.
     const all = [...rows.filter(row => row.ticked).flatMap(row => row.checks), ...flights.changes, ...typesFile.notSent];
@@ -323,14 +336,17 @@ export function makeExport() {
     const agreed = await dialog({
       title: `${text}?`,
       body: [
-        doubtful > 0 && el('p', { class: 'warning' }, `${plural(doubtful, 'ticked flight')} may already be in Garmin, or `
-          + `${doubtful === 1 ? 'looks' : 'look'} like another. If so, Garmin will have ${doubtful === 1 ? 'it' : 'them'} twice.`),
+        unverified(),
+        doubtful > 0 && el('p', { class: 'warning' }, `${plural(doubtful, 'ticked flight')} may already be in ${theirs}, or `
+          + `${doubtful === 1 ? 'looks' : 'look'} like another. If so, ${theirs} ${service.text.twice} `
+          + `${doubtful === 1 ? 'it' : 'them'} twice.`),
         different > 0 && el('p', { class: 'warning' }, `${plural(different, 'ticked flight')} ${different === 1 ? 'has' : 'have'} the date `
-          + 'and airports of an entry in Garmin, with another total time.'),
+          + `and airports of an entry in ${theirs}, with another total time.`),
         accepted > 0 && el('p', {}, `${acceptedText(accepted)}.`),
         !names.checked && el('p', {}, 'Names and notes are left out.'),
         el('p', {}, leftOut),
-        el('p', {}, typesFile.csv === null ? 'There is one file, with the log entries.'
+        el('p', {}, !hasTypes ? 'There is one file, with these flights and their aircraft.'
+          : typesFile.csv === null ? 'There is one file, with the log entries.'
           : `There are two files: aircraft types (${typesFile.names.join(', ')}), to be uploaded first, and log entries.`),
         typesFile.again.length > 0 && el('p', {}, againText(typesFile.again)),
         el('p', {}, 'Your logbook file is not changed.'),
@@ -343,8 +359,8 @@ export function makeExport() {
     made = {
       count: ticked.length, added: ids.filter(id => !sent.has(id)), ticks: new Map(ticks), names: names.checked,
       parts: [
-        typesFile.csv !== null && { title: 'aircraft types', name: `garmin-aircraft-types-${today}.csv`, csv: typesFile.csv, types: typesFile.names },
-        { title: 'log entries', name: `garmin-log-entries-${today}.csv`, csv: flights.csv },
+        typesFile.csv !== null && { title: 'aircraft types', name: `${service.id}-aircraft-types-${today}.csv`, csv: typesFile.csv, types: typesFile.names },
+        { title: fileTitle, name: `${service.id}-${fileTitle.replace(' ', '-')}-${today}.csv`, csv: flights.csv },
       ].filter(Boolean),
     };
     for (const id of ids) sent.add(id);
@@ -363,6 +379,7 @@ export function makeExport() {
     result.replaceChildren(el('div', { class: 'notice notice-info', role: 'status' },
       el('h2', {}, `${several ? 'Files' : 'File'} made for ${plural(made.count, 'flight')}, `
         + `${made.names ? 'with' : 'without'} names and notes`),
+      unverified(),
       made.names !== names.checked && el('p', { class: 'warning', 'data-outdated': true }, 'You have changed “Include names and '
         + `notes” since. ${several ? 'These files were' : 'This file was'} made ${made.names ? 'with' : 'without'} them.`),
       el('div', { class: 'notice-actions' }, made.parts.map(part => {
@@ -382,11 +399,10 @@ export function makeExport() {
       })),
       el('ol', {},
         el('li', {}, `Download the ${several ? 'files' : 'file'}.`),
-        el('li', {}, 'In fly.garmin.com, open the import page under Settings, not the one under Logbook, Setup.'),
+        el('li', {}, service.text.whereToUpload),
         several && el('li', {}, 'Upload the aircraft types first, then the log entries.'),
-        el('li', {}, 'Upload each file once, even if Garmin seems slow. Garmin keeps duplicates, so look in your Garmin '
-          + 'logbook before you try again.'),
-        el('li', {}, 'Before you make another upload file, export your log entries from Garmin again and choose that file here.'))));
+        el('li', {}, service.text.uploadOnce),
+        el('li', {}, `Before you make another upload file, export your ${theirFile} from ${theirs} again and choose that file here.`))));
   }
 
   // Files not downloaded yet are taken back, as if never made. One that was may be in use, so it is only marked.

@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = 'd1cf5f932d29';
+const VERSION = '6dd962e11d1a';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -15,6 +15,7 @@ const FILES = [
   'data/LICENSE-us-atlas.txt',
   'data/sample-logbook.json',
   'data/us-states.json',
+  'exchange/direct.js',
   'exchange/export.js',
   'exchange/index.html',
   'exchange/main.js',
@@ -23,6 +24,7 @@ const FILES = [
   'icons/icon-512.png',
   'js/airports.js',
   'js/calc.js',
+  'js/convert.js',
   'js/csv.js',
   'js/currency.js',
   'js/customform.js',
@@ -36,8 +38,10 @@ const FILES = [
   'js/files.js',
   'js/flightform.js',
   'js/flightlist.js',
+  'js/foreflight.js',
   'js/garmin.js',
   'js/history.js',
+  'js/importer.js',
   'js/labels.js',
   'js/main.js',
   'js/map.js',
@@ -47,6 +51,7 @@ const FILES = [
   'js/reports.js',
   'js/rows.js',
   'js/sample.js',
+  'js/services.js',
   'js/store.js',
   'js/update.js',
   'js/view.js',

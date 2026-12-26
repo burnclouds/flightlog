@@ -1,6 +1,7 @@
 // Merging two copies of one logbook. Pure functions: inputs are never changed.
 // Records are taken whole, never combined field by field.
 
+import { IMPORT_SOURCES } from './fields.js';
 import { LISTS, findAirport, isFlight, kForm } from './model.js';
 
 const RECORD_LISTS = LISTS.filter(list => list !== 'deleted');
@@ -126,12 +127,15 @@ export function remove(book, id, now) {
 const airportName = (code, airports) => (
   findAirport(airports, code)?.code ?? (code?.length === 4 ? kForm(code) ?? code : code));
 
-// Whether two flights were brought in from one Garmin entry. Whatever was edited since, they are one flight twice.
+// Whether two flights were brought in from one entry of a service. Whatever was edited since, they are one flight
+// twice.
 function sameEntry({ imported: a }, { imported: b }) {
   if (!a || !b) return false;
-  if (a.garmin && a.garmin === b.garmin) return true;
-  const [row, other] = [a.garminRow, b.garminRow];
-  return !!row?.Date && row.Date === other?.Date && row['Time Off'] === other['Time Off'] && same(row, other);
+  return Object.entries(IMPORT_SOURCES).some(([id, { rowKey }]) => {
+    if (a[id] && a[id] === b[id]) return true;
+    const [row, other] = [a[rowKey], b[rowKey]];
+    return !!row?.Date && row.Date === other?.Date && same(row, other);
+  });
 }
 
 // Whether the hours let two entries of one leg be the same. A correction is not a flight, and several of one day

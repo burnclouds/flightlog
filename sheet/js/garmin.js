@@ -3,10 +3,12 @@
 
 import { derive, airborne, FULL_TIME } from './calc.js';
 import { records, writeCsv } from './csv.js';
-import { FLIGHT_FIELDS } from './fields.js';
-import { findListed, listedRecord } from './airports.js';
-import { addAirport, code } from './flightform.js';
-import { findAirport, isFlight, kForm, newFlight, problemList } from './model.js';
+import { FLIGHT_FIELDS, IMPORT_SOURCES } from './fields.js';
+import { code } from './flightform.js';
+import {
+  aircraftFor, attachedChanges, blank, change, comparer, gap, isDate, isNumber, makeImporter, placer, plain, sum, typedIn, written,
+} from './importer.js';
+import { findAirport, isFlight, kForm, newFlight } from './model.js';
 import { labelOf, shown } from './view.js';
 
 // Garmin writes metres and metres per second.
@@ -51,45 +53,8 @@ const REQUIRED = ['Date', 'Aircraft ID', 'Time Off', 'Total Duration', 'Departur
   ...Object.keys(HOURS), ...Object.keys(LANDINGS), 'Approaches', 'Holding Patterns', 'Track Nav Aid', 'Remarks'];
 const KNOWN = new Set([...Object.keys(HOURS), ...Object.keys(LANDINGS), ...Object.keys(DETAILS), ...SPECIAL, ...NO_FIELD]);
 
-const EDITABLE_HOURS = { total: 'Total time', night: 'Night', pic: 'PIC', dual: 'Instruction received', cfi: 'Instruction given' };
-
-const blank = value => value.trim() === '';
-const written = value => (value === undefined || value === null ? '' : String(value));
-
-// A number as text, with every digit it has and no exponent.
-export function plain(value) {
-  const [, sign, digits, power] = /^(-?)([\d.]+)(?:e([+-]\d+))?$/.exec(String(value));
-  if (!power) return String(value);
-  const [whole, part = ''] = digits.split('.');
-  const point = whole.length + Number(power);
-  const all = whole + part;
-  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${all}`;
-  return `${sign}${all.slice(0, point).padEnd(point, '0')}${all.length > point ? `.${all.slice(point)}` : ''}`;
-}
 // Something worked out, without the noise of the arithmetic.
 const tidy = value => Number(value.toFixed(6));
-// a + b without the noise of the arithmetic, and one of them as it is when the other is zero.
-function sum(a, b) {
-  if (!a || !b) return a + b;
-  const decimals = Math.max(...[a, b].map(n => (Number.isFinite(n) ? plain(n).split('.')[1]?.length ?? 0 : 0)));
-  return Number((a + b).toFixed(Math.min(decimals, 12)));
-}
-const gap = (from, to) => Number((to - from).toPrecision(12));
-
-// One value that is not as it was, for the pilot to accept: `from` and `to` are text, '' for nothing, and
-// `delta` is a number where both are. The id is the same for as long as the values are. One that only
-// writes the same thing another way has `format: true`, and needs no accepting. On export, `theirs: true`
-// says that `from` is Garmin's own value and not the logbook's, and `whose` names the two sides where they
-// are neither. `type` is the aircraft type a change belongs to.
-export const change = (owner, column, from, to, why, delta = null) => (
-  { id: JSON.stringify([owner, column, from, to]), column, from, to, delta, why });
-
-export function isDate(text) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const time = Date.parse(text);
-  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text;
-}
-
 // 'KAAA' 'ILS' '14' (2); 'KBBB' 'VOR' '5' (1)
 const APPROACH = /\s*'([^']*)'\s*'([^']*)'\s*'([^']*)'\s*\((\d+)\)\s*(?:;\s*|$)/y;
 
@@ -222,11 +187,6 @@ export function readEntries(text) {
   return entries.sort((a, b) => compare(a.date, b.date) || compare(a.fields.timeOff, b.fields.timeOff));
 }
 
-function aircraftFor(tail, aircraft) {
-  const wanted = tail.toUpperCase();
-  return (wanted && aircraft.find(a => a.tail?.trim().toUpperCase() === wanted)?.id) || '';
-}
-
 // What the logbook works out by its own rules where Garmin has a figure; null for what it cannot.
 function calculated(flight, book) {
   const { distance, xc, xcUnknown } = derive(flight, book);
@@ -303,23 +263,8 @@ function importChanges({ key, row = {} }, flight, book, edits, unknown) {
 // not be placed, and in `changes` where the flight differs from the file. `edits` ({aircraftId?, from?,
 // to?, total?, night?, pic?, dual?, cfi?}, or null) replace the file's values.
 export function toFlight(entry, book, list, edits) {
-  const airports = [];
-  const unknown = [];
-  const place = written => {
-    const wanted = code(written);
-    const known = findAirport([...book.airports, ...airports], wanted);
-    if (known || !wanted) return known?.code ?? '';
-    const listed = findListed(list, wanted);
-    // An ID the book uses for another code cannot be added.
-    if (listed && !book.airports.some(a => a.id === listedRecord(listed).id)) {
-      airports.push(listedRecord(listed));
-      return listed.code;
-    }
-    if (!unknown.includes(wanted)) unknown.push(wanted);
-    return wanted;
-  };
-  const changes = Object.fromEntries(['aircraftId', ...Object.keys(EDITABLE_HOURS)]
-    .filter(key => edits?.[key] !== undefined).map(key => [key, edits[key]]));
+  const { place, airports, unknown } = placer(book, list);
+  const changes = typedIn(edits);
   const total = changes.total ?? entry.total;
   const { night = 0, groundGiven, groundReceived, ...fields } = structuredClone(entry.fields);
   // Garmin does not say which way ground instruction went, so it goes with the instruction given.
@@ -335,50 +280,10 @@ export function toFlight(entry, book, list, edits) {
   return { flight, airports, unknown, changes: importChanges(entry, flight, known, edits, unknown) };
 }
 
-// `stored` are the flights from before this import: a file may hold two rows that are alike, and both may
-// be chosen together.
-function problemsWith(flight, book, stored) {
-  // First, because nothing can be compared with these.
-  const bad = Object.entries(EDITABLE_HOURS).filter(([key]) => !(Number.isFinite(flight[key]) && flight[key] >= 0));
-  if (bad.length) return bad.map(([, label]) => `${label} is not a number of hours.`);
-  const problems = problemList(flight).map(p => p.message);
-  if (flight.aircraftId && !book.aircraft.some(a => a.id === flight.aircraftId)) {
-    problems.push('Aircraft is not in your logbook.');
-  }
-  const { garmin, garminRow } = flight.imported;
-  const keyed = book.flights.filter(f => f.imported?.garmin === garmin);
-  if (keyed.length && keyed.every(f => tiedRows(f.imported.garminRow, garminRow) && !sameRow(f.imported.garminRow, garminRow))) {
-    problems.push('A different entry with the same takeoff time, airports and total was imported under this key. '
-      + 'Enter this one in Flightlog by hand.');
-  } else if (keyed.length || stored.some(f => sameRow(f.imported?.garminRow, garminRow))) {
-    problems.push('This entry is already in your logbook.');
-  }
-  return problems;
-}
-
-// The book with a flight for each chosen {entry, edits}, or, if anything is wrong with any of them,
-// the book as it was and what is wrong. `changes` is that of toFlight for all of them together.
-export function addEntries(book, chosen, list, now = new Date()) {
-  const updated = new Date(now).toISOString();
-  const problems = [];
-  const changes = [];
-  let next = book;
-  for (const { entry, edits } of chosen) {
-    const { flight, airports, changes: found } = toFlight(entry, next, list, edits);
-    changes.push(...found);
-    problems.push(...problemsWith(flight, next, book.flights)
-      .map(message => `${entry.date} ${edits?.from || entry.from || '?'} to ${edits?.to || entry.to || '?'}: ${message}`));
-    for (const airport of airports) next = addAirport(next, airport, now) ?? next;
-    next = { ...next, flights: [...next.flights, { ...flight, updated }] };
-  }
-  return { book: problems.length ? book : next, problems, changes };
-}
-
 const FLAG_COLUMNS = new Set(['Track Nav Aid', ...Object.keys(DETAILS).filter(c => FLIGHT_FIELDS[DETAILS[c]] === 'flag')]);
 const NUMBER_COLUMNS = new Set([...Object.keys(HOURS), ...Object.keys(LANDINGS), 'Total Duration', 'Flight Duration',
   'Solo Duration', 'Cross Country Duration', 'Ground Instruction Duration', 'Approaches',
   ...Object.keys(DETAILS).filter(c => FLIGHT_FIELDS[DETAILS[c]] === 'number')]);
-const isNumber = text => !blank(text) && Number.isFinite(Number(text));
 
 // What a row is known by before others like it are taken into account.
 const rowBase = row => baseKey({ text: name => written(row[name]).trim() });
@@ -391,87 +296,6 @@ export const sameRow = (a, b) => !!a && !!b && a['Time Off'] === b['Time Off'] &
 export const tiedRows = (a, b) => !!a && !!b
   && ['Time Off', ...TELLING].every(name => written(a[name]).trim() === written(b[name]).trim())
   && rowBase(a) === rowBase(b);
-
-// What each imported flight has to do with the entries of a file, as a map by flight to {how, entries}:
-// - `same`: its entry, by the whole row, or else by the stored key if no other entry ties. Only this is certain. The row goes first,
-//   because the keys of rows that tie depend on their order in the file.
-// - `alike`: the one entry that ties with it, probably since changed.
-// - `maybe`: those left at its takeoff time. Any of them may be its entry, or another flight.
-// A flight with none of these is not in the map. Copies of a flight get the same entry.
-export function relate(flights, entries) {
-  const related = new Map();
-  const taken = new Map(); // entry to the key of the flight that has it
-  const take = (flight, how, entry) => {
-    related.set(flight, { how, entries: [entry] });
-    taken.set(entry, flight.imported.garmin);
-  };
-  for (const flight of flights) {
-    const { garmin, garminRow } = flight.imported;
-    const alike = entries.filter(e => sameRow(e.row, garminRow));
-    const entry = alike.find(e => e.key === garmin) ?? alike[0];
-    if (entry) take(flight, 'same', entry);
-  }
-  const free = (flight, entry) => !taken.has(entry) || taken.get(entry) === flight.imported.garmin;
-  const left = () => flights.filter(f => !related.has(f));
-  const claimed = new Set(taken.keys());
-  for (const flight of left()) {
-    const entry = entries.find(e => e.key === flight.imported.garmin && !claimed.has(e));
-    // With another that ties, the key may have gone from the one to the other.
-    const tie = entry && entries.some(e => e !== entry && !claimed.has(e) && tiedRows(e.row, entry.row));
-    if (entry && !tie) take(flight, 'same', entry);
-  }
-  for (const flight of left()) {
-    const ties = entries.filter(e => free(flight, e) && tiedRows(e.row, flight.imported.garminRow));
-    if (ties.length === 1) take(flight, 'alike', ties[0]);
-    else if (ties.length) related.set(flight, { how: 'maybe', entries: ties });
-  }
-  const bases = new Map(entries.map(e => [e, e.row ? rowBase(e.row) : e.key]));
-  for (const flight of left()) {
-    const { garmin, garminRow } = flight.imported;
-    const base = garminRow ? rowBase(garminRow) : String(garmin).split('|')[0];
-    const near = entries.filter(e => bases.get(e) === base && !taken.has(e));
-    if (near.length) related.set(flight, { how: 'maybe', entries: near });
-  }
-  return related;
-}
-
-// Where Garmin's file now says something else than when an entry was imported, as {flightId} and a change.
-// `unsure` has the same for flights whose entry may be this one or not: it is only the one left at that
-// takeoff time. `unchecked` are the flights that cannot be compared: imported before the original cells were
-// kept, or with several entries that may be theirs. `missing` are those whose entry is not in the file.
-export function laterChanges(entries, book) {
-  const changes = [];
-  const unsure = [];
-  const unchecked = [];
-  const missing = [];
-  const flights = book.flights.filter(f => f.imported?.garmin);
-  const related = relate(flights, entries);
-  for (const flight of flights) {
-    const { id, imported: { garminRow: old } } = flight;
-    const { how, entries: found } = related.get(flight) ?? { entries: [] };
-    if (!found.length) {
-      missing.push(id);
-      continue;
-    }
-    if (!old || found.length > 1) {
-      unchecked.push(id);
-      continue;
-    }
-    const [{ row }] = found;
-    const [list, why] = how === 'maybe'
-      ? [unsure, 'The entry in the file may be the same one or a different one with the same takeoff time.']
-      : [changes, 'Garmin has another value now than when this was imported.'];
-    const columns = [...ENTRY_HEADER, ...Object.keys({ ...old, ...row }).filter(c => !ENTRY_HEADER.includes(c))];
-    for (const column of columns) {
-      const [from, to] = [written(old[column]), written(row[column])];
-      const numbers = NUMBER_COLUMNS.has(column) && isNumber(from) && isNumber(to);
-      if (from === to || (numbers && Number(from) === Number(to))
-        || (FLAG_COLUMNS.has(column) && from.trim().toLowerCase() === to.trim().toLowerCase())) continue;
-      list.push({ flightId: id, ...change(id, column, from, to, why, numbers ? gap(Number(from), Number(to)) : null) });
-    }
-  }
-  return { changes, unsure, unchecked, missing };
-}
 
 // The export. Garmin keeps every row it is given, even one it already has, so a flight is never written
 // twice here, and the caller must first compare the flights with Garmin's current file.
@@ -487,6 +311,67 @@ export const ENTRY_HEADER = [
   'Fuel Added', 'Oil Level', 'Oil Added', 'Remarks', 'Squawks', 'Distance', 'Max Altitude', 'Average Speed',
   'Max Speed', 'Instructor Name', 'Instructor Certificate ID', 'Instructor Certificate Expiration',
 ];
+
+// Where a flight that is already there differs from an entry that is to go with it, cell by cell of its row.
+export function attachChanges(entry, flight, book) {
+  const { row } = entry;
+  const cells = cellsOf(row, 0);
+  const theirs = fieldsOf(row, cells);
+  const see = comparer(row, book);
+  const aircraft = aircraftOf(book, flight);
+  const { figures } = calculated(flight, book);
+  for (const column of Object.keys(row).filter(name => !blank(row[name]))) {
+    const name = HOURS[column] ?? LANDINGS[column] ?? DETAILS[column];
+    const kind = FLIGHT_FIELDS[name];
+    if (column === 'Date') see.text(column, flight.date, { isSame: (a, b) => a.trim() === b });
+    else if (column === 'Aircraft ID') see.tail(column, written(aircraft?.tail));
+    else if (column === 'Aircraft Type') see.text(column, written(aircraft?.model));
+    else if (column === 'Departure') see.airport(column, written(flight.from));
+    else if (column === 'Destination') see.airport(column, written(flight.to));
+    else if (column === 'Total Duration') see.figure(column, cells.amount(column), flight.total);
+    else if (Object.hasOwn(figures, column)) {
+      const own = figures[column];
+      see.figure(column, cells.amount(column), own === null ? undefined : settle(column, own),
+        { isSame: () => own !== null && !differs(column, row[column], own) });
+    } else if (column === 'Ground Instruction Duration') {
+      const sides = [flight.groundGiven, flight.groundReceived].filter(value => value !== undefined);
+      see.figure(column, cells.amount(column), sides.length ? sides.reduce(sum) : undefined);
+    } else if (column === 'Approaches') {
+      const left = [...flight.approachList ?? []];
+      const same = theirs.approaches === flight.approaches && (theirs.approachList ?? []).every(item => {
+        const at = left.findIndex(other => see.sameApproach(item, other));
+        if (at >= 0) left.splice(at, 1);
+        return at >= 0;
+      });
+      see.text(column, flight.approachList?.length ? shown('approachList', flight.approachList, [book]) : written(flight.approaches),
+        { isSame: () => same });
+    } else if (column === 'Track Nav Aid') {
+      // Garmin has no way to say that it was not recorded.
+      if (theirs.tracking && !flight.tracking) see.flag(column, flight.tracking ?? '');
+      else see.text(column, flagCell(flight.tracking), { isSame: (a, b) => a.trim().toUpperCase() === b, isFormat: () => !flight.tracking });
+    } else if (column === 'Remarks') see.text(column, written(flight.notes));
+    else if (kind === 'text') (name === 'etd' || CLOCK.includes(name) ? see.clock : see.text)(column, written(flight[name]));
+    else if (kind === 'flag') see.flag(column, flight[name]);
+    else if (Object.hasOwn(CONVERT, name)) {
+      // Whatever the unit, to the last digits that the conversion leaves.
+      see.figure(column, theirs[name], flight[name], {
+        isSame: (a, b) => Math.abs(a - b) <= Math.abs(a) * 1e-9, cell: own => unitCell(own, CONVERT[name]),
+      });
+    } else if (name) see.figure(column, theirs[name], flight[name]);
+    else see.custom(column, flight);
+  }
+  return attachedChanges(IMPORT_SOURCES.garmin.name, entry, flight, see.found);
+}
+
+export const { addEntries, relate, laterChanges, standing } = makeImporter({
+  id: 'garmin', ...IMPORT_SOURCES.garmin, toFlight, attachChanges, sameRow, tiedRows, rowBase, keyBase: key => key.split('|')[0],
+  keyIsCertain: true, header: ENTRY_HEADER, numberColumns: NUMBER_COLUMNS, flagColumns: FLAG_COLUMNS,
+  text: {
+    clash: 'A different entry with the same takeoff time, airports and total was imported under this key. '
+      + 'Enter this one in Flightlog by hand.',
+    unsure: 'The entry in the file may be the same one or a different one with the same takeoff time.',
+  },
+});
 
 // The columns of an aircraft type that are a field of the aircraft as it stands.
 const TYPE_TEXT = {
@@ -537,7 +422,7 @@ const HANDLED = new Set([...Object.values(DETAILS), ...REMARKED, 'groundGiven', 
 
 const none = value => value === undefined || value === null || (typeof value === 'string' && blank(value));
 // Two decimals, or as many as the value has: a value held is never rounded.
-function hoursCell(value) {
+export function hoursCell(value) {
   if (!Number.isFinite(value)) return '';
   const [whole, part = ''] = plain(value).split('.');
   return `${whole}.${part.padEnd(2, '0')}`;
@@ -585,7 +470,7 @@ const typeOf = (book, flight, original) => (
   sameAircraft(book, flight, original) ? written(original.row['Aircraft Type']) : modelOf(aircraftOf(book, flight)));
 
 // Whether a cell of Garmin's still names the airport on the flight, however the two are written.
-function sameAirport(book, cell, stored) {
+export function sameAirport(book, cell, stored) {
   const theirs = code(cell);
   const own = written(stored);
   if (!theirs || !own) return theirs === own;
@@ -602,11 +487,34 @@ function airportCell(book, stored) {
   return own && CONTIGUOUS.has(written(airport.state).trim().toUpperCase()) ? `K${text}` : text;
 }
 
-// Garmin reads a bare time as UTC on the date of the row.
+// A time of day in any form that ForeFlight's reader takes: 9:05, 0905, 14:40:00, 15:00Z, 10:00-05:00 or
+// 2:30 PM, or a date before one of the first of these. As {date, hour, minute, second, offset}, with `offset`
+// in minutes from UTC, or null for anything else.
+export function clockParts(value) {
+  const text = written(value).trim();
+  const half = /^(1[0-2]|0?[1-9]):([0-5]\d)(?::([0-5]\d))?\s*([ap])\.?m\.?$/i.exec(text);
+  if (half) {
+    const [, hour, minute, second = '00', part] = half;
+    return { hour: Number(hour) % 12 + (part.toLowerCase() === 'p' ? 12 : 0), minute: Number(minute), second, offset: 0 };
+  }
+  const found = /^(?:(\d{4}-\d{2}-\d{2})[T ])?([01]?\d|2[0-3]):?([0-5]\d)(?::([0-5]\d(?:\.\d+)?))?(Z|([+-])(\d{2}):?(\d{2}))?$/.exec(text);
+  if (!found || (found[1] && !isDate(found[1]))) return null;
+  const [, date, hour, minute, second = '00', , sign, hours, minutes] = found;
+  const offset = sign ? (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0;
+  return { date, hour: Number(hour), minute: Number(minute), second, offset };
+}
+
+// With its date and in UTC already.
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
+
+// Garmin reads a time as UTC, on the date given or else on the date of the row.
 function clockCell(time, date) {
-  const found = /^(\d{1,2}):(\d{2})$/.exec(written(time).trim());
-  if (!found || found[1] > 23 || found[2] > 59) return written(time);
-  return `${date}T${found[1].padStart(2, '0')}:${found[2]}:00Z`;
+  const held = written(time);
+  const parts = MOMENT.test(held) ? null : clockParts(held);
+  if (!parts) return held;
+  const { hour, minute, second, offset } = parts;
+  const at = Date.parse(`${parts.date ?? date}T00:00:00Z`) + (hour * 60 + minute - offset) * 60000;
+  return `${new Date(at).toISOString().slice(0, 17)}${second}Z`;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -622,13 +530,13 @@ function clockCells(flight) {
   for (const name of CLOCK) {
     const held = written(flight[name]);
     let cell = clockCell(held, flight.date);
-    const bare = cell !== held;
+    const bare = cell !== held && !clockParts(held).date;
     if (bare && Date.parse(cell) < last) {
       cell = clockCell(held, nextDay(flight.date));
       moved.add(name);
     }
     cells[name] = cell;
-    if (!FULL_TIME.test(cell)) continue;
+    if (!MOMENT.test(cell)) continue;
     if (Date.parse(cell) < last) disordered.push([name, before]);
     last = Date.parse(cell);
     before = name;
@@ -776,7 +684,10 @@ function entryRow(book, { flight, bad }, names) {
       if (row[column] !== written(value)) {
         note(column, written(value), sent, clock.moved.has(name)
           ? 'It is earlier than the time before it, so it is taken as past midnight, on the next day. Check the times.'
-          : 'A time without a date is sent as UTC on the date of the flight.');
+          : clockParts(value)?.date ? 'The same time, written as Garmin writes it.'
+            : 'A time without a date is sent as UTC on the date of the flight.');
+      } else if (!(name === 'etd' ? sameDate && untouched(name) : sameClock) && !blank(sent) && !MOMENT.test(sent)) {
+        note(column, sent, sent, 'This is not a time of day that can be read. It is sent as written.');
       }
     } else {
       put(column, untouched(name), () => {
@@ -1045,6 +956,24 @@ export const typeNames = text => records(text, ['Name', 'FAA Category']).flatMap
   if (blank(row.Name)) throw new Error(`Row ${i + 2} of this file: the aircraft type has no name.`);
   return [row.Name];
 });
+
+// The types of a types file, as {name, fields, row}: `fields` as in a logbook's aircraft, with what is
+// blank or cannot be read left out, and `row` every cell with anything in it.
+export function readTypes(text) {
+  typeNames(text); // refused alike
+  return records(text, ['Name', 'FAA Category']).filter(row => !Object.values(row).every(blank)).map(row => {
+    const fields = {};
+    const word = column => (row[column] ?? '').trim();
+    const flag = column => ({ true: true, false: false })[word(column).toLowerCase()];
+    for (const [column, field] of Object.entries(TYPE_TEXT)) if (word(column)) fields[field] = row[column];
+    for (const [column, field] of Object.entries(TYPE_NUMBERS)) if (isNumber(word(column))) fields[field] = Number(word(column));
+    for (const [column, field] of Object.entries(TYPE_FLAGS)) if (flag(column) !== undefined) fields[field] = flag(column);
+    const category = flag('Simulator') ? 'SIM'
+      : Object.keys(FAA_CLASS).find(key => FAA_CLASS[key][1].toLowerCase() === word('FAA Class').toLowerCase());
+    if (category) fields.category = category;
+    return { name: row.Name.trim(), fields, row: Object.fromEntries(Object.entries(row).filter(([, cell]) => cell !== '')) };
+  });
+}
 
 function typeRow(name, aircraft) {
   const row = { Name: name, Simulator: flagCell(aircraft.category === 'SIM') };

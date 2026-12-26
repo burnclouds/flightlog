@@ -88,9 +88,14 @@ export function writeCsv(rows) {
   return rows.map(row => `${row.map(cell => write(cell, row)).join(',')}\r\n`).join('');
 }
 
+// Each row as {row, line}, the line of the file it starts on.
+export const csvLines = scan;
+
 // One object per line, keyed by the first line's names. A line whose values cannot all be placed is refused.
-export function records(text, required) {
-  const [{ row: header } = { row: [] }, ...lines] = scan(text);
+export const records = (text, required) => recordsOf(scan(text), required);
+
+// The same of rows already read by csvLines, the first being the header.
+export function recordsOf([{ row: header } = { row: [] }, ...lines], required) {
   const missing = required.find(name => !header.includes(name));
   if (missing !== undefined) {
     throw new Error(`This file has no "${missing}" column, so it is not the expected export.`);

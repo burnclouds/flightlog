@@ -1,7 +1,7 @@
 // Pairing entries from another service with logbook flights, so that none is added twice. No DOM or storage.
 
-import { relate, sameRow, tiedRows } from './garmin.js';
 import { findAirport, isFlight, kForm } from './model.js';
+import { SERVICES } from './services.js';
 
 const LEVELS = ['likely', 'possible'];
 // Totals further apart than this, in tenths of an hour, are probably of two flights.
@@ -46,6 +46,10 @@ function apart(a, b) {
   return Math.abs(a.tenths - b.tenths) <= CLOSE ? 0 : 2;
 }
 
+// Whether an entry of the service can go with a flight: one that another service's import made, with none of this one.
+export const canTake = (flight, service) => !!flight?.imported && !flight.imported[service]
+  && Object.keys(SERVICES).some(id => id !== service && flight.imported[id]);
+
 const sameLeg = (a, b) => a.day === b.day && levelOf(a, b) === 'likely';
 const isDifferent = (a, b) => sameLeg(a, b) && apart(a, b) === 2;
 
@@ -56,9 +60,11 @@ function hourGap(a, b) {
   return Number.isFinite(gap) ? Math.round(gap * 1000) : Number.MAX_SAFE_INTEGER;
 }
 
-// Pairs each entry with at most one flight, and each flight with at most one entry, except one from Garmin
+// Pairs each entry with at most one flight, and each flight with at most one entry, except one brought in
 // that several may be. `byTime` has the results that go by the takeoff time of an imported flight.
-function pairUp(entries, book, notMine) {
+// Of rows that are the same in every cell, each takes a flight of its own; one left over is `likely`, with
+// `twin` {inFile, inBook}, how many there are. With `known`, for an export, it is `imported` as well.
+function pairUp(entries, book, notMine, { known = false } = {}) {
   const flights = book.flights.filter(isFlight);
   const results = entries.map(entry => ({ entry, level: 'none', flightId: null, sameDay: [] }));
   const taken = new Set();
@@ -71,31 +77,60 @@ function pairUp(entries, book, notMine) {
 
   // Only the stored key or the same whole row says that an entry was brought in. Anything less is offered as
   // a duplicate, because an entry taken for another by mistake would never be seen.
-  const fromGarmin = flights.filter(f => f.imported?.garmin);
-  const related = relate(fromGarmin, entries.filter(e => e.key && e.service === 'garmin'));
+  // By service: the flights that came from it, and what each has to do with these entries.
+  const sources = new Map([...new Set(entries.map(e => e.service))].filter(id => SERVICES[id]).map(id => {
+    const from = flights.filter(f => f.imported?.[id]);
+    return [id, { from, related: SERVICES[id].relate(from, entries.filter(e => e.key && e.service === id)) }];
+  }));
   const cameFrom = (flight, entry) => {
-    if (entry.service !== 'garmin') return !!entry.key && flight.imported?.[entry.service] === entry.key;
-    const { how, entries: [found] = [] } = related.get(flight) ?? {};
-    return how === 'same' && (found === entry || sameRow(entry.row, flight.imported.garminRow));
+    const source = sources.get(entry.service);
+    if (!source) return !!entry.key && flight.imported?.[entry.service] === entry.key;
+    const { how, entries: [found] = [] } = source.related.get(flight) ?? {};
+    const { rowKey, sameRow } = SERVICES[entry.service];
+    return how === 'same' && (found === entry || sameRow(entry.row, flight.imported[rowKey]));
   };
 
-  // Those first, so that no other entry can claim such a flight.
-  for (const result of results) {
-    const { key } = result.entry;
-    if (!key) continue;
-    const flight = flights.find(f => !taken.has(f) && cameFrom(f, result.entry))
-      ?? flights.find(f => cameFrom(f, result.entry));
-    if (flight) pair(result, 'imported', flight);
-    else if (notMine.has(key)) result.level = 'skipped';
+  // Those first, so that no other entry can claim such a flight: by its own key, then any with the same row. One
+  // marked as not the pilot's comes last, since a flight is rather of the row like it that is not.
+  const open = result => result.level === 'none' && !!result.entry.key;
+  const claim = (list, fits) => {
+    for (const result of list.filter(open)) {
+      const flight = flights.find(f => !taken.has(f) && cameFrom(f, result.entry) && fits(f, result.entry));
+      if (flight) pair(result, 'imported', flight);
+    }
+  };
+  claim(results, (flight, { service, key }) => flight.imported[service] === key);
+  claim(results.filter(({ entry }) => !notMine.has(entry.key)), () => true);
+  claim(results, () => true);
+  // The flight that the rows of these are of already, to go with if no better one is found.
+  const waiting = new Map();
+  for (const result of results.filter(open)) {
+    const { entry } = result;
+    const flight = flights.find(f => cameFrom(f, entry));
+    if (flight && known) pair(result, 'imported', flight);
+    else if (notMine.has(entry.key)) result.level = 'skipped';
+    else if (flight) {
+      const alike = other => other.service === entry.service && (other === entry || SERVICES[entry.service]?.sameRow(other.row, entry.row));
+      result.twin = { inFile: entries.filter(alike).length, inBook: flights.filter(f => cameFrom(f, entry)).length };
+      waiting.set(result, flight);
+    }
   }
 
   // Entries that may be a flight already brought in, each with that flight, also when several may be the same.
   for (const result of results) {
     const { entry } = result;
-    if (result.level !== 'none' || entry.service !== 'garmin' || !entry.key) continue;
-    const tie = fromGarmin.find(f => f.imported.garmin === entry.key || tiedRows(f.imported.garminRow, entry.row));
-    const flight = tie ?? fromGarmin.find(f => related.get(f)?.how === 'maybe' && related.get(f).entries.includes(entry));
+    const source = sources.get(entry.service);
+    if (result.level !== 'none' || !source || !entry.key || waiting.has(result)) continue;
+    const { from, related } = source;
+    const { id, rowKey, tiedRows } = SERVICES[entry.service];
+    const tie = from.find(f => f.imported[id] === entry.key || tiedRows(f.imported[rowKey], entry.row));
+    const flight = tie ?? from.find(f => related.get(f)?.how === 'maybe' && related.get(f).entries.includes(entry));
     if (!flight) continue;
+    // Its own entry is in the file, so this one may be of another flight there.
+    if (tie && !known && results.some(r => r.level === 'imported' && r.flightId === flight.id)) {
+      waiting.set(result, flight);
+      continue;
+    }
     const near = levelOf(prepare(book.airports, entry), prepare(book.airports, flight));
     pair(result, tie ? 'likely' : near ?? 'possible', flight);
     byTime.add(result);
@@ -112,6 +147,9 @@ function pairUp(entries, book, notMine) {
     for (const other of free) {
       const level = levelOf(entry, other);
       if (!level) continue;
+      // One that waits is only for the same flight from another service. Anything less is left to the other entries.
+      if (waiting.has(result)
+        && !(sameLeg(entry, other) && !isDifferent(entry, other) && canTake(other.flight, result.entry.service))) continue;
       candidates.push({
         result, level, flight: other.flight,
         // Only among flights of the same route: a total says little for one that shares an airport.
@@ -126,13 +164,27 @@ function pairUp(entries, book, notMine) {
   for (const { result, level, flight } of candidates) {
     if (result.flightId === null && !taken.has(flight)) pair(result, level, flight);
   }
+  for (const [result, flight] of waiting) {
+    if (result.flightId !== null) continue;
+    pair(result, 'likely', flight);
+    byTime.add(result);
+  }
 
   return { results, byTime };
 }
 
-// Garmin's row that an import kept, as an entry.
-const rowFacts = row => row && (
-  { date: row.Date, from: row.Departure, to: row.Destination, total: Number(row['Total Duration']) });
+// The rows that imports kept of a flight, as entries, but for that of the service with the ID `but`.
+const keptFacts = (flight, but) => Object.values(SERVICES).filter(({ id }) => id !== but)
+  .map(({ rowFacts, rowKey }) => rowFacts(flight.imported?.[rowKey]));
+
+// Whether a flight was brought in from this entry or a copy of it.
+function isCopy({ imported }, { service, key, row }) {
+  if (!imported?.[service]) return false;
+  const { rowKey, sameRow, keyIsCertain } = SERVICES[service] ?? {};
+  // A key that is not certain says nothing against the rows, where one was kept.
+  if (imported[service] === key && (keyIsCertain !== false || !imported[rowKey])) return true;
+  return !!sameRow?.(row, imported[rowKey]);
+}
 
 // entries are {key, service, date, from, to, total}. Returns, in the same order,
 // {entry, level: 'imported'|'skipped'|'likely'|'different'|'possible'|'none', flightId, sameDay, dayOff}. Entries and
@@ -145,14 +197,15 @@ export function matchEntries(entries, book, notMine = new Set()) {
   const flights = book.flights.filter(isFlight);
   const places = new Map(flights.map(flight => [flight.id, prepare(book.airports, flight)]));
   const { results, byTime } = pairUp(entries, book, notMine);
-  // What each flight is known as: as it is now, and as Garmin has the entry it was imported from, or had it if that
-  // is not in the file. The flight may have been corrected since, and another copy in Garmin is like the entry.
+  // What each flight is known as: as it is now, and as its service has the entry it was imported from, or had it if
+  // that is not in the file. The flight may have been corrected since, and another copy there is like the entry.
   const came = new Map(results.filter(({ level }) => level === 'imported').map(({ flightId, entry }) => [flightId, entry]));
   const byDay = new Map();
   for (const flight of flights) {
-    const from = came.get(flight.id) ?? rowFacts(flight.imported?.garminRow);
-    for (const look of [places.get(flight.id), from && prepare(book.airports, from)]) {
-      if (look) byDay.set(look.day, [...byDay.get(look.day) ?? [], { flight, look }]);
+    const entry = came.get(flight.id);
+    const origins = [entry, ...keptFacts(flight, entry?.service)].filter(Boolean);
+    for (const look of [places.get(flight.id), ...origins.map(from => prepare(book.airports, from))]) {
+      byDay.set(look.day, [...byDay.get(look.day) ?? [], { flight, look }]);
     }
   }
   for (const result of results) {
@@ -184,15 +237,16 @@ export function matchEntries(entries, book, notMine = new Set()) {
 const blankFits = (a, b) => Math.abs(a.day - b.day) <= 1 && [a, b].some(({ from, to }) => !from || !to)
   && ['from', 'to'].every(end => !a[end] || !b[end] || a[end] === b[end]);
 
-// The same the other way round, before flights are sent: what Garmin may have of each flight, as a map from
+// The same the other way round, before flights are sent: what the service may have of each flight, as a map from
 // its ID to {level, entries, levels, near}, with `levels` those of the entries one by one. They are those of
 // matchEntries, and `unsure`: an entry, whoever it went to, is of the same day and shares an airport, or lacks
-// one, or fits this flight as well as its own. The flight is `different` only if all its entries are.
+// one, or fits this flight as well as its own. So is one that fits what another
+// service's import kept of the flight. The flight is `different` only if all its entries are.
 // `near` are the entries that match less closely and belong to another flight. An entry too many costs a
-// look, and one too few puts a flight in Garmin twice. So every entry counts, also those marked as another
+// look, and one too few puts a flight there twice. So every entry counts, also those marked as another
 // pilot's.
 export function matchFlights(book, entries) {
-  const { results, byTime } = pairUp(entries, book, new Set());
+  const { results, byTime } = pairUp(entries, book, new Set(), { known: true });
   const matches = results.map(match => ({ ...match, byTime: byTime.has(match), place: prepare(book.airports, match.entry) }));
   const flights = book.flights.filter(isFlight).map(flight => ({ flight, place: prepare(book.airports, flight) }));
   const places = new Map(flights.map(({ flight, place: at }) => [flight.id, at]));
@@ -217,9 +271,7 @@ export function matchFlights(book, entries) {
   const mayBe = (at, m) => blankFits(at, m.place) || (sameLeg(at, m.place) && claim(at, m) === 'unsure');
 
   return new Map(flights.map(({ flight, place: at }) => {
-    const { garmin, garminRow } = flight.imported ?? {};
-    const its = matches.filter(m => m.flightId === flight.id
-      || (garmin && m.level === 'imported' && (m.entry.key === garmin || sameRow(m.entry.row, garminRow))));
+    const its = matches.filter(m => m.flightId === flight.id || (m.level === 'imported' && isCopy(flight, m.entry)));
     const found = its.map(m => ({ m, level: m.level === 'likely' && !m.byTime && isDifferent(at, m.place) ? 'different' : m.level }));
     if (found.every(({ level }) => level === 'different')) {
       const others = matches.filter(m => !its.includes(m) && (its.length ? mayBe(at, m) : asWell(at, m)));
@@ -227,6 +279,23 @@ export function matchFlights(book, entries) {
     } else if (!found.some(({ m, level }) => level === 'imported' || sameLeg(at, m.place))) {
       // It goes with an entry of another day or route, while one of its own may be a copy of another flight's.
       found.push(...matches.filter(m => sameLeg(at, m.place) && claim(at, m) === 'unsure').map(m => ({ m, level: 'unsure' })));
+    }
+    // Corrected since an import from another service, it may be in this one as it was then.
+    if (!found.some(({ level }) => level === 'imported')) {
+      // An entry that its total alone speaks against, where a kept row has that total.
+      for (const one of found) {
+        if (one.level === 'different' && keptFacts(flight, one.m.entry.service).filter(Boolean)
+          .map(from => prepare(book.airports, from)).some(then => sameLeg(then, one.m.place) && !isDifferent(then, one.m.place))) {
+          one.level = 'unsure';
+        }
+      }
+      const known = new Set(found.map(({ m }) => m));
+      for (const m of matches) {
+        if (known.has(m)) continue;
+        const levels = keptFacts(flight, m.entry.service).filter(Boolean).map(from => prepare(book.airports, from))
+          .filter(then => asWell(then, m)).map(then => claim(then, m));
+        if (levels.length) found.push({ m, level: levels.includes('unsure') ? 'unsure' : 'different' });
+      }
     }
     const close = found.map(({ m }) => m);
     return [flight.id, {

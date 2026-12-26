@@ -710,7 +710,7 @@ function build(ctx, id, original) {
           title: 'Possible duplicate',
           body: el('p', {}, `A flight on ${dateText(flight.date)} from ${flight.from} to ${flight.to} may be `
             + 'in the logbook already: another one has the same date, aircraft and airports and about the same time, '
-            + 'or came from the same Garmin entry.'),
+            + 'or came from the same imported entry.'),
           actions: [['Cancel', null], ['Save anyway', true, 'button primary']],
         });
         if (!go) return;
