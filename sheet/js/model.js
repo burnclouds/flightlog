@@ -49,6 +49,12 @@ export function emptyBook() {
   };
 }
 
+// Instrument currency's holding and tracking as they count. Holding is only ever the pilot's yes: nothing
+// else ticks it. Tracking is done with any approach or hold.
+const some = n => Number.isFinite(n) && n > 0;
+export const holdingDone = ({ holding }) => holding === true;
+export const trackingDone = flight => some(flight.approaches) || some(flight.holds) || holdingDone(flight);
+
 export function newFlight(overrides = {}) {
   return {
     id: crypto.randomUUID(), updated: new Date().toISOString(), source: 'app',

@@ -10,7 +10,7 @@ import {
   withoutAllStops, withSolo, written,
 } from './importer.js';
 import { isAddedTo, isLinked } from './links.js';
-import { findAirport, isFlight, isUS, kForm, newFlight, withoutK } from './model.js';
+import { findAirport, isFlight, isUS, kForm, newFlight, withoutK, trackingDone } from './model.js';
 import { labelOf, shown } from './view.js';
 
 // Garmin writes metres and metres per second.
@@ -120,8 +120,8 @@ function fieldsOf(row, { text, refuse, amount, whole, flag }) {
   }
   for (const [name, convert] of Object.entries(CONVERT)) if (name in fields) fields[name] = convert(fields[name]);
 
-  // Currency reads "no" and "not recorded" differently, so none and FALSE are not taken for a "no".
-  put('holding', fields.holds > 0 || undefined);
+  // A count of holds does not say that holding was done for currency: only the pilot ticks that.
+  // "No" and "not recorded" differ, so FALSE is not taken for a "no".
   put('tracking', flag('Track Nav Aid') || undefined);
   put('notes', text('Remarks') ? row.Remarks : undefined);
   // By the file's figures; toFlight settles it.
@@ -257,7 +257,7 @@ function importChanges({ key, row = {} }, flight, book, edits, unknown) {
       'Garmin does not say whether it was given or received. This is taken from the instruction given.');
   }
   if (has('Track Nav Aid') && !flight.tracking) {
-    addFormat('Track Nav Aid', '', 'Kept as not recorded, because currency reads that and "no" differently.');
+    addFormat('Track Nav Aid', '', 'Kept as not recorded. Your logbook counts tracking from the approaches and holds.');
   }
   return changes;
 }
@@ -889,8 +889,8 @@ function entryRow(book, { flight, bad }, names) {
   }
 
   // The form has the answer and the number of holds in separate boxes, so the two may not agree.
-  const sameHolds = untouched('holds', 'holding');
-  const noHolding = flight.holding === false || (flight.holding === undefined && original?.fields.holding === true);
+  const noHolding = flight.holding === false;
+  const sameHolds = untouched('holds') && !noHolding;
   put('Holding Patterns', sameHolds, () => (noHolding && flight.holds > 0 ? '' : numberCell(flight.holds)));
   if (flight.holding === true && !(flight.holds > 0)) {
     leave(labelOf('holding'), 'Yes', 'Garmin has only the number of holds.');
@@ -904,7 +904,22 @@ function entryRow(book, { flight, bad }, names) {
     note('Holding Patterns', '', row['Holding Patterns'], 'The flight has a number of holds, but does not say that '
       + 'there was holding.');
   }
-  put('Track Nav Aid', untouched('tracking'), () => flagCell(flight.tracking));
+  const tracked = trackingDone(flight);
+  // Earlier imports ticked holding from a count of holds, which changes nothing about tracking.
+  const fromImport = flight.holding === true && original?.fields.holds > 0;
+  const sameTracking = untouched('tracking', 'approaches', 'holds', ...fromImport ? [] : ['holding']);
+  put('Track Nav Aid', sameTracking, () => flagCell(tracked));
+  const sentTracked = row['Track Nav Aid'].trim().toUpperCase() === 'TRUE';
+  if (sentTracked !== tracked) {
+    note('Track Nav Aid', flagCell(tracked), row['Track Nav Aid'], 'Garmin’s own cell is sent back. Your logbook counts '
+      + 'tracking from the approaches and holds.');
+  } else if (typeof flight.tracking === 'boolean' && flight.tracking !== tracked) {
+    note('Track Nav Aid', flagCell(flight.tracking), row['Track Nav Aid'], 'Tracking is counted from the approaches and '
+      + 'holds, not from what was recorded.');
+  } else if (original && (cell('Track Nav Aid').trim().toUpperCase() === 'TRUE') !== tracked) {
+    note('Track Nav Aid', cell('Track Nav Aid'), row['Track Nav Aid'], 'Worked out again, because the flight was changed '
+      + 'after the import.', null, THEIRS);
+  }
 
   const moved = []; // [name, text] of what goes into the remarks
   const sameApproaches = untouched('approaches', 'approachList');

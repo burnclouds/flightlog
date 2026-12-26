@@ -206,7 +206,6 @@ function flightOf(row, cells, key) {
     changes.push(change(key, 'AllLandings', row.AllLandings, plain(landings),
       'Your logbook adds up the day and night landings.', landings - all));
   }
-  put('holding', fields.holds > 0 || undefined);
   // Worked out by the app's own rules, but a cell that cannot be read is refused all the same.
   amount('Solo');
   amount('CrossCountry');

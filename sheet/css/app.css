@@ -421,12 +421,12 @@ summary { cursor: pointer; }
 .log-head strong { font-family: var(--figures); font-size: 13pt; }
 table.log { table-layout: fixed; width: 255mm; font: 6.5pt/2.7mm Arial, 'Liberation Sans', sans-serif; font-variant-numeric: tabular-nums; }
 .log th, .log td { border: 1px solid #7d91a5; padding: .3mm .5mm; overflow: hidden; vertical-align: top; }
-.log col.c-date { width: 15mm; }
-.log col.c-model { width: 16mm; }
-.log col.c-tail { width: 13mm; }
+.log col.c-date { width: 14.5mm; }
+.log col.c-model { width: 13mm; }
+.log col.c-tail { width: 12mm; }
 .log col.c-apt { width: 9mm; }
 .log col.c-count { width: 7mm; }
-.log col.c-hours { width: 10mm; }
+.log col.c-hours { width: 9.5mm; }
 .log col.c-remarks { width: 72mm; }
 .log thead th { height: 9mm; vertical-align: bottom; font-size: 6pt; line-height: 2.4mm; overflow-wrap: normal; }
 /* Every line of the page is this tall, whatever is written on it. */

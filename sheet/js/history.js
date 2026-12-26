@@ -1,7 +1,7 @@
 // What the History page shows: the book's flights in buckets, each added up by calc.js, so that
 // these figures agree with the Summary and the 8710. No DOM or storage.
 
-import { totals, derive, filterFlights } from './calc.js';
+import { totals, derive, filterFlights, isSimulator } from './calc.js';
 import { findAirport, isFlight } from './model.js';
 import { code } from './flightform.js';
 import { hours } from './view.js';
@@ -101,7 +101,9 @@ export function historyData(book, { filter = {}, today }) {
   const all = totals({ ...book, prior }, flights);
   const logged = add(flights);
 
-  const real = flights.filter(isFlight);
+  const simulators = new Set(book.aircraft.filter(a => isSimulator(a)).map(a => a.id));
+  const inAircraft = entry => !simulators.has(entry.aircraftId);
+  const real = flights.filter(f => isFlight(f) && inAircraft(f));
   const dated = flights.filter(f => datable(f.date, today));
   const inYear = group(dated, f => Number(f.date.slice(0, 4)));
   const inMonth = group(dated, f => f.date.slice(0, 7));
@@ -144,17 +146,16 @@ export function historyData(book, { filter = {}, today }) {
   const legs = real.map(flight => ({ flight, distance: derive(flight, book).distance }));
 
   const visited = airportVisits(book, real, today);
-  const simulators = new Set(book.aircraft.filter(a => a.category === 'SIM').map(a => a.id));
 
   return {
     filtered,
-    hours: { total: all.total, logged: logged.total, prior: all.total - logged.total },
+    hours: { total: all.total, logged: logged.total, prior: all.total - logged.total, sim: all.sim },
     undated: flights.length - dated.length,
     years,
     months,
     cumulative,
     cumulativeStart,
-    models: byModel(book, flights, prior),
+    models: byModel(book, flights.filter(inAircraft), prior.filter(inAircraft)),
     airports: visited.slice(0, TOP_AIRPORTS),
     visited,
     tiles: {

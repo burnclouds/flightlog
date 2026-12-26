@@ -144,6 +144,7 @@ function tiles(data, book) {
     el('dt', {}, label), el('dd', {}, value), detail && el('dd', { class: 'tile-detail' }, detail));
   return el('dl', { class: 'tiles' },
     tile('total', 'Total time', `${hours(data.hours.total)} h`),
+    data.hours.sim > 0 && tile('sim', 'Simulator time', `${hours(data.hours.sim)} h`, 'Not flight time'),
     tile('flights', 'Flights', String(data.tiles.flights)),
     tile('airports', 'Airports visited', String(data.tiles.airports)),
     tile('aircraft', 'Aircraft flown', String(data.tiles.aircraft), 'Simulators not counted'),

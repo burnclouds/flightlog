@@ -11,6 +11,7 @@ import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
   hasAdditions, nightWithoutTime, nightRaisedFrom, notStored, rolesOverTotal, soloWarning,
+  holdingTicked, holdingPressed,
 } from '../flightform.js';
 import {
   GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
@@ -335,6 +336,16 @@ function build(ctx, id, original) {
   const answer = (key, label) => field(label, input(key, el('select', { name: key },
     el('option', { value: '' }, 'Not recorded'), el('option', { value: 'yes' }, 'Yes'),
     el('option', { value: 'no' }, 'No'))));
+  // Holding is a box, never ticked unless the pilot says so. Its answer is kept apart from it, so that an
+  // unticked box records nothing. Tracking has no control: what the flight or draft holds goes through as it is.
+  let holdingValue = initial.holding;
+  let heldTracking = initial.tracking;
+  const holdingBox = el('input', { type: 'checkbox', name: 'holding' });
+  const showHolding = () => { holdingBox.checked = holdingTicked(holdingValue); };
+  // On `click`, which the form hears too, after this and before `change`.
+  holdingBox.addEventListener('click', () => {
+    holdingValue = holdingPressed(holdingBox.checked, initial.holding);
+  });
   const hoursField = key => copyField(HOURS[key], input(key, hoursInput(key)), total);
   const cfi = hoursField('cfi');
   controls.cfi.addEventListener('input', assumeDay);
@@ -581,6 +592,8 @@ function build(ctx, id, original) {
     ...Object.fromEntries(Object.entries(controls).map(([key, node]) => [key, node.value])),
     ...Object.fromEntries(Object.entries(chosen).map(([key, ids]) => [key, [...ids]])),
     correction: correction.checked ? 'yes' : '',
+    holding: holdingValue,
+    tracking: heldTracking,
     ...Object.fromEntries(Object.entries(tables).map(([key, table]) => [key, writeRows(table.read(), TABLES[key])])),
     ...stillExact(exact, original, exactFor, datedNow()),
   });
@@ -627,6 +640,7 @@ function build(ctx, id, original) {
     showNightTime();
     showNightStops();
     showTimes();
+    showHolding();
     if (!isNew || done) return;
     // During our own save the flight is in the book before the form is dropped.
     if (!saving) renewIfSaved();
@@ -862,7 +876,7 @@ function build(ctx, id, original) {
     group('Instrument', ['actInst', 'simInst', 'safetyPilotIds', 'approaches', 'approachList', 'holding', 'tracking',
       ...detailKeys('instrument')],
       hoursField('actInst'), simInst, safetyPilot, approaches.node, approachNote, tables.approachList.node,
-      answer('holding', 'Holding done'), answer('tracking', 'Course tracking done'), detailFields('instrument')),
+      el('label', { class: 'check wide' }, holdingBox, 'Holding done'), detailFields('instrument')),
     group('Instruction received', ['dual', 'instructorIds', ...detailKeys('received')],
       hoursField('dual'), peopleField('instructorIds', 'Instructors'), detailFields('received')),
     group('Instructing', ['cfi', 'solo', 'studentIds', ...detailKeys('instructing')], cfi, solo,
@@ -903,6 +917,8 @@ function build(ctx, id, original) {
     lastAircraft = restored.values.aircraftId ?? lastAircraft;
     fillAircraft(lastAircraft);
     correction.checked = !!restored.values.correction;
+    holdingValue = restored.values.holding ?? '';
+    heldTracking = restored.values.tracking ?? '';
     for (const key of Object.keys(chosen)) chosen[key] = [...restored.values[key] ?? []];
     for (const draw of draws) draw();
     showSafety();
@@ -923,6 +939,7 @@ function build(ctx, id, original) {
   showNightStops();
   showTimes();
   showApproaches();
+  showHolding();
   return draft;
 }
 

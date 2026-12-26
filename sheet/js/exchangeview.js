@@ -1,6 +1,7 @@
 // What the converter page shows, worked out from the entries and the book. No DOM or storage.
 
 import { FLIGHT_FIELDS } from './fields.js';
+import { totals } from './calc.js';
 import { canTake, matchFlights } from './exchange.js';
 import { change, isDate, plain } from './importer.js';
 import { isLinked, isPilots } from './links.js';
@@ -300,7 +301,11 @@ function ownChecks(name, level, twin, one) {
 // The levels at which a flight may still be held back for something else.
 const OPEN = ['none', 'different'];
 
-const sumOf = list => ({ count: list.length, hours: list.reduce((sum, { total }) => sum + (total || 0), 0) });
+// Simulator time is no part of the logbook's totals, so it is counted apart.
+const sumOf = (book, list) => {
+  const { total, sim } = totals({ ...book, prior: list }, [], { prior: true });
+  return { count: list.length, hours: total, sim };
+};
 
 // The flights from one day to another, both included and '' for no limit, by date. `level` is what the service may
 // have of a flight, as matchFlights has it, or `came`: it came from there, but is not in this file; `sent`:
@@ -351,15 +356,16 @@ export function exportRows(book, entries, { from = '', to = '', sent = new Set()
   rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   return {
     rows, outside: all.length - rows.length, absent: [...levels.values()].filter(level => level === 'came').length,
-    corrections: sumOf(book.flights.filter(f => !isFlight(f))), prior: sumOf(book.prior),
+    corrections: sumOf(book, book.flights.filter(f => !isFlight(f))), prior: sumOf(book, book.prior),
   };
 }
 
 // The hours that the service will not have. `text` is the service's.
 export function notSentText({ corrections, prior }, name = GARMIN.name, text = GARMIN.text) {
+  const time = ({ hours: h, sim }) => `${hours(h)} h${sim ? `, and ${hours(sim)} h of simulator time` : ''}`;
   const parts = [
-    corrections.count > 0 && `${plural(corrections.count, 'correction entry', 'correction entries')} (${hours(corrections.hours)} h)`,
-    prior.count > 0 && `${plural(prior.count, 'entry', 'entries')} of prior experience (${hours(prior.hours)} h)`,
+    corrections.count > 0 && `${plural(corrections.count, 'correction entry', 'correction entries')} (${time(corrections)})`,
+    prior.count > 0 && `${plural(prior.count, 'entry', 'entries')} of prior experience (${time(prior)})`,
   ].filter(Boolean);
   if (!parts.length) return 'Your logbook has no corrections and no prior hours, which would not be sent.';
   const one = parts.length === 1 && corrections.count + prior.count === 1;

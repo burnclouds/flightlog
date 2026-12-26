@@ -1,10 +1,10 @@
 // What the screens show, worked out from the book. No DOM or storage.
 
-import { totals, report8710, derive, airborne, soloHours, findAircraft } from './calc.js';
+import { totals, report8710, derive, airborne, soloHours, findAircraft, isSimulator } from './calc.js';
 import { entriesHeld } from './keep.js';
 import { nextUpdated, possibleDuplicates, same as alike, withCodeMarks } from './merge.js';
 import { IMPORT_SOURCES } from './fields.js';
-import { findAirport, isUS, kForm, ROLES } from './model.js';
+import { findAirport, isUS, kForm, ROLES, holdingDone, trackingDone } from './model.js';
 import { labelOf, typedText } from './labels.js';
 import { HOURS, fromSheet } from './flightform.js';
 import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from './detailform.js';
@@ -58,7 +58,8 @@ export const FIGURE_GROUPS = [
   { title: 'Aircraft', figures: [figure('sel', 'Single-engine land'), figure('mel', 'Multi-engine land'),
     figure('ses', 'Single-engine sea'), figure('mes', 'Multi-engine sea'),
     figure('tw', 'Tailwheel'), figure('hp', 'High performance'), figure('rg', 'Retractable gear'),
-    figure('rotor', 'Rotorcraft'), figure('sim', 'Simulator')] },
+    figure('rotor', 'Rotorcraft')] },
+  { title: 'Simulator (not flight time)', figures: [figure('sim', 'Simulator time')] },
   { title: 'Counts', figures: [figure('flights', 'Flights', 'count'), figure('dayLdg', 'Day landings', 'count'),
     figure('nightLdg', 'Night landings', 'count'), figure('approaches', 'Approaches', 'count'),
     figure('xcUnknownLegs', 'Legs waiting on an airport', 'count')] },
@@ -437,7 +438,7 @@ const section = (id, ...first) => [titleOf(id), [...first, ...keysIn(id)]];
 // Under the headings of the flight form, each field where the form has it. A name beginning "=" is worked
 // out, not stored.
 const LAYOUT = [
-  ['Flight', ['date', 'aircraftId', 'from', 'to', 'total', 'pic', '=solo', '=xc']],
+  ['Flight', ['=sim', 'date', 'aircraftId', 'from', 'to', 'total', 'pic', '=solo', '=xc']],
   section('route'),
   section('meters'),
   section('takeoffs', 'dayLdg'),
@@ -517,14 +518,16 @@ function calculatedFacts(flight, book) {
   const add = (key, label, text) => { found[key] = [`${label} (calculated)`, text]; };
   const number = value => value === undefined || value === null || Number.isFinite(value);
   const sum = totals(book, [flight], { prior: false });
+  const sim = isSimulator(findAircraft(book, flight.aircraftId));
+  if (sim) found['=sim'] = ['Simulator session', 'Not flight time'];
   if (Number.isFinite(flight.total)) {
     if ([flight.dual, flight.cfi, flight.sic, flight.safety, flight.solo].every(number)) add('=solo', 'Solo', stored(sum.solo));
-    if (flight.from || flight.to) {
+    if (!sim && (flight.from || flight.to)) {
       add('=xc', 'Cross-country', sum.xcUnknownLegs ? 'Not known: unknown airport' : stored(sum.xc));
     }
   }
   const landings = [flight.dayLdg, flight.nightLdg];
-  if (landings.every(number) && landings.some(Number.isFinite)) add('=landings', 'Total landings', String(sum.landings));
+  if (!sim && landings.every(number) && landings.some(Number.isFinite)) add('=landings', 'Total landings', String(sum.landings));
   const duration = airborne(flight);
   if (duration !== null) add('=duration', 'Flight duration', stored(rounded(duration, 2)));
   return found;
@@ -543,6 +546,16 @@ const importedFacts = value => (isObject(value) ? Object.entries(value).flatMap(
   const label = { garmin: 'Garmin entry', foreflight: 'ForeFlight entry' }[key] ?? key;
   return recorded(held) ? [[label, plain(held)]] : [];
 }) : [[labelOf('imported'), plain(value)]]);
+
+// Holding and tracking as they count, which need not be what is stored. A stored value that is no answer is shown.
+function answerFacts(key, flight, book) {
+  const held = flight[key];
+  if (recorded(held) && typeof held !== 'boolean') return facts(key, held, book);
+  if (key === 'holding') {
+    return typeof held === 'boolean' ? facts(key, held, book) : [];
+  }
+  return trackingDone(flight) || recorded(held) ? facts(key, trackingDone(flight), book) : [];
+}
 
 // [{title, facts: [[label, text]], closed?}]. Zero and No are shown, but for the core hours above; what was
 // not recorded is left out, and
@@ -563,6 +576,7 @@ export function detailFacts(flight, book, zone = 'UTC') {
         // A typed solo is shown only where it is not what is counted.
         if (key === 'solo' && Number.isFinite(flight.solo)
           && !(flight.solo > 0 && Math.abs(flight.solo - soloHours(flight, findAircraft(book, flight.aircraftId))) > 1e-9)) return [];
+        if (key === 'holding' || key === 'tracking') return answerFacts(key, flight, book);
         const unentered = flight[key] === 0 && Object.hasOwn(HOURS, key) && !fromSheet(flight);
         return recorded(flight[key]) && !unentered ? facts(key, flight[key], book, shownZone) : [];
       }),

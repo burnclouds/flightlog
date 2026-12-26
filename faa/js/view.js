@@ -1,6 +1,6 @@
 // What the screens show, worked out from the book. No DOM or storage.
 
-import { totals, report8710, derive, airborne } from './calc.js';
+import { totals, report8710, derive, airborne, findAircraft, isSimulator } from './calc.js';
 import { nextUpdated, possibleDuplicates, same as alike, withCodeMarks } from './merge.js';
 import { findAirport, isUS, kForm, ROLES } from './model.js';
 import { IMPORT_SOURCES } from './fields.js';
@@ -58,7 +58,8 @@ export const FIGURE_GROUPS = [
   { title: 'Aircraft', figures: [figure('sel', 'Single-engine land'), figure('mel', 'Multi-engine land'),
     figure('ses', 'Single-engine sea'), figure('mes', 'Multi-engine sea'),
     figure('tw', 'Tailwheel'), figure('hp', 'High performance'), figure('rg', 'Retractable gear'),
-    figure('rotor', 'Rotorcraft'), figure('sim', 'Simulator')] },
+    figure('rotor', 'Rotorcraft')] },
+  { title: 'Simulator (not flight time)', figures: [figure('sim', 'Simulator time')] },
   { title: 'Counts', figures: [figure('flights', 'Flights', 'count'), figure('dayLdg', 'Day landings', 'count'),
     figure('nightLdg', 'Night landings', 'count'), figure('approaches', 'Approaches', 'count'),
     figure('xcUnknownLegs', 'Legs waiting on an airport', 'count')] },
@@ -434,7 +435,7 @@ const section = (id, ...first) => [titleOf(id), [...first, ...keysIn(id)]];
 // Under the headings of the flight form, each field where the form has it. A name beginning "=" is worked
 // out, not stored.
 const LAYOUT = [
-  ['Flight', ['date', 'aircraftId', 'from', 'to', 'total', 'pic', '=solo', '=xc']],
+  ['Flight', ['=sim', 'date', 'aircraftId', 'from', 'to', 'total', 'pic', '=solo', '=xc']],
   section('route'),
   section('meters'),
   section('takeoffs', 'dayLdg'),
@@ -514,14 +515,16 @@ function calculatedFacts(flight, book) {
   const add = (key, label, text) => { found[key] = [`${label} (calculated)`, text]; };
   const number = value => value === undefined || value === null || Number.isFinite(value);
   const sum = totals(book, [flight], { prior: false });
+  const sim = isSimulator(findAircraft(book, flight.aircraftId));
+  if (sim) found['=sim'] = ['Simulator session', 'Not flight time'];
   if (Number.isFinite(flight.total)) {
     if (number(flight.dual)) add('=solo', 'Solo', stored(sum.solo));
-    if (flight.from || flight.to) {
+    if (!sim && (flight.from || flight.to)) {
       add('=xc', 'Cross-country', sum.xcUnknownLegs ? 'Not known: unknown airport' : stored(sum.xc));
     }
   }
   const landings = [flight.dayLdg, flight.nightLdg];
-  if (landings.every(number) && landings.some(Number.isFinite)) add('=landings', 'Total landings', String(sum.landings));
+  if (!sim && landings.every(number) && landings.some(Number.isFinite)) add('=landings', 'Total landings', String(sum.landings));
   const duration = airborne(flight);
   if (duration !== null) add('=duration', 'Flight duration', stored(rounded(duration, 2)));
   return found;

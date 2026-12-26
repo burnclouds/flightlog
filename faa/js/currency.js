@@ -11,8 +11,8 @@ const LANDINGS_NEEDED = 3;
 const APPROACHES_NEEDED = 6;
 const AIRPLANES = ['SEL', 'MEL', 'SES', 'MES'];
 const ASSUMED = ' Assumes each logged landing was a takeoff and landing flown by you as sole manipulator.';
-// Where instrument experience may count toward airplane currency. A simulator counts only if it is
-// an approved device, which is not recorded, so it never proves currency.
+// Where instrument experience may count toward airplane currency. A simulator counts (14 CFR
+// 61.57(c)(2)); that it is an approved device is not recorded, so the detail says it must be.
 const INSTRUMENT = [...AIRPLANES, 'SIM'];
 
 const parts = date => date.split('-').map(Number);
@@ -113,10 +113,9 @@ function passengerItems(flown, today) {
 }
 
 // The last day of instrument currency given only what happened up to asOf, or null if never met.
-// With assume, unrecorded holding and
-// tracking are taken as done, and every simulator as approved.
+// With assume, unrecorded holding and tracking are taken as done.
 function instrumentUntil(events, asOf, assume) {
-  const past = events.filter(e => e.date <= asOf && (assume || !e.device));
+  const past = events.filter(e => e.date <= asOf);
   const done = value => value === true || (assume && !recorded(value));
   const holding = past.find(e => done(e.holding));
   const tracking = past.find(e => done(e.tracking));
@@ -162,16 +161,10 @@ function longLapse(events, { ipcDate, today, assume, confirmed = '' }) {
   return lapse && !(ipcDate >= lapse.ipcFrom) ? lapse : null;
 }
 
-function instrumentItem(flown, ipcDate, confirmed, today) {
-  const events = flown.filter(({ aircraft }) => INSTRUMENT.includes(aircraft?.category))
-    .map(({ flight: { date, approaches, holding, tracking }, aircraft }) => (
-      { date, approaches, holding, tracking, device: aircraft.category === 'SIM' }
-    ));
-  if (ipcDate) {
-    events.push({ date: ipcDate, approaches: APPROACHES_NEEDED, holding: true, tracking: true });
-  }
-  events.sort((a, b) => b.date.localeCompare(a.date));
+const DEVICE_NOTE = ' This relies on simulator sessions: each device must be an FAA-approved FFS, FTD or ATD '
+  + 'for the airplane category.';
 
+function judgeInstrument(events, ipcDate, confirmed, today) {
   const key = 'instrument';
   const label = 'Instrument';
   const rule = '6 approaches, holding and tracking in 6 calendar months, or an IPC. '
@@ -184,12 +177,12 @@ function instrumentItem(flown, ipcDate, confirmed, today) {
   const doubt = longLapse(events, { ipcDate, today, assume: false, confirmed });
   if (doubt) {
     return unknown(key, label, `Currency cannot be proven to have continued after ${doubt.after}: holding or `
-      + 'tracking is not recorded, or simulator experience was needed. An IPC is required if it did lapse. '
+      + 'tracking is not recorded. An IPC is required if it did lapse. '
       + 'In the profile, enter an IPC date, or confirm a date on which you were instrument current.');
   }
   const proven = instrumentUntil(events, today, false);
   if (proven >= today) return dated(key, label, proven, today, rule);
-  const unrecorded = 'Holding, tracking or simulator approval is not recorded on some flights.';
+  const unrecorded = 'Holding or tracking is not recorded on some flights.';
   if (instrumentUntil(events, today, true) >= today) return unknown(key, label, unrecorded);
 
   // The six month ends before this month: currency on any of them means no IPC is needed yet.
@@ -200,6 +193,22 @@ function instrumentItem(flown, ipcDate, confirmed, today) {
   if (lapsed) return item(key, label, 'expired', lapsed, 'Lapsed. Currency can still be regained without an IPC.');
   if (currentAt(true)) return unknown(key, label, unrecorded);
   return item(key, label, 'ipc', null, 'Not current for more than 6 calendar months: an IPC is needed.');
+}
+
+function instrumentItem(flown, ipcDate, confirmed, today) {
+  const events = flown.filter(({ aircraft }) => INSTRUMENT.includes(aircraft?.category))
+    .map(({ flight: { date, approaches, holding, tracking }, aircraft }) => (
+      { date, approaches, holding, tracking, device: aircraft.category === 'SIM' }
+    ));
+  if (ipcDate) {
+    events.push({ date: ipcDate, approaches: APPROACHES_NEEDED, holding: true, tracking: true });
+  }
+  events.sort((a, b) => b.date.localeCompare(a.date));
+
+  const judged = judgeInstrument(events, ipcDate, confirmed, today);
+  const aloft = judgeInstrument(events.filter(e => !e.device), ipcDate, confirmed, today);
+  if (judged.status === aloft.status && judged.until === aloft.until) return judged;
+  return { ...judged, detail: judged.detail + DEVICE_NOTE };
 }
 
 // A date that records something done, so it cannot be in the future.

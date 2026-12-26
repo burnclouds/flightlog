@@ -1,7 +1,7 @@
 // What the Reports page shows. Every hour, landing and approach figure comes from calc.js, so that
 // a version with other rules keeps them here too. No DOM or storage.
 
-import { totals, derive, filterFlights } from './calc.js';
+import { totals, derive, filterFlights, isSimulator } from './calc.js';
 import { findAirport, isFlight } from './model.js';
 import { code } from './flightform.js';
 import { hours } from './view.js';
@@ -16,23 +16,28 @@ const column = (key, label, kind = 'hours') => ({ key, label, kind });
 // Keys of calc.js totals().
 export const LOG_COLUMNS = [
   column('dayLdg', 'Day ldg', 'count'), column('nightLdg', 'Night ldg', 'count'),
-  column('approaches', 'Appr', 'count'), column('total', 'Total'), column('night', 'Night'),
+  column('approaches', 'Appr', 'count'), column('total', 'Total'), column('sim', 'Sim device'), column('night', 'Night'),
   column('xc', 'Cross-country'), column('actInst', 'Actual inst'), column('simInst', 'Sim inst'),
-  column('dual', 'Instr received'), column('given', 'Instr given'), column('pic', 'PIC'), column('sic', 'SIC'),
+  column('dual', 'Instr recd'), column('given', 'Instr given'), column('pic', 'PIC'), column('sic', 'SIC'),
   column('solo', 'Solo'),
 ];
 
 const dateOf = flight => String(flight.date ?? '');
+const inSimulator = book => {
+  const ids = new Set(book.aircraft.filter(a => isSimulator(a)).map(a => a.id));
+  return flight => ids.has(flight.aircraftId);
+};
 
 // The flight list's order, turned round: date, then change time, then the order of the book.
 const oldestFirst = (a, b) => dateOf(a).localeCompare(dateOf(b)) || Date.parse(a.updated) - Date.parse(b.updated);
 
-export function remarksText(flight, names) {
+export function remarksText(flight, names, sim = false) {
   const people = ids => [...new Set(ids ?? [])].map(id => names.get(id) || id).join('; ');
   const part = (label, text) => text && `${label}: ${text}.`;
   return [
     // These two first, so that cutting long remarks never loses them.
     !isFlight(flight) && 'Correction.',
+    sim && 'Simulator, not flight time.',
     flight.safety > 0 && `Safety pilot ${hours(flight.safety)}.`,
     part('Instr', people(flight.instructorIds)),
     part('Stu', people(flight.studentIds)),
@@ -65,7 +70,7 @@ const add = (a, b) => Object.fromEntries(Object.keys(a).map(key => [key, a[key] 
 
 // The rows one flight takes: one, and more if its remarks need them, but never more than a page.
 function flightRows(flight, book, names) {
-  const lines = wrapText(remarksText(flight, names), REMARK_CHARS);
+  const lines = wrapText(remarksText(flight, names, inSimulator(book)(flight)), REMARK_CHARS);
   const most = ROWS_PER_PAGE * LINES_PER_ROW;
   const cut = lines.length > most;
   if (cut) {
@@ -121,7 +126,7 @@ export function logbookData(book, { from, to } = {}) {
   return {
     reversed: false,
     pages,
-    count: shown.filter(isFlight).length,
+    count: shown.filter(f => isFlight(f) && !inSimulator(book)(f)).length,
     undated,
     // The flights before From too: they are in the amount forwarded.
     xcUnknownLegs: totals(book, [...before, ...shown], { prior: false }).xcUnknownLegs,
@@ -191,7 +196,8 @@ export function tripReport(book, filter = {}, sort = 'flown') {
   };
   const groups = new Map();
   let skipped = 0;
-  for (const flight of filterFlights(book, filter).filter(isFlight)) {
+  const sim = inSimulator(book);
+  for (const flight of filterFlights(book, filter).filter(f => isFlight(f) && !sim(f))) {
     const from = airport(flight.from);
     const to = airport(flight.to);
     if (!from || !to) {

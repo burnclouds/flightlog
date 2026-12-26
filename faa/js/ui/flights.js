@@ -42,7 +42,7 @@ const factGroup = ({ title, facts, closed }) => (closed
   ? el('details', { class: 'fact-group' }, el('summary', {}, title), factList(facts))
   : el('section', { class: 'fact-group' }, el('h3', {}, title), factList(facts)));
 
-function row(ctx, flight, { unknown, figure, tails }) {
+function row(ctx, flight, { unknown, figure, tails, sims }) {
   const tail = tails.get(flight.aircraftId) ?? 'Unknown aircraft';
   const route = `${flight.from || '?'} to ${flight.to || '?'}`;
   const title = `${dateText(flight.date)}, ${tail}, ${route}`;
@@ -54,6 +54,7 @@ function row(ctx, flight, { unknown, figure, tails }) {
       el('span', { class: 'row-route' }, route),
       el('span', { class: 'row-tail' }, tail,
         figure && figure.kind === 'hours' && figure.key !== 'total' && ` · ${figure.label}`,
+        sims.has(flight.aircraftId) && ' · Simulator',
         !isFlight(flight) && ' · Correction'),
       unknown && el('span', { class: 'row-flag' }, '! Unknown airport')),
     more);
@@ -84,6 +85,7 @@ export function render(root, ctx, params) {
   const { book } = ctx;
   const figure = FIGURES.find(f => f.key === params.figure);
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
+  const sims = new Set(book.aircraft.filter(a => a.category === 'SIM').map(a => a.id));
   const results = el('div', { class: 'results' });
   const heading = el('summary', {}, 'Filter');
 
@@ -98,7 +100,8 @@ export function render(root, ctx, params) {
     results.replaceChildren(...[
       el('p', { class: 'count', role: 'status' },
         `${counted} ${counted === 1 ? 'flight' : 'flights'}${filtered ? ' matching the filter' : ''}, `
-        + `${hours(list.totals.total)} h total time`),
+        + `${hours(list.totals.total)} h total time`
+        + (list.totals.sim ? `, and ${hours(list.totals.sim)} h simulator time (not flight time)` : '')),
       el('dl', { class: 'sums' }, [...SHOWN.slice(1), ['landings', 'Landings']].map(([key, label]) => el('div', {},
         el('dt', {}, label),
         el('dd', { 'data-sum': key }, key === 'landings' ? String(list.totals[key]) : hours(list.totals[key]))))),
@@ -106,7 +109,7 @@ export function render(root, ctx, params) {
         + 'experience, which has no flights to list.'),
       n === 0 && el('p', {}, filtered ? 'No flight matches this filter.' : 'No flights yet. Use New flight to add one.'),
       el('ul', { class: 'rows' }, list.flights.slice(0, limit).map(flight => row(ctx, flight, {
-        unknown: list.unknown.has(flight.id), figure, tails,
+        unknown: list.unknown.has(flight.id), figure, tails, sims,
       }))),
       n > limit && el('button', {
         type: 'button', class: 'button more', 'data-action': 'show-more',

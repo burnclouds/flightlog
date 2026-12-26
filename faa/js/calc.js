@@ -27,11 +27,16 @@ export function distanceNm(a, b) {
   return 2 * EARTH_RADIUS_NM * Math.asin(Math.sqrt(h));
 }
 
-const findAircraft = (book, id) => book.aircraft.find(a => a.id === id);
+export const findAircraft = (book, id) => book.aircraft.find(a => a.id === id);
+
+export const isSimulator = aircraft => aircraft?.category === 'SIM';
+// A session recorded only as simulator time has no total; never both.
+const simHours = entry => entry.total || (Number.isFinite(entry.simTime) ? entry.simTime : 0);
 
 // The hours of one entry that depend on its aircraft. An unknown aircraft has none.
 function byAircraft(entry, aircraft) {
-  const hours = entry.total ?? 0;
+  const sim = isSimulator(aircraft);
+  const hours = sim ? 0 : entry.total ?? 0;
   const when = condition => (condition ? hours : 0);
   return {
     sel: when(aircraft?.category === 'SEL'),
@@ -39,7 +44,7 @@ function byAircraft(entry, aircraft) {
     ses: when(aircraft?.category === 'SES'),
     mes: when(aircraft?.category === 'MES'),
     rotor: when(aircraft?.category === 'ROTO'),
-    sim: when(aircraft?.category === 'SIM'),
+    sim: sim ? simHours(entry) : 0,
     rg: when(aircraft?.rg),
     hp: when(aircraft?.hp),
     tw: when(aircraft?.tw),
@@ -50,11 +55,14 @@ export function derive(flight, book) {
   const from = findAirport(book.airports, flight.from);
   const to = findAirport(book.airports, flight.to);
   const distance = from && to ? distanceNm(from, to) : null;
+  const aircraft = findAircraft(book, flight.aircraftId);
+  // A simulator session goes nowhere: no cross-country, and no airport to wait on.
+  const sim = isSimulator(aircraft);
   return {
     distance,
-    xc: distance > XC_MINIMUM_NM ? flight.total : 0,
-    xcUnknown: distance === null,
-    ...byAircraft(flight, findAircraft(book, flight.aircraftId)),
+    xc: !sim && distance > XC_MINIMUM_NM ? flight.total : 0,
+    xcUnknown: !sim && distance === null,
+    ...byAircraft(flight, aircraft),
   };
 }
 
@@ -103,34 +111,38 @@ function soloHours(entry, aircraft) {
 // What flights and prior experience have in common: hours that need no date, route or landing.
 function addHours(acc, entry, aircraft) {
   const { total = 0, night = 0, dual = 0, pic = 0, actInst = 0, simInst = 0 } = entry;
-  acc.add('total', total);
-  acc.add('night', night);
-  acc.add('day', total);
-  acc.add('day', -night);
+  // Not flight time (14 CFR 1.1): only the training and instrument figures, and the simulator's own.
+  const device = isSimulator(aircraft);
   acc.add('dual', dual);
-  acc.add('solo', soloHours(entry, aircraft));
-  acc.add('pic', pic);
-  acc.add('sic', entry.sic);
-  acc.add('safety', entry.safety);
   acc.add('given', entry.cfi);
   acc.add('actInst', actInst);
   acc.add('simInst', simInst);
   acc.add('instrument', actInst);
   acc.add('instrument', simInst);
+  for (const [key, hours] of Object.entries(byAircraft(entry, aircraft))) acc.add(key, hours);
+  if (device) return;
+  acc.add('total', total);
+  acc.add('night', night);
+  acc.add('day', total);
+  acc.add('day', -night);
+  acc.add('solo', soloHours(entry, aircraft));
+  acc.add('pic', pic);
+  acc.add('sic', entry.sic);
+  acc.add('safety', entry.safety);
   acc.add('nightDual', Math.min(night, dual));
   acc.add('nightPic', Math.min(night, pic));
-  for (const [key, hours] of Object.entries(byAircraft(entry, aircraft))) acc.add(key, hours);
 }
 
 function addFlight(acc, flight, book) {
   const aircraft = findAircraft(book, flight.aircraftId);
   addHours(acc, flight, aircraft);
+  acc.add('approaches', flight.approaches);
+  if (isSimulator(findAircraft(book, flight.aircraftId))) return;
   acc.add('flights', isFlight(flight) ? 1 : 0);
   acc.add('dayLdg', flight.dayLdg);
   acc.add('nightLdg', flight.nightLdg);
   acc.add('landings', flight.dayLdg);
   acc.add('landings', flight.nightLdg);
-  acc.add('approaches', flight.approaches);
   if (flight.pic > 0) acc.add('nightLdgPic', flight.nightLdg);
 
   const { xc, xcUnknown } = derive(flight, book);
@@ -167,6 +179,6 @@ export function report8710(book) {
   const device = totalsFor(['SIM']);
   return {
     airplanes: Object.fromEntries(AIRPLANE_KEYS.map(key => [key, airplanes[key]])),
-    device: { total: device.total, simInst: device.simInst },
+    device: { total: device.sim, simInst: device.simInst },
   };
 }

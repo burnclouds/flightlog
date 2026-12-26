@@ -18,9 +18,19 @@ export const HOURS = {
 export const COUNTS = {
   dayLdg: 'Day landings', nightLdg: 'Night landings', nightFullStop: 'Night full stops', approaches: 'Approaches',
 };
-// Yes, no, or not recorded: currency reads these three differently.
+// Stored as yes, no, or not recorded. How they count is in model.js.
 const ANSWERS = ['holding', 'tracking'];
 const PEOPLE = Object.keys(ROLES);
+
+// The holding box: ticked only by a yes. `answer` is 'yes', 'no' or ''.
+export const holdingTicked = answer => answer === 'yes';
+
+// The answer once the box is pressed. `before` is what the flight opened with: unticking where that was no
+// answer records none.
+export function holdingPressed(ticked, before) {
+  if (ticked) return 'yes';
+  return before === '' ? '' : 'no';
+}
 
 export const code = text => String(text ?? '').replace(/\s+/g, '').toUpperCase();
 const squash = text => String(text ?? '').trim().replace(/\s+/g, ' ');

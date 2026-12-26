@@ -2,7 +2,7 @@
 // Nothing is reported as current unless the recorded data shows it, given the assumptions about
 // landings that the details state. Prior experience is never read: it has no dates to count from.
 
-import { isFlight } from './model.js';
+import { isFlight, holdingDone, trackingDone } from './model.js';
 
 const DAY_MS = 86400000;
 const EXPIRING_DAYS = 30;
@@ -13,8 +13,8 @@ const AIRPLANES = ['SEL', 'MEL', 'SES', 'MES'];
 const ASSUMED = ' Assumes each logged landing was a takeoff and landing flown by you as sole manipulator.';
 const ASSUMED_NIGHT = `${ASSUMED} Every night landing is taken as a full stop within the FAA night period, `
   + 'unless fewer are recorded as full stops.';
-// Where instrument experience may count toward airplane currency. A simulator counts only if it is
-// an approved device, which is not recorded, so it never proves currency.
+// Where instrument experience may count toward airplane currency. A simulator counts (14 CFR
+// 61.57(c)(2)); that it is an approved device is not recorded, so the detail says it must be.
 const INSTRUMENT = [...AIRPLANES, 'SIM'];
 
 const parts = date => date.split('-').map(Number);
@@ -112,13 +112,10 @@ function passengerItems(flown, today) {
 }
 
 // The last day of instrument currency given only what happened up to asOf, or null if never met.
-// With assume, unrecorded holding and
-// tracking are taken as done, and every simulator as approved.
-function instrumentUntil(events, asOf, assume) {
-  const past = events.filter(e => e.date <= asOf && (assume || !e.device));
-  const done = value => value === true || (assume && !recorded(value));
-  const holding = past.find(e => done(e.holding));
-  const tracking = past.find(e => done(e.tracking));
+function instrumentUntil(events, asOf) {
+  const past = events.filter(e => e.date <= asOf);
+  const holding = past.find(e => e.holding);
+  const tracking = past.find(e => e.tracking);
   let approaches = 0;
   let sixth = null;
   for (const e of past) {
@@ -134,12 +131,9 @@ function instrumentUntil(events, asOf, assume) {
 
 // The first lapse of more than 6 calendar months that no IPC has cleared, or else the last cleared one,
 // or null. Only an IPC restores currency after such a lapse. A gap before the pilot was first current
-// is not a lapse.
-// With assume, history is read as generously as possible, so that a lapse found is one the data really
-// shows. Without it, only the first currency is read that way and later currency must be proven, so
-// that a lapse found is one the data cannot rule out. confirmed is a date on which the pilot says they
-// were current: it ends any lapse before it.
-function longLapse(events, { ipcDate, today, assume, confirmed = '' }) {
+// is not a lapse. confirmed is a date on which the pilot says they were current: it ends any lapse
+// before it.
+function longLapse(events, { ipcDate, today, confirmed = '' }) {
   let currentTo = '';
   let lapse = null;
   // Oldest first, ending with today, which closes a gap that is still open.
@@ -151,7 +145,7 @@ function longLapse(events, { ipcDate, today, assume, confirmed = '' }) {
       const atLeast = endOfMonth(confirmed, 0);
       if (atLeast > currentTo) currentTo = atLeast;
     }
-    const until = instrumentUntil(events, date, assume || !currentTo);
+    const until = instrumentUntil(events, date);
     const open = lapse && !(ipcDate >= lapse.ipcFrom);
     if (!open && currentTo && date > endOfMonth(currentTo, 6)) {
       lapse = { after: currentTo, ipcFrom: addDays(endOfMonth(currentTo, 6), 1) };
@@ -161,44 +155,47 @@ function longLapse(events, { ipcDate, today, assume, confirmed = '' }) {
   return lapse && !(ipcDate >= lapse.ipcFrom) ? lapse : null;
 }
 
+const DEVICE_NOTE = ' This relies on simulator sessions: each device must be an FAA-approved FFS, FTD or ATD '
+  + 'for the airplane category.';
+
+const HOLDING_NOTE = ' Holding counts only on flights where Holding done is ticked.';
+
+function judgeInstrument(events, ipcDate, confirmed, today) {
+  const key = 'instrument';
+  const label = 'Instrument';
+  const rule = '6 approaches, holding and tracking in 6 calendar months, or an IPC. Tracking is counted for '
+    + 'any flight with an approach or a hold.' + HOLDING_NOTE + ' '
+    + 'Assumes no lapse before the first recorded currency.';
+  const lapse = longLapse(events, { ipcDate, today, confirmed });
+  if (lapse) {
+    return item(key, label, 'ipc', null, `Currency lapsed after ${lapse.after}, and an IPC has been required `
+      + `since ${lapse.ipcFrom}. Entering the IPC date in the profile clears this.${HOLDING_NOTE}`);
+  }
+  const until = instrumentUntil(events, today);
+  if (until >= today) return dated(key, label, until, today, rule);
+
+  // The six month ends before this month: currency on any of them means no IPC is needed yet.
+  const monthEnds = [1, 2, 3, 4, 5, 6].map(back => endOfMonth(today, -back));
+  const lapsed = monthEnds.map(end => [end, instrumentUntil(events, end)]).find(([end, last]) => last >= end)?.[1];
+  if (lapsed) return item(key, label, 'expired', lapsed, `Lapsed. Currency can still be regained without an IPC.${HOLDING_NOTE}`);
+  return item(key, label, 'ipc', null, `Not current for more than 6 calendar months: an IPC is needed.${HOLDING_NOTE}`);
+}
+
 function instrumentItem(flown, ipcDate, confirmed, today) {
   const events = flown.filter(({ aircraft }) => INSTRUMENT.includes(aircraft?.category))
-    .map(({ flight: { date, approaches, holding, tracking }, aircraft }) => (
-      { date, approaches, holding, tracking, device: aircraft.category === 'SIM' }
-    ));
+    .map(({ flight, aircraft }) => ({
+      date: flight.date, approaches: flight.approaches, holding: holdingDone(flight), tracking: trackingDone(flight),
+      device: aircraft.category === 'SIM',
+    }));
   if (ipcDate) {
     events.push({ date: ipcDate, approaches: APPROACHES_NEEDED, holding: true, tracking: true });
   }
   events.sort((a, b) => b.date.localeCompare(a.date));
 
-  const key = 'instrument';
-  const label = 'Instrument';
-  const rule = '6 approaches, holding and tracking in 6 calendar months, or an IPC. '
-    + 'Assumes no lapse before the first recorded currency.';
-  const lapse = longLapse(events, { ipcDate, today, assume: true });
-  if (lapse) {
-    return item(key, label, 'ipc', null, `Currency lapsed after ${lapse.after}, and an IPC has been required `
-      + `since ${lapse.ipcFrom}. Entering the IPC date in the profile clears this.`);
-  }
-  const doubt = longLapse(events, { ipcDate, today, assume: false, confirmed });
-  if (doubt) {
-    return unknown(key, label, `Currency cannot be proven to have continued after ${doubt.after}: holding or `
-      + 'tracking is not recorded, or simulator experience was needed. An IPC is required if it did lapse. '
-      + 'In the profile, enter an IPC date, or confirm a date on which you were instrument current.');
-  }
-  const proven = instrumentUntil(events, today, false);
-  if (proven >= today) return dated(key, label, proven, today, rule);
-  const unrecorded = 'Holding, tracking or simulator approval is not recorded on some flights.';
-  if (instrumentUntil(events, today, true) >= today) return unknown(key, label, unrecorded);
-
-  // The six month ends before this month: currency on any of them means no IPC is needed yet.
-  const monthEnds = [1, 2, 3, 4, 5, 6].map(back => endOfMonth(today, -back));
-  const currentAt = assume => monthEnds.map(end => [end, instrumentUntil(events, end, assume)])
-    .find(([end, until]) => until >= end)?.[1];
-  const lapsed = currentAt(false);
-  if (lapsed) return item(key, label, 'expired', lapsed, 'Lapsed. Currency can still be regained without an IPC.');
-  if (currentAt(true)) return unknown(key, label, unrecorded);
-  return item(key, label, 'ipc', null, 'Not current for more than 6 calendar months: an IPC is needed.');
+  const judged = judgeInstrument(events, ipcDate, confirmed, today);
+  const aloft = judgeInstrument(events.filter(e => !e.device), ipcDate, confirmed, today);
+  if (judged.status === aloft.status && judged.until === aloft.until) return judged;
+  return { ...judged, detail: judged.detail + DEVICE_NOTE };
 }
 
 // A date that records something done, so it cannot be in the future.
