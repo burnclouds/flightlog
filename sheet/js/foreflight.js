@@ -3,7 +3,7 @@
 // The layout is from a third-party synthetic sample and is not yet checked against ForeFlight.
 
 import { csvLines, recordsOf, writeCsv } from './csv.js';
-import { derive, soloHours, FULL_TIME } from './calc.js';
+import { derive, soloHours, findAircraft, FULL_TIME } from './calc.js';
 import { FLIGHT_FIELDS, IMPORT_SOURCES } from './fields.js';
 import { hoursCell, sameAirport } from './garmin.js';
 import {
@@ -428,7 +428,7 @@ function unlikeCells({ row }, flight, book) {
     else if (column === 'TotalTime') figure(column, flight.total);
     else if (column === 'AllLandings') figure(column, (flight.dayLdg ?? 0) + (flight.nightLdg ?? 0));
     else if (column === 'Solo') {
-      figure(column, soloHours(flight), { kind: 'calculated' });
+      figure(column, soloHours(flight, findAircraft(book, flight.aircraftId)), { kind: 'calculated' });
     } else if (column === 'CrossCountry') figure(column, xcUnknown ? undefined : xc, { kind: 'calculated' });
     else if (column === 'Date') see.text(column, flight.date, { isSame: (a, b) => a.trim() === b });
     else if (column === 'AircraftID') see.tail(column, written(book.aircraft.find(a => a.id === flight.aircraftId)?.tail));
@@ -894,9 +894,12 @@ function flightRow(book, record, names, tail) {
   const { xc, xcUnknown } = derive(flight, book);
   const worked = (column, value) => put(column, value ? hoursCell(value) : blank(was(column)) ? '' : '0.00',
     old => isNumber(old) && Math.abs(Number(old) - value) <= 1e-9);
-  worked('Solo', soloHours(flight));
-  if (flight.solo > 0 && Math.abs(flight.solo - soloHours(flight)) > 1e-9) {
-    leave(labelOf('solo'), plain(flight.solo), 'Solo is sent as your logbook counts it, not as typed.');
+  const plane = findAircraft(book, flight.aircraftId);
+  const solo = soloHours(flight, plane);
+  worked('Solo', solo);
+  if (flight.solo > 0 && Math.abs(flight.solo - solo) > 1e-9) {
+    leave(labelOf('solo'), plain(flight.solo), plane?.category === 'SIM' ? 'A simulator counts no solo time.'
+      : 'Solo is sent as your logbook counts it, not as typed.');
   }
   if (xcUnknown) {
     row.CrossCountry = '';

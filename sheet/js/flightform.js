@@ -54,11 +54,12 @@ export function rolesOverTotal({ total, dual, sic, safety }) {
 }
 
 // The warning where a typed solo is not counted as typed, else ''.
-export function soloWarning({ solo, total, dual, cfi, sic, safety, correction }) {
+export function soloWarning({ solo, total, dual, cfi, sic, safety, correction, simulator }) {
   const hours = [solo, total, dual, cfi, sic, safety].map(text => (text.trim() === '' ? 0 : parseHours(text)));
   if (hours.includes(null)) return '';
   const [typed, all, received, given, second, safe] = hours;
   if (!(typed > 0)) return '';
+  if (simulator) return 'The solo typed is not counted, because a simulator counts no solo time.';
   if (received > 0 && !correction) return 'Solo is not counted on a flight with instruction received.';
   if (!(given > 0)) return 'The solo typed is not counted, because there is no instruction given.';
   const cap = soloCap({ total: all, dual: received, sic: second, safety: safe });

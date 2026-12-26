@@ -1,7 +1,7 @@
 // Garmin's logbook entries file, turned into flights, and flights turned into files for Garmin.
 // No DOM or storage.
 
-import { derive, airborne, soloHours, FULL_TIME } from './calc.js';
+import { derive, airborne, soloHours, findAircraft, FULL_TIME } from './calc.js';
 import { records, writeCsv } from './csv.js';
 import { FLIGHT_FIELDS, IMPORT_SOURCES } from './fields.js';
 import { code } from './flightform.js';
@@ -194,7 +194,7 @@ export function readEntries(text) {
 function calculated(flight, book) {
   const { distance, xc, xcUnknown } = derive(flight, book);
   const figures = {
-    'Solo Duration': soloHours(flight), 'Cross Country Duration': xcUnknown ? null : xc,
+    'Solo Duration': soloHours(flight, findAircraft(book, flight.aircraftId)), 'Cross Country Duration': xcUnknown ? null : xc,
     'Flight Duration': airborne(flight),
   };
   return { distance, figures };
@@ -469,6 +469,14 @@ function originalOf(flight) {
 const sameAircraft = (book, flight, original) => (
   !!original && !blank(written(original.row['Aircraft ID']))
   && aircraftFor(original.row['Aircraft ID'].trim(), book.aircraft) === flight.aircraftId);
+
+// Whether the flight is on a simulator where the aircraft Garmin's cell names is not, or the other way round.
+// An aircraft that cannot be told counts as no simulator.
+const movedSimulator = (book, flight, original) => {
+  const theirs = written(original?.row['Aircraft ID']).trim();
+  const isSim = id => findAircraft(book, id)?.category === 'SIM';
+  return isSim(flight.aircraftId) !== isSim(theirs && aircraftFor(theirs, book.aircraft));
+};
 
 // Garmin ties an entry to its type by this text, so both files must write it alike.
 const typeOf = (book, flight, original) => {
@@ -802,6 +810,7 @@ function entryRow(book, { flight, bad }, names) {
   const { distance, figures } = calculated(flight, book);
   const sameInputs = beside ? {} : {
     'Solo Duration': sameTotal && untouched('dual', 'cfi', 'sic') && !(flight.safety > 0)
+      && !movedSimulator(book, flight, original)
       // A typed solo that was changed. A flight brought in before it could be typed has none.
       && (!(flight.cfi > 0) || flight.solo === undefined || flight.solo === Number(cell('Solo Duration'))),
     'Cross Country Duration': sameTotal && sameRoute,
@@ -839,7 +848,8 @@ function entryRow(book, { flight, bad }, names) {
   }
 
   if (flight.solo > 0 && (row['Solo Duration'] === '' || differs('Solo Duration', row['Solo Duration'], flight.solo))) {
-    leave(labelOf('solo'), plain(flight.solo), 'Solo is sent as your logbook counts it, not as typed.');
+    leave(labelOf('solo'), plain(flight.solo), findAircraft(book, flight.aircraftId)?.category === 'SIM'
+      ? 'A simulator counts no solo time.' : 'Solo is sent as your logbook counts it, not as typed.');
   }
 
   // Worked out only for a flight that did not come from Garmin, and when nothing was recorded.

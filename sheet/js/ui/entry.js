@@ -169,11 +169,15 @@ function build(ctx, id, original) {
     if (aircraft.value !== NEW) {
       lastAircraft = aircraft.value;
       fillAircraft(lastAircraft);
+      showSoloTime();
       return;
     }
     aircraft.value = lastAircraft;
     const record = await askAircraft(known('aircraft'));
-    if (!record) return;
+    if (!record) {
+      showSoloTime();
+      return;
+    }
     if (record.existing) {
       // Chosen first, so that the form counts as used and is not rebuilt under the edit.
       lastAircraft = record.existing.id;
@@ -697,7 +701,8 @@ function build(ctx, id, original) {
   const showSoloTime = () => {
     const { solo: typed, total, dual, cfi, sic, safety } = controls;
     const text = soloWarning({ solo: typed.value, total: total.value, dual: dual.value, cfi: cfi.value,
-      sic: sic.value, safety: safety.value, correction: correction.checked });
+      sic: sic.value, safety: safety.value, correction: correction.checked,
+      simulator: known('aircraft').find(a => a.id === controls.aircraftId.value)?.category === 'SIM' });
     if (text === soloTime.textContent) return;
     soloTime.replaceChildren(...text ? [el('p', {}, text)] : []);
   };

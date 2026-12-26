@@ -28,7 +28,7 @@ export function distanceNm(a, b) {
   return 2 * EARTH_RADIUS_NM * Math.asin(Math.sqrt(h));
 }
 
-const findAircraft = (book, id) => book.aircraft.find(a => a.id === id);
+export const findAircraft = (book, id) => book.aircraft.find(a => a.id === id);
 
 // The hours of one entry that depend on its aircraft. An unknown aircraft has none.
 function byAircraft(entry, aircraft) {
@@ -102,11 +102,12 @@ const clearHours = hours => Math.max(0, Math.round(hours * 1e9) / 1e9);
 // flight, instruction received. The rounding clears binary residue, as in 1.1 - 0.7 - 0.4.
 export const soloCap = ({ total = 0, dual = 0, sic = 0, safety = 0 }) => clearHours(total - dual - sic - safety);
 
-// A flight with instruction received has no solo. One giving instruction has what the pilot typed in `solo`, since
+// A simulator (category SIM) counts no solo, whatever is typed. A flight with instruction received has none. One giving instruction has what the pilot typed in `solo`, since
 // the logbook cannot tell whether the student was licensed. Any other flight's is total less SIC and safety pilot
 // time. An entry that is not one flight (prior experience, or a correction) has the instruction received taken off
 // instead, and uses a typed `solo` if it gives instruction, else has that taken off too. Never below zero.
-export function soloHours(entry, single = isFlight(entry)) {
+export function soloHours(entry, aircraft, single = isFlight(entry)) {
+  if (aircraft?.category === 'SIM') return 0;
   const { dual = 0, cfi = 0, solo } = entry;
   if (single && dual > 0) return 0;
   const cap = soloCap(entry);
@@ -123,7 +124,7 @@ function addHours(acc, entry, aircraft, single) {
   acc.add('day', total);
   acc.add('day', -night);
   acc.add('dual', dual);
-  acc.add('solo', soloHours(entry, single));
+  acc.add('solo', soloHours(entry, aircraft, single));
   acc.add('pic', pic);
   acc.add('sic', entry.sic);
   acc.add('safety', entry.safety);
@@ -152,7 +153,7 @@ function addFlight(acc, flight, book) {
   acc.add('xc', xc);
   // Each role adds its own hours, not the whole flight.
   if (isXc) {
-    const solo = soloHours(flight);
+    const solo = soloHours(flight, findAircraft(book, flight.aircraftId));
     acc.add('xcDual', flight.dual);
     acc.add('xcSolo', solo);
     acc.add('xcPic', flight.pic);

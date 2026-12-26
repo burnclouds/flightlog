@@ -312,13 +312,17 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     const { total = 0, night = 0, dual = 0, sic = 0, safety = 0 } = hours;
     if (!unreadable.has('Total') && dual + sic + safety > total + TOLERANCE) {
       // With instruction received or given, solo does not come from these times.
+      // Nor on a simulator, which counts none anyway.
+      const noSoloFromThis = !(hours.cfi > 0) && planes.get(tail)?.category !== 'SIM';
       note(dual > 0 ? 'Instruction received, SIC and safety pilot time add up to more than total.'
-        : `SIC and safety pilot time add up to more than total${hours.cfi > 0 ? '.' : ', so no solo time is counted.'}`);
+        : `SIC and safety pilot time add up to more than total${noSoloFromThis ? ', so no solo time is counted.' : '.'}`);
     }
     if (flight.solo !== undefined && !unreadable.has('Total')) {
-      const counted = soloHours(flight);
+      const plane = planes.get(tail);
+      const counted = soloHours(flight, plane);
       if (Math.abs(counted - flight.solo) > TOLERANCE) {
-        note(`Solo ${flight.solo} is kept but not counted as typed: this flight counts ${counted} hours of solo.`);
+        note(plane?.category === 'SIM' ? `Solo ${flight.solo} is kept but not counted: a simulator counts no solo time.`
+          : `Solo ${flight.solo} is kept but not counted as typed: this flight counts ${counted} hours of solo.`);
       }
     }
     if (counts.nightLdg > 0 && night === 0 && !unreadable.has('Night')) note('Night landings with no night time.');
@@ -339,7 +343,9 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     people: stamped([...people.values()]), flights,
   };
   // A flight giving instruction has only the solo typed on it, here or later in the app.
-  const noSolo = flights.filter(f => f.cfi > 0 && !(f.dual > 0) && f.solo === undefined && soloCap(f) > 0);
+  const simulators = new Set([...planes.values()].filter(p => p.category === 'SIM').map(p => p.id));
+  const noSolo = flights.filter(f => f.cfi > 0 && !(f.dual > 0) && f.solo === undefined && soloCap(f) > 0
+    && !simulators.has(f.aircraftId));
   const noSoloHours = noSolo.reduce((sum, f) => sum + f.total, 0).toFixed(1);
 
   return {

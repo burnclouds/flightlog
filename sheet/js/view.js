@@ -1,6 +1,6 @@
 // What the screens show, worked out from the book. No DOM or storage.
 
-import { totals, report8710, derive, airborne, soloHours } from './calc.js';
+import { totals, report8710, derive, airborne, soloHours, findAircraft } from './calc.js';
 import { entriesHeld } from './keep.js';
 import { nextUpdated, possibleDuplicates, same as alike, withCodeMarks } from './merge.js';
 import { IMPORT_SOURCES } from './fields.js';
@@ -562,7 +562,7 @@ export function detailFacts(flight, book, zone = 'UTC') {
         // As the edit form has it: off the sheet, a 0 in a core hours box only means nothing was entered.
         // A typed solo is shown only where it is not what is counted.
         if (key === 'solo' && Number.isFinite(flight.solo)
-          && !(flight.solo > 0 && Math.abs(flight.solo - soloHours(flight)) > 1e-9)) return [];
+          && !(flight.solo > 0 && Math.abs(flight.solo - soloHours(flight, findAircraft(book, flight.aircraftId))) > 1e-9)) return [];
         const unentered = flight[key] === 0 && Object.hasOwn(HOURS, key) && !fromSheet(flight);
         return recorded(flight[key]) && !unentered ? facts(key, flight[key], book, shownZone) : [];
       }),
