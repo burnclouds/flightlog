@@ -1,7 +1,10 @@
 // Merging two copies of one logbook. Pure functions: inputs are never changed.
-// Records are taken whole, never combined field by field.
+// Records are taken whole, but for links to a service's entries and other codes of airports: see keep.js.
 
-import { LISTS, findAirport, kForm } from './model.js';
+import { codeId, joiner, same } from './keep.js';
+import { LISTS, findAirport, withoutK } from './model.js';
+
+export { same };
 
 const RECORD_LISTS = LISTS.filter(list => list !== 'deleted');
 
@@ -11,14 +14,6 @@ const DUPLICATE_HOURS = 0.2 + 1e-9;
 const isNewer = (a, b) => Date.parse(a.updated) > Date.parse(b.updated);
 
 const isBlank = book => LISTS.every(list => book[list].length === 0) && Date.parse(book.pilot.updated) === 0;
-
-// Same value, whatever the key order. A missing key differs from any value.
-export function same(a, b) {
-  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return a === b;
-  const keys = Object.keys(a);
-  return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length
-    && keys.every(key => Object.hasOwn(b, key) && same(a[key], b[key]));
-}
 
 // Changed at the same moment but not alike, so neither is known to be the right one.
 const conflicting = (a, b) => Date.parse(a.updated) === Date.parse(b.updated)
@@ -40,6 +35,42 @@ function newest(base, incoming) {
   return byId;
 }
 
+// The same for the `deleted` list, whose records may say more than that something is gone. Of two that say
+// different things at one moment the same one is taken from both sides: with `removed` or `hidden`, the one with false.
+function newestMarks(base, incoming) {
+  const byId = newest(base, incoming);
+  for (const record of [...base, ...incoming]) {
+    const current = byId.get(record.id);
+    if (Date.parse(record.updated) === Date.parse(current.updated) && !same(record, current)
+      && JSON.stringify(record) < JSON.stringify(current)) byId.set(record.id, record);
+  }
+  return byId;
+}
+
+// The `deleted` list with a record that a link or a code was taken out, or was put in. See keep.js. `after` is a time
+// that it must be later than.
+export function withMark(deleted, id, removed, now, after) {
+  const old = deleted.find(d => d.id === id);
+  const late = [old?.updated, after].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  return [...deleted.filter(d => d.id !== id), { id, updated: nextUpdated(late, now), removed }];
+}
+
+// `next`, an edit of `book`, with a record of each other code that the edit put in or took out. Without it the next
+// merge would bring back a code taken out.
+export function withCodeMarks(book, next, now = new Date()) {
+  const had = new Map(book.airports.map(a => [a.id, a]));
+  const listed = airport => (Array.isArray(airport?.aliases) ? airport.aliases : []);
+  let { deleted } = next;
+  for (const airport of next.airports) {
+    const old = had.get(airport.id);
+    if (old === airport) continue;
+    const [before, after] = [listed(old), listed(airport)];
+    for (const code of before.filter(one => !after.includes(one))) deleted = withMark(deleted, codeId(airport.id, code), true, now, old?.updated);
+    for (const code of after.filter(one => !before.includes(one))) deleted = withMark(deleted, codeId(airport.id, code), false, now, old?.updated);
+  }
+  return deleted === next.deleted ? next : { ...next, deleted };
+}
+
 // A repeated ID would silently lose one of the records.
 function checkUniqueIds(book) {
   for (const list of RECORD_LISTS) {
@@ -57,6 +88,7 @@ export function withOptions({ app, schema, bookId, options: own, ...rest }, { op
   return { app, schema, bookId, ...(options !== undefined && { options }), ...rest };
 }
 
+// `stripped` is what a removal took out of a record changed after it: see keep.js.
 export function merge(base, incoming) {
   const adopt = isBlank(base);
   if (base.bookId !== incoming.bookId && !adopt) {
@@ -65,10 +97,12 @@ export function merge(base, incoming) {
   checkUniqueIds(base);
   checkUniqueIds(incoming);
 
-  const deletions = newest(base.deleted, incoming.deleted);
+  const deletions = newestMarks(base.deleted, incoming.deleted);
+  const join = joiner(deletions);
   const revived = new Set();
   const replaced = [];
   const conflicts = [];
+  const stripped = new Map();
   let added = 0;
   let removed = 0;
 
@@ -84,17 +118,26 @@ export function merge(base, incoming) {
     const before = new Map(base[list].map(record => [record.id, record]));
     const theirs = new Map(incoming[list].map(record => [record.id, record]));
     book[list] = [];
-    for (const record of newest(base[list], incoming[list]).values()) {
-      const deletion = deletions.get(record.id);
-      const old = before.get(record.id);
-      if (deletion && !isNewer(record, deletion)) {
+    for (const winner of newest(base[list], incoming[list]).values()) {
+      const deletion = deletions.get(winner.id);
+      const old = before.get(winner.id);
+      if (deletion && !isNewer(winner, deletion)) {
         if (old) removed += 1;
         continue;
       }
-      if (deletion) revived.add(record.id);
+      if (deletion) revived.add(winner.id);
+      const other = old && (old === winner ? theirs.get(winner.id) : old);
+      const tied = !!other && Date.parse(other.updated) === Date.parse(winner.updated);
+      const record = join(list, winner, other, tied);
+      const incomingOne = theirs.get(winner.id);
+      const had = old ? join.stripped(list, old) : [];
+      // With one change time, what only the other copy has was taken out of this one by an earlier merge, and told then.
+      const has = incomingOne && !tied ? join.stripped(list, incomingOne) : [];
+      for (const one of [...has, ...had]) stripped.set(one.mark, one);
       if (!old) added += 1;
       else if (old !== record) replaced.push({ id: record.id });
-      else if (theirs.has(record.id) && conflicting(old, theirs.get(record.id))) conflicts.push({ id: record.id });
+      // What is kept of both is no conflict.
+      if (tied && conflicting(record, join(list, other, winner, true))) conflicts.push({ id: record.id });
       book[list].push(record);
     }
   }
@@ -102,7 +145,7 @@ export function merge(base, incoming) {
 
   // The options are the base logbook's, unless it is blank and the other is not.
   const owner = adopt && !isBlank(incoming) ? incoming : base;
-  return { book: structuredClone(withOptions(book, owner)), added, replaced, removed, conflicts };
+  return { book: structuredClone(withOptions(book, owner)), added, replaced, removed, conflicts, stripped: [...stripped.values()] };
 }
 
 // `now` is a Date or an ISO time.
@@ -120,10 +163,13 @@ export function remove(book, id, now) {
 
 // One name for one airport, however it was typed: the book's code, or without the K.
 const airportName = (code, airports) => (
-  findAirport(airports, code)?.code ?? (code?.length === 4 ? kForm(code) ?? code : code));
+  findAirport(airports, code)?.code ?? withoutK(airports, code));
 
 export function possibleDuplicates(flights, airports = []) {
-  const same = (a, b) => airportName(a, airports) === airportName(b, airports);
+  // Each code is looked up once: every pair of flights is compared.
+  const names = new Map(flights.flatMap(f => [f.from, f.to]).map(code => [code, null]));
+  for (const code of names.keys()) names.set(code, airportName(code, airports));
+  const same = (a, b) => names.get(a) === names.get(b);
   const sameLeg = (a, b) => a.date === b.date && a.aircraftId === b.aircraftId
     && same(a.from, b.from) && same(a.to, b.to);
   const pairs = [];

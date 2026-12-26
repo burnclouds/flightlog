@@ -1,4 +1,5 @@
-// Totals and FAA 8710 figures, defined as the owner's spreadsheet defines them.
+// Totals and FAA 8710 figures, defined as the owner's spreadsheet defines them, except for solo and the
+// cross-country role figures. Those are defined as Classic defines them, but see soloHours for flights with instruction.
 // Hours stay at full precision; rounding is for display only.
 
 import { findAirport, isFlight } from './model.js';
@@ -50,9 +51,11 @@ export function derive(flight, book) {
   const from = findAirport(book.airports, flight.from);
   const to = findAirport(book.airports, flight.to);
   const distance = from && to ? distanceNm(from, to) : null;
+  const isXc = distance !== null && distance > XC_MINIMUM_NM;
   return {
     distance,
-    xc: distance > XC_MINIMUM_NM ? flight.total : 0,
+    isXc,
+    xc: isXc ? flight.total ?? 0 : 0,
     xcUnknown: distance === null,
     ...byAircraft(flight, findAircraft(book, flight.aircraftId)),
   };
@@ -93,16 +96,34 @@ function sums(keys) {
   };
 }
 
+const clearHours = hours => Math.max(0, Math.round(hours * 1e9) / 1e9);
+
+// The most solo that a typed figure can count for: total less SIC, safety pilot and, on an entry that is not one
+// flight, instruction received. The rounding clears binary residue, as in 1.1 - 0.7 - 0.4.
+export const soloCap = ({ total = 0, dual = 0, sic = 0, safety = 0 }) => clearHours(total - dual - sic - safety);
+
+// A flight with instruction received has no solo. One giving instruction has what the pilot typed in `solo`, since
+// the logbook cannot tell whether the student was licensed. Any other flight's is total less SIC and safety pilot
+// time. An entry that is not one flight (prior experience, or a correction) has the instruction received taken off
+// instead, and uses a typed `solo` if it gives instruction, else has that taken off too. Never below zero.
+export function soloHours(entry, single = isFlight(entry)) {
+  const { dual = 0, cfi = 0, solo } = entry;
+  if (single && dual > 0) return 0;
+  const cap = soloCap(entry);
+  if (!(cfi > 0)) return cap;
+  if (solo === undefined) return single ? 0 : clearHours(cap - cfi);
+  return Math.min(solo, cap);
+}
+
 // What flights and prior experience have in common: hours that need no date, route or landing.
-function addHours(acc, entry, aircraft) {
+function addHours(acc, entry, aircraft, single) {
   const { total = 0, night = 0, dual = 0, pic = 0, actInst = 0, simInst = 0 } = entry;
   acc.add('total', total);
   acc.add('night', night);
   acc.add('day', total);
   acc.add('day', -night);
   acc.add('dual', dual);
-  acc.add('solo', total);
-  acc.add('solo', -dual);
+  acc.add('solo', soloHours(entry, single));
   acc.add('pic', pic);
   acc.add('sic', entry.sic);
   acc.add('safety', entry.safety);
@@ -117,7 +138,7 @@ function addHours(acc, entry, aircraft) {
 }
 
 function addFlight(acc, flight, book) {
-  addHours(acc, flight, findAircraft(book, flight.aircraftId));
+  addHours(acc, flight, findAircraft(book, flight.aircraftId), isFlight(flight));
   acc.add('flights', isFlight(flight) ? 1 : 0);
   acc.add('dayLdg', flight.dayLdg);
   acc.add('nightLdg', flight.nightLdg);
@@ -126,16 +147,19 @@ function addFlight(acc, flight, book) {
   acc.add('approaches', flight.approaches);
   if (flight.pic > 0) acc.add('nightLdgPic', flight.nightLdg);
 
-  const { xc, xcUnknown } = derive(flight, book);
+  const { isXc, xc, xcUnknown } = derive(flight, book);
   if (xcUnknown) acc.add('xcUnknownLegs', 1);
   acc.add('xc', xc);
-  // A blank cell is not a zero: the sheet's formulas skip it.
-  if (flight.dual > 0) acc.add('xcDual', xc);
-  if (flight.dual === 0) acc.add('xcSolo', xc);
-  if (flight.pic > 0) acc.add('xcPic', xc);
-  if (flight.pic === 0) {
-    if (flight.dual > 0) acc.add('xcDualNonPic', xc);
-    if (flight.dual === 0) acc.add('xcSoloNonPic', xc);
+  // Each role adds its own hours, not the whole flight.
+  if (isXc) {
+    const solo = soloHours(flight);
+    acc.add('xcDual', flight.dual);
+    acc.add('xcSolo', solo);
+    acc.add('xcPic', flight.pic);
+    if (!flight.pic) {
+      acc.add('xcDualNonPic', flight.dual);
+      acc.add('xcSoloNonPic', solo);
+    }
   }
 }
 
@@ -143,7 +167,7 @@ export function totals(book, flights = book.flights, { prior = true } = {}) {
   const acc = sums(TOTAL_KEYS);
   for (const flight of flights) addFlight(acc, flight, book);
   if (prior) {
-    for (const entry of book.prior) addHours(acc, entry, findAircraft(book, entry.aircraftId));
+    for (const entry of book.prior) addHours(acc, entry, findAircraft(book, entry.aircraftId), false);
   }
   return acc.result();
 }

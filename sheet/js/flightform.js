@@ -3,13 +3,17 @@
 // flight keeps its full precision, and its blank hour fields stay absent.
 
 import {
-  newFlight, defaultsFor, parseHours, problemList, findAirport, oddPosition, isFlight, effectiveRoles, ROLES,
+  newFlight, defaultsFor, parseHours, problemList, findAirport, isUS, oddPosition, isFlight, effectiveRoles, ROLES,
 } from './model.js';
-import { nextUpdated, possibleDuplicates } from './merge.js';
+import { distanceNm, soloCap } from './calc.js';
+import { typedText } from './labels.js';
+import { findListed } from './airports.js';
+import { nextUpdated, possibleDuplicates, withCodeMarks } from './merge.js';
+import { IMPORT_SOURCES } from './fields.js';
 
 export const HOURS = {
   total: 'Total', pic: 'PIC', night: 'Night', actInst: 'Actual instrument', simInst: 'Simulated instrument',
-  dual: 'Instruction received', cfi: 'Instruction given', sic: 'SIC', safety: 'Hours as safety pilot',
+  dual: 'Instruction received', cfi: 'Instruction given', solo: 'Solo (with a student)', sic: 'SIC', safety: 'Hours as safety pilot',
 };
 export const COUNTS = {
   dayLdg: 'Day landings', nightLdg: 'Night landings', nightFullStop: 'Night full stops', approaches: 'Approaches',
@@ -27,6 +31,41 @@ export const fromSheet = flight => !!flight?.id?.startsWith('gs:');
 export const nightWithoutTime = ({ nightLdg, night }) => (
   Number(nightLdg) > 0 && (night.trim() === '' || parseHours(night) === 0));
 
+// Where night landings are raised on an imported flight whose full stops are blank, and so would all count as full
+// stops: how many the stored flight has. Otherwise null. `original` is null for a new flight.
+export function nightRaisedFrom(original, { nightLdg, nightFullStop }) {
+  const imported = Object.entries(IMPORT_SOURCES).some(([id, { rowKey }]) => (
+    original?.imported?.[id] || original?.imported?.[rowKey]));
+  const text = nightLdg.trim();
+  const had = original?.nightLdg ?? 0;
+  return imported && nightFullStop.trim() === '' && /^\d{1,3}$/.test(text) && Number(text) > had ? had : null;
+}
+
+// The warning where instruction received, SIC and safety pilot time together are more than the total, else ''.
+// A blank counts as 0. Hours that cannot be read are refused on saving instead.
+export function rolesOverTotal({ total, dual, sic, safety }) {
+  const hours = [total, dual, sic, safety].map(text => (text.trim() === '' ? 0 : parseHours(text)));
+  if (hours.includes(null)) return '';
+  const clear = n => Math.round(n * 1e9) / 1e9;
+  const [all, ...roles] = hours;
+  const sum = clear(roles.reduce((a, b) => a + b));
+  return sum > clear(all) ? `Instruction received, SIC and safety pilot time add up to ${sum}, `
+    + `which is more than the total of ${clear(all)}. Check these times.` : '';
+}
+
+// The warning where a typed solo is not counted as typed, else ''.
+export function soloWarning({ solo, total, dual, cfi, sic, safety, correction }) {
+  const hours = [solo, total, dual, cfi, sic, safety].map(text => (text.trim() === '' ? 0 : parseHours(text)));
+  if (hours.includes(null)) return '';
+  const [typed, all, received, given, second, safe] = hours;
+  if (!(typed > 0)) return '';
+  if (received > 0 && !correction) return 'Solo is not counted on a flight with instruction received.';
+  if (!(given > 0)) return 'The solo typed is not counted, because there is no instruction given.';
+  const cap = soloCap({ total: all, dual: received, sic: second, safety: safe });
+  return typed > cap ? `Solo of ${typed} is more than the total less SIC and safety pilot time`
+    + `${received > 0 ? ' and instruction received' : ''}, which is ${cap}. Only ${cap} is counted.` : '';
+}
+
 export function formValues(flight) {
   const values = {
     date: flight.date ?? '', aircraftId: flight.aircraftId ?? '', from: flight.from ?? '', to: flight.to ?? '',
@@ -36,7 +75,8 @@ export function formValues(flight) {
   const blankZero = !fromSheet(flight);
   for (const key of Object.keys(HOURS)) {
     const n = flight[key];
-    values[key] = n === undefined || (n === 0 && blankZero) ? '' : String(n);
+    // A stored solo of 0 was typed.
+    values[key] = n === undefined || (n === 0 && blankZero && key !== 'solo') ? '' : String(n);
   }
   for (const key of Object.keys(COUNTS)) values[key] = String(flight[key] ?? '');
   for (const key of ANSWERS) values[key] = flight[key] === true ? 'yes' : flight[key] === false ? 'no' : '';
@@ -70,6 +110,14 @@ export function readForm(values, start, original) {
   for (const [key, label] of Object.entries(HOURS)) {
     if (!changed(key)) continue;
     const text = values[key].trim();
+    if (text === '' && key === 'solo') {
+      // Not stored where nothing was typed. Cleared, it is 0, but on an entry that would subtract instead, or on
+      // a sheet flight, it is taken away.
+      if (original?.solo === undefined) continue;
+      if (values.correction || fromSheet(original)) unset.push(key);
+      else patch[key] = 0;
+      continue;
+    }
     if (text === '') {
       // Total is never left out; flightProblems refuses the zero.
       if (fromSheet(original) && key !== 'total') unset.push(key);
@@ -165,17 +213,70 @@ function coordinate(text, limit) {
   return Number(value);
 }
 
-export function makeAirport({ code: entered, name, state, lat, lon }, airports = []) {
+// The other codes of an airport as its box shows them. What a file holds that is no code is left out, and kept.
+const shownCode = alias => (typeof alias === 'string' && !/[,;]/.test(alias) ? code(alias) : '');
+export const aliasText = aliases => (Array.isArray(aliases) ? aliases : []).map(shownCode).filter(Boolean).join(', ');
+
+// Why `aliases` cannot be other codes of `record`, or null: one of them, not in `had`, already finds another
+// airport. Between US airports the K form counts, as MRT and KMRT are one code. MAN abroad and KMAN are two.
+export function codesTaken(airports, record, aliases, had = []) {
+  const others = airports.filter(a => a.id !== record.id);
+  for (const alias of aliases.filter(one => !had.includes(one))) {
+    const other = findAirport(others, alias);
+    const itself = other && (other.code === alias || other.aliases?.includes(alias));
+    if (itself || (other && isUS(record))) return `${alias} is already a code of ${nameOf(other)}.`;
+  }
+  return null;
+}
+
+const nameOf = airport => [airport.code, airport.name].filter(Boolean).join(', ');
+// Further apart than this, two positions are not of one airport.
+const SAME_PLACE_NM = 5;
+
+// What the pilot should know before `added` become other codes of `record`, or null: the public list has one for
+// another airport, or flights already logged under one would become flights of this airport.
+function codesQuery(record, added, airports, { list = [], flights = [] } = {}) {
+  const others = airports.filter(a => a.id !== record.id);
+  const bare = { ...record, aliases: record.aliases.filter(alias => !added.includes(alias)) };
+  const said = added.flatMap(alias => {
+    const listed = findListed(list, alias);
+    const known = listed && distanceNm(listed, record) > SAME_PLACE_NM
+      ? [`${alias} is also ${nameOf(listed)}, in the US airport list.`] : [];
+    const coded = { ...bare, aliases: [...bare.aliases, alias] };
+    const moved = flights.filter(f => [f.from, f.to].some(one => (
+      findAirport([...others, coded], one) === coded && findAirport([...others, bare], one) !== bare))).length;
+    return moved ? [...known, `${moved} ${moved === 1 ? 'flight has' : 'flights have'} ${alias} already, and will count as ${record.code}.`] : known;
+  });
+  return said.join(' ') || null;
+}
+const bothOf = (...texts) => texts.filter(Boolean).join(' ') || null;
+
+// The box of other codes of `record` as {aliases}, or {problem}.
+function readAliases(text, record, airports) {
+  const own = record.code;
+  const had = Array.isArray(record.aliases) ? record.aliases : [];
+  const typed = [...new Set(String(text ?? '').split(/[\s,;]+/).map(code).filter(Boolean))];
+  const kept = had.filter(alias => !shownCode(alias) || typed.includes(shownCode(alias)));
+  const added = typed.filter(one => !had.some(alias => shownCode(alias) === one));
+  const bad = added.find(one => !/^[A-Z0-9-]+$/.test(one));
+  if (bad) return { problem: `Other codes: “${bad}” is not a code. Use letters and digits, with a comma between codes.` };
+  if (added.includes(own)) return { problem: `Other codes: ${own} is this airport’s own code. Leave it out.` };
+  const taken = codesTaken(airports, record, added);
+  return taken ? { problem: `Other codes: ${taken}` } : { aliases: [...kept, ...added] };
+}
+
+export function makeAirport({ code: entered, name, state, lat, lon, aliases }, airports = [], context) {
   const id = code(entered);
   if (!id) return { problem: 'Enter the airport code.' };
   const have = findAirport(airports, id);
   if (have) return { problem: `${have.code} is already in your logbook.`, existing: have };
   const place = position(lat, lon);
   if (place.problem) return place;
-  const record = {
-    id: `ap:${id}`, code: id, name: squash(name), state: code(state), ...place, aliases: [],
-  };
-  const confirm = oddPosition(record);
+  const bare = { id: `ap:${id}`, code: id, name: squash(name), state: code(state), ...place, aliases: [] };
+  const others = readAliases(aliases, bare, airports);
+  if (others.problem) return others;
+  const record = { ...bare, ...others };
+  const confirm = bothOf(oddPosition(record), codesQuery(record, record.aliases, airports, context));
   return { record, ...(confirm && { confirm }) };
 }
 
@@ -190,7 +291,9 @@ function position(lat, lon) {
 // Edits of a record already there. Each returns {values, confirm} holding only what was changed, so
 // that the rest keeps its full precision, or {problem}. The code or tail number is not editable. An
 // aircraft edit also returns `unset`, the details to take away.
-export function airportEdit(record, { name, state, lat, lon, start }) {
+// `airports` are those that another code must not already find. `context` is {list, flights}, the public list and the
+// flights that another code is looked for in, here and in makeAirport.
+export function airportEdit(record, { name, state, lat, lon, aliases, start }, airports = [], context) {
   const values = {};
   if (name !== start?.name && squash(name) !== squash(record.name)) values.name = squash(name);
   if (code(state) !== code(record.state)) values.state = code(state);
@@ -200,8 +303,15 @@ export function airportEdit(record, { name, state, lat, lon, start }) {
     if (place.problem) return place;
     for (const [key] of moved) values[key] = place[key];
   }
+  if (aliases !== undefined) {
+    const others = readAliases(aliases, { ...record, ...values }, airports);
+    if (others.problem) return others;
+    if (!same(others.aliases, record.aliases ?? [])) values.aliases = others.aliases;
+  }
   const touched = moved.length || 'state' in values;
-  return { values, confirm: touched ? oddPosition({ ...record, ...values }) : null };
+  const next = { ...record, ...values };
+  const added = (values.aliases ?? []).filter(alias => !(record.aliases ?? []).includes(alias));
+  return { values, confirm: bothOf(touched && oddPosition(next), added.length && codesQuery(next, added, airports, context)) };
 }
 
 // `start.model` is what the model box held: a box drops line breaks, which is no change by the pilot.
@@ -318,9 +428,9 @@ function missing(book, flight, added) {
 }
 
 // What was typed for a record: not what the app fills in, nor a box left empty or unticked.
-const UNTYPED = new Set(['id', 'source', 'updated', 'tail', 'code', 'aliases']);
+const UNTYPED = new Set(['id', 'source', 'updated', 'tail', 'code']);
 const typedIn = record => Object.entries(record).filter(([key, value]) => (
-  !UNTYPED.has(key) && value !== '' && !(['rg', 'hp', 'tw'].includes(key) && value === false)));
+  !UNTYPED.has(key) && value !== '' && !(key === 'aliases' && !value.length) && !(['rg', 'hp', 'tw'].includes(key) && value === false)));
 
 // What saveFlight with these would not store of the waiting aircraft and airports, as [{name, held,
 // fields: [[key, value]]}]. `held` is true where the book already has the record, which is kept as it
@@ -372,10 +482,15 @@ function promoted(book, flight, pending) {
   });
 }
 
-// The edit for ctx.commit that adds one airport, or null if the book already has it.
+// The edit for ctx.commit that adds one airport, or null if the book already has it. Refused if another airport has
+// got one of its other codes since it was typed.
 export function addAirport(book, record, now = new Date()) {
   if (book.airports.some(a => a.id === record.id) || findAirport(book.airports, record.code)) return null;
-  return { ...book, airports: [...book.airports, stamp(book, record, undefined, now)] };
+  const taken = codesTaken(book.airports, record, record.aliases ?? []);
+  if (taken) {
+    throw new Error(`${taken} Not saved for ${record.code}: ${typedIn(record).map(one => typedText(...one)).join('; ')}.`);
+  }
+  return withCodeMarks(book, { ...book, airports: [...book.airports, stamp(book, record, undefined, now)] }, now);
 }
 
 // The edit for ctx.commit: the book with the flight and its new records, or null if nothing changes.
@@ -392,6 +507,10 @@ export function saveFlight(book, { id, isNew, patch, unset, added, now = new Dat
   }
   const flight = candidate(old, { patch, unset }, id);
   const records = missing(book, flight, added);
+  for (const record of records.airports) {
+    const taken = codesTaken([...book.airports, ...records.airports], record, record.aliases ?? []);
+    if (taken) throw new Error(`${taken} Press Edit ${record.code} on the form, take it out of Other codes, and save again.`);
+  }
   records.people = records.people.map(person => withRoles(person, flight));
   const upgraded = promoted(book, flight, added.people);
   const touched = !old || Object.keys(patch).length > 0 || unset.length > 0;
@@ -411,5 +530,5 @@ export function saveFlight(book, { id, isNew, patch, unset, added, now = new Dat
     const saved = stamp(book, flight, old?.updated, now);
     next.flights = old ? book.flights.map(f => (f.id === id ? saved : f)) : [...book.flights, saved];
   }
-  return next;
+  return withCodeMarks(book, next, now);
 }

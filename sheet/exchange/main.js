@@ -6,16 +6,17 @@ import { listLoader } from '../js/airports.js';
 import { decodeText } from '../js/csv.js';
 import { matchEntries } from '../js/exchange.js';
 import {
-  acceptedText, changeText, columnLabel, duplicateChecks, edited, heldText, hoursEdit, importRows, laterView, markChanges, moreDetails,
-  notMineKeys, pendingMarks, savedText, splitChanges, summaryText, toAcceptText,
+  acceptedText, changeText, columnLabel, copiesOf, duplicateChecks, edited, flightChoices, heldText, hoursEdit, importRows, laterView,
+  linkedFlights, markChanges, moreDetails, notMineKeys, pendingMarks, savedText, splitChanges, summaryText, toAcceptText,
 } from '../js/exchangeview.js';
 import { isPhoneCopy, openBook, saveBook } from '../js/files.js';
+import { isLinked, planLinks, unlink } from '../js/links.js';
 import { isFlight, parseBook } from '../js/model.js';
 import { holdsMarks, withMarks } from '../js/notmine.js';
 import { isSample } from '../js/sample.js';
 import { SERVICES } from '../js/services.js';
 import { copyField, dialog, el, field, hours, textInput } from '../js/ui/dom.js';
-import { dateText, labelOf, shown } from '../js/view.js';
+import { dateText, labelOf, shown, strippedLines } from '../js/view.js';
 import { makeConvert } from './direct.js';
 import { makeExport } from './export.js';
 import { acceptance, alertText, differenceView, filePicker, plural, refusalBox } from './parts.js';
@@ -35,9 +36,14 @@ const state = {
   planned: null, // the logbook's book with the ticked aircraft in it
   edits: new Map(), // what the pilot typed, by entry key; only the boxes they touched
   marks: new Map(), // entry key to true for "Not mine", false for restored; not saved yet
+  links: new Map(), // entry key to the ID of the flight that the pilot says it is; not saved yet
+  unlinks: new Set(), // flights whose link in the logbook is to be undone; not saved yet
+  linkItems: new Map(), // entry key to its item in the list of links
+  plan: null, // what planLinks makes of those two
   list: [], // the public airport list
   rows: [], // on the page now
   skipped: [], // entries of this file that are not the pilot's, as the page now has it
+  hidden: 0, // how many of them were imported before
 };
 
 // The browser gives up on a server that does not answer, so that the page never waits on the list for good.
@@ -52,7 +58,7 @@ const review = el('div', {});
 // The second press of a double-click or double-tap would act on whatever has moved under it. A time and
 // not event.detail, which touch may not raise.
 const DOUBLE_PRESS = 500;
-let marksMoved = -Infinity;
+let marksMoved = -Infinity; // also by "Same flight"
 review.addEventListener('click', event => {
   if (performance.now() - marksMoved >= DOUBLE_PRESS) return;
   event.preventDefault();
@@ -61,9 +67,9 @@ review.addEventListener('click', event => {
 const problems = refusalBox();
 const summary = el('p', { class: 'count', role: 'status' });
 const accepting = acceptance({
-  ticked: () => [...tickedOffers(), ...tickedRows()].flatMap(row => row.changes),
+  ticked: () => [...tickedOffers(), ...linkItemsNow(), ...tickedRows()].flatMap(row => row.changes),
   changed: () => {
-    for (const row of [...state.offers, ...state.rows]) row.showAccepted();
+    for (const row of [...state.offers, ...linkItemsNow(), ...state.rows]) row.showAccepted();
     showSummary({ accepting: true });
   },
 });
@@ -138,6 +144,7 @@ document.getElementById('app').append(
 
 // Whether something on the page would be lost.
 const unfinished = () => tickedRows().length > 0 || tickedOffers().length > 0 || changesNow().length > 0 || state.edits.size > 0
+  || state.links.size > 0 || state.unlinks.size > 0
   || state.tails.size > 0 || [...exporters.values()].some(one => one.unfinished());
 // A conversion stays as it is when another choice is made, so it counts only for leaving the page.
 const converting = () => [...converters.values()].some(one => one.unfinished());
@@ -236,6 +243,7 @@ async function chooseBook() {
   state.tails.clear();
   accepting.clear();
   state.marks.clear();
+  clearLinks();
   outcome.replaceChildren();
   showBook(problem);
   if (phone) {
@@ -267,6 +275,13 @@ function clearEntries() {
   state.edits.clear();
   accepting.clear();
   state.marks.clear();
+  clearLinks();
+}
+
+function clearLinks() {
+  state.links.clear();
+  state.unlinks.clear();
+  state.linkItems.clear();
 }
 
 async function chooseEntries(file) {
@@ -303,10 +318,26 @@ const dropUnreadable = key => state.edits.set(key,
   Object.fromEntries(Object.entries(state.edits.get(key)).filter(([, value]) => !Number.isNaN(value))));
 const setEdit = (entry, changes) => state.edits.set(entry.key, { ...editsOf(entry), ...changes });
 
+const linksNow = () => state.entries.filter(entry => state.links.has(entry.key))
+  .map(entry => ({ entry, flightId: state.links.get(entry.key), copies: copiesOf(entry, state.entries), entries: state.entries }));
+const choicesFor = (entry, flagged) => flightChoices(entry, flagged, unlink(state.opened.book, state.unlinks, service.id),
+  new Set([...state.links].filter(([key]) => key !== entry.key).map(([, id]) => id)), state.entries);
+// The flight that "Same flight" starts with, or none while the one beside the entry is given to another.
+function firstChoice(entry, flagged) {
+  if ([...state.links].some(([key, id]) => key !== entry.key && id === flagged)) return null;
+  return choicesFor(entry, flagged)[0]?.id ?? null;
+}
+const linkItemsNow = () => [...state.linkItems.values()];
+
+// Against the logbook as it would be with the links made, so that no other entry is offered their flights.
 const currentRows = () => {
-  const { book } = state.opened;
+  state.plan = planLinks(state.opened.book, linksNow(), state.unlinks, service);
+  const { book } = state.plan;
   const entries = state.entries.map(entry => edited(entry, editsOf(entry)));
-  return importRows(state.entries, matchEntries(entries, book, notMineKeys(state.entries, book, state.marks)), book);
+  const { rows, skipped } = importRows(state.entries, matchEntries(entries, book, notMineKeys(state.entries, book, state.marks)), book);
+  const open = rows.filter(({ entry }) => !state.links.has(entry.key));
+  const others = skipped.filter(entry => !state.links.has(entry.key));
+  return { rows: open, skipped: others, hidden: entries.length - open.length - others.length - state.links.size };
 };
 
 let building = 0;
@@ -336,6 +367,7 @@ async function drawList(turn) {
   state.offers = [];
   state.planned = state.opened?.book ?? null;
   state.skipped = [];
+  state.linkItems.clear();
   problems.clear();
   showSummary();
   if (!state.opened || !state.entries) {
@@ -348,41 +380,50 @@ async function drawList(turn) {
   state.list = list;
   for (const key of state.edits.keys()) dropUnreadable(key);
   state.marks = pendingMarks(state.marks, state.entries, state.opened.book);
+  // The logbook may have been read again, with other flights in it.
+  const flights = new Map(state.opened.book.flights.map(f => [f.id, f]));
+  const keys = new Set(state.entries.map(({ key }) => key));
+  for (const [key, id] of state.links) if (!keys.has(key) || !flights.has(id)) state.links.delete(key);
+  for (const id of state.unlinks) if (!isLinked(flights.get(id), service.id)) state.unlinks.delete(id);
   const offers = service.aircraftOffers?.(state.aircraft, state.opened.book) ?? [];
   state.offers = offers.filter(offer => !offer.known).map(makeOffer);
   const { rows, hidden, skipped } = currentRows();
   state.rows = rows.map(makeRow);
   state.skipped = skipped;
+  state.hidden = hidden;
   review.replaceChildren(...[
-    count,
-    hidden > 0 && el('p', {}, `${plural(hidden, 'more was', 'more were')} imported before and ${hidden === 1 ? 'is' : 'are'} not listed.`),
-    ...laterCorrections(),
+    count, hiddenCount, pendingLinks, later,
     !list.length && el('p', { class: 'warning' }, 'The public airport list could not be loaded, so any airport your '
       + 'logbook does not have is marked as unknown and will not be added to it. Choose a file again to retry.'),
     ...aircraftLists(offers.filter(offer => offer.known)),
     !state.opened.book.aircraft.length && !state.offers.length && el('p', { class: 'warning' },
       'Your logbook has no aircraft. Add them in Flightlog and save it before importing.'),
-    notMine, aircraftForTicked(), imports,
+    savedLinks, notMine, aircraftForTicked(), imports,
   ].filter(Boolean));
   notMine.open = false;
+  savedLinks.open = false;
   showRows();
+  showLinks();
   showSummary();
 }
 
 // What the service's file now has otherwise for flights imported before. Only shown: the pilot corrects a flight
 // in the app.
 function laterCorrections() {
-  const { corrected, unsure, missing, unchecked } = laterView(state.entries, state.opened.book, service);
+  const { corrected, unsure, missing, unchecked } = laterView(state.entries, state.plan.book, service);
   const values = corrected.reduce((sum, { changes }) => sum + changes.length, 0);
-  const valuesOf = list => el('ul', { class: 'later' }, list.map(({ flight, changes }) => el('li', {},
-    el('p', {}, el('strong', {}, flightText(flight))),
+  const valuesOf = list => el('ul', { class: 'later' }, list.map(({ flight, entry, changes }) => el('li', {},
+    el('div', { class: 'import-head' }, el('p', {}, el('strong', {}, flightText(flight))),
+      firstChoice(entry, flight.id) !== null
+        && sameFlightButton(() => setLink(entry, firstChoice(entry, flight.id)), entryText(entry))),
     changes.map(c => el('p', {}, `${columnLabel(c.column)}: ${changeText(c, 'at import', 'now')}`)))));
   const listOf = flights => el('ul', { class: 'later' }, flights.map(flight => el('li', {}, flightText(flight))));
   return [
     corrected.length > 0 && el('details', { open: true, 'data-later': 'corrected' },
       el('summary', {}, `Later corrections in ${service.name}: ${plural(values, 'value')} on ${plural(corrected.length, 'flight')} `
         + 'imported before'),
-      el('p', { class: 'note' }, `Your logbook is not changed. If ${service.name} is right, correct the flight in Flightlog.`),
+      el('p', { class: 'note' }, `Your logbook is not changed. If ${service.name} is right, correct the flight in Flightlog. `
+        + `“Same flight” keeps ${service.name}’s new values beside your flight, so that they are not listed again.`),
       valuesOf(corrected)),
     unsure.length > 0 && el('details', { open: true, 'data-later': 'unsure' },
       el('summary', {}, `${plural(unsure.length, 'flight')} imported before may have another entry in this file`),
@@ -401,6 +442,13 @@ function laterCorrections() {
 }
 
 const count = el('p', {});
+const hiddenCount = el('p', {});
+const later = el('div', {});
+const pendingList = el('ul', { class: 'imports' });
+const pendingLinks = el('section', { 'data-links': 'new' }, el('h3', {}, 'Same flight as one you have'), pendingList);
+const savedCount = el('summary', {});
+const savedList = el('ul', { class: 'not-mine' });
+const savedLinks = el('details', { 'data-links': 'saved' }, savedCount, savedList);
 const imports = el('ul', { class: 'imports' });
 const notMineCount = el('summary', {});
 const notMineList = el('ul', { class: 'not-mine' });
@@ -411,13 +459,16 @@ function showRows() {
   const { rows, skipped } = state;
   const unsaved = new Set(changesNow().map(({ entry }) => entry));
   count.textContent = `${plural(rows.length, 'entry', 'entries')} not yet in your logbook.`;
+  hiddenCount.hidden = !state.hidden;
+  hiddenCount.textContent = `${plural(state.hidden, 'more was', 'more were')} imported or matched before and ${
+    state.hidden === 1 ? 'is' : 'are'} not listed.`;
   imports.replaceChildren(...rows.map(row => row.node));
   imports.hidden = !rows.length;
   review.querySelector('.picker').hidden = !rows.length;
   notMine.hidden = !skipped.length;
   notMineCount.textContent = `${plural(skipped.length, 'entry', 'entries')} marked as not yours`;
   notMineList.replaceChildren(...skipped.map(entry => {
-    const text = `${dateText(entry.date)}, ${entry.from || '?'}–${entry.to || '?'}, ${hours(entry.total)} h`;
+    const text = entryText(entry);
     return el('li', {},
       el('span', {}, [text, entry.tail].filter(Boolean).join(', '), unsaved.has(entry) && ' (not saved yet)'),
       el('button', {
@@ -433,21 +484,129 @@ function setNotMine(entry, value) {
   const { scrollX, scrollY } = window;
   state.marks = pendingMarks(new Map(state.marks).set(entry.key, value), state.entries, state.opened.book);
   if (!value && state.edits.has(entry.key)) dropUnreadable(entry.key);
-  problems.clear();
-  const old = new Map(state.rows.map(row => [row.entry, row]));
-  const { rows, skipped } = currentRows();
-  // A row put back is made anew, so it is never ticked.
-  state.rows = rows.map(data => old.get(data.entry) ?? makeRow(data));
-  state.skipped = skipped;
-  compareAgain();
-  showRows();
-  showSummary();
+  listAgain();
   // The button pressed is gone. Never to another "Not mine", which a key held down would press too.
   const next = value ? state.rows[Math.min(at, state.rows.length - 1)] : state.rows.find(row => row.entry === entry);
   (next ? next.node.querySelector('input') : notMineCount).focus({ preventScroll: true });
   // Some browsers scroll along with a row that moves.
   window.scrollTo(scrollX, scrollY);
   marksMoved = performance.now();
+}
+
+// After an entry was taken out of the list or put back.
+function listAgain() {
+  problems.clear();
+  const old = new Map(state.rows.map(row => [row.entry, row]));
+  const { rows, skipped, hidden } = currentRows();
+  // A row put back is made anew, so it is never ticked.
+  state.rows = rows.map(data => old.get(data.entry) ?? makeRow(data));
+  state.skipped = skipped;
+  state.hidden = hidden;
+  compareAgain();
+  showRows();
+  showLinks();
+  showSummary();
+}
+
+// "Same flight": an entry goes with a flight that is in the logbook.
+
+const entryText = entry => `${dateText(entry.date)}, ${entry.from || '?'}–${entry.to || '?'}, ${hours(entry.total)} h`;
+const sameFlightButton = (onclick, name) => el('button', {
+  type: 'button', class: 'button', 'data-action': 'same-flight', 'aria-label': `Same flight: ${name}`, onclick,
+}, 'Same flight');
+
+// `flightId` is the flight it is, or null to take that back.
+function setLink(entry, flightId) {
+  const { scrollX, scrollY } = window;
+  if (flightId === null) {
+    state.links.delete(entry.key);
+    if (state.edits.has(entry.key)) dropUnreadable(entry.key);
+  } else state.links.set(entry.key, flightId);
+  listAgain();
+  if (flightId !== null) {
+    // Which flight it is, and what differs, is for the pilot to look at now.
+    state.linkItems.get(entry.key).select.focus();
+  } else {
+    (state.rows.find(row => row.entry === entry)?.node.querySelector('input:not(:disabled), button') ?? addButton).focus({ preventScroll: true });
+    window.scrollTo(scrollX, scrollY);
+  }
+  marksMoved = performance.now();
+}
+
+function setUnlink(id, value) {
+  const { scrollX, scrollY } = window;
+  if (value) state.unlinks.add(id);
+  else state.unlinks.delete(id);
+  listAgain();
+  savedList.querySelector(`[data-flight="${CSS.escape(id)}"] button`)?.focus({ preventScroll: true });
+  window.scrollTo(scrollX, scrollY);
+  marksMoved = performance.now();
+}
+
+function makeLink(entry) {
+  // The flight it is listed with stays the first choice, whatever is chosen after.
+  const flagged = state.links.get(entry.key);
+  const differences = differenceView({ accepting, name: () => entryText(entry), text: change => changeText(change, service.name) });
+  const wrong = el('div', {});
+  const select = el('select', {
+    name: 'same-flight', autocomplete: 'off',
+    onchange: () => {
+      state.links.set(entry.key, select.value);
+      listAgain();
+    },
+  });
+  const item = {
+    changes: [], select,
+    showAccepted: () => differences.show(item.changes),
+    show() {
+      const choices = choicesFor(entry, flagged);
+      select.replaceChildren(...choices.map(flight => el('option', { value: flight.id },
+        flightText(flight) + (flight.has ? ` (has an entry from ${service.name})` : ''))));
+      select.value = state.links.get(entry.key);
+      item.changes = state.plan.changes.get(entry.key) ?? [];
+      wrong.replaceChildren(...(state.plan.problems.get(entry.key) ?? []).map(text => el('p', { class: 'warning' }, text)));
+      item.showAccepted();
+    },
+  };
+  item.node = el('li', { 'data-link': entry.key },
+    el('div', { class: 'import-head' }, el('strong', {}, entryText(entry)),
+      el('button', {
+        type: 'button', class: 'button', 'data-action': 'undo-link', 'aria-label': `Undo: ${entryText(entry)}`, onclick: () => setLink(entry, null),
+      }, 'Undo')),
+    entry.tail && el('p', { class: 'note' }, `${service.name}’s aircraft: ${entry.tail}`),
+    field('Your flight', select),
+    el('p', { class: 'note' }, `Not saved yet. No flight is added. ${service.name}’s original values are kept with your flight, and `
+      + 'nothing else of it changes.'),
+    wrong, differences.nodes);
+  return item;
+}
+
+function showLinks() {
+  for (const key of state.linkItems.keys()) if (!state.links.has(key)) state.linkItems.delete(key);
+  for (const { entry } of linksNow()) if (!state.linkItems.has(entry.key)) state.linkItems.set(entry.key, makeLink(entry));
+  // One that stays is not taken out of the page, which would lose the keyboard its place.
+  const nodes = linkItemsNow().map(item => item.node);
+  for (const node of [...pendingList.children]) if (!nodes.includes(node)) node.remove();
+  for (const node of nodes) if (!node.parentNode) pendingList.append(node);
+  for (const item of linkItemsNow()) item.show();
+  pendingLinks.hidden = !nodes.length;
+
+  later.replaceChildren(...laterCorrections().filter(Boolean));
+
+  const saved = linkedFlights(state.opened.book, service);
+  savedLinks.hidden = !saved.length;
+  savedCount.textContent = `${plural(saved.length, 'flight')} matched to an entry from ${service.name}`;
+  savedList.replaceChildren(...saved.map(flight => {
+    const undone = state.unlinks.has(flight.id);
+    const { theirs } = flight;
+    return el('li', { 'data-flight': flight.id },
+      el('span', {}, flightText(flight), theirs && `. ${service.name}: ${dateText(theirs.date)}, ${theirs.route}, ${hours(theirs.total)} h`,
+        undone && ' (undone, not saved yet)'),
+      el('button', {
+        type: 'button', class: 'button', 'data-action': 'unlink', 'aria-label': `${undone ? 'Keep' : 'Undo'}: ${flightText(flight)}`,
+        onclick: () => setUnlink(flight.id, !undone),
+      }, undone ? 'Keep' : 'Undo'));
+  }));
 }
 
 // Aircraft
@@ -582,6 +741,8 @@ function makeRow(data) {
   const notMineButton = el('button', {
     type: 'button', class: 'button', 'data-action': 'not-mine', onclick: () => setNotMine(entry, true),
   }, 'Not mine');
+  // Only beside a flight that the entry may be.
+  const sameButton = sameFlightButton(() => setLink(entry, firstChoice(entry, row.partner.id)), entryText(entry));
   const facts = el('dl', { class: 'facts' });
   // `attachTo` is the ID of the flight that the entry goes with, or null to add a flight.
   const row = { ...data, node: null, changes: [], checks: [], attachTo: null };
@@ -701,6 +862,7 @@ function makeRow(data) {
     const before = [row.partner?.id, row.attachable];
     Object.assign(row, { level, partner, sameDay, dayOff, attachable, standing, copies, twin });
     box.disabled = heldText(row) !== '';
+    sameButton.hidden = !partner || firstChoice(entry, partner.id) === null;
     if (!row.node || before[0] !== partner?.id || before[1] !== attachable) {
       const { attachTo } = row;
       row.attachTo = chosenFor(row);
@@ -720,7 +882,7 @@ function makeRow(data) {
   row.showMatch(data);
   row.node = el('li', { 'data-level': data.level },
     el('div', { class: 'import-head' },
-      el('label', { class: 'check' }, box, heading), notMineButton),
+      el('label', { class: 'check' }, box, heading), el('div', { class: 'head-actions' }, sameButton, notMineButton)),
     entry.tail && el('p', { class: 'note' }, `${service.name}’s aircraft: ${entry.tail}`),
     match, choice, fields,
     differences.nodes, details);
@@ -738,7 +900,9 @@ function compareAgain() {
 }
 
 const tickedRows = () => state.rows.filter(row => row.ticked);
-const changesNow = () => (state.opened ? markChanges(state, state.opened.book) : []);
+// An entry marked as not the pilot's, restored and then linked, is no row any more, but is restored all the same.
+const changesNow = () => (state.opened ? markChanges(
+  { rows: [...state.rows, ...(state.entries && state.links.size ? linksNow() : [])], skipped: state.skipped }, state.opened.book) : []);
 const countsOf = changes => {
   const marked = changes.filter(c => c.notMine).length;
   return [marked, changes.length - marked];
@@ -750,9 +914,11 @@ function showSummary({ accepting: byAccepting = false } = {}) {
   const adding = ticked.filter(row => row.attachTo === null);
   const total = adding.reduce((sum, { entry }) => sum + (editsOf(entry).total ?? entry.total), 0);
   const changes = changesNow();
-  const some = ticked.length > 0 || offers.length > 0 || changes.length > 0;
-  const waiting = accepting.pending([...offers, ...ticked].flatMap(row => row.changes)).length;
-  const others = { matched: ticked.length - adding.length, aircraft: offers.length };
+  const items = linkItemsNow();
+  const unlinked = state.unlinks.size;
+  const some = ticked.length > 0 || offers.length > 0 || changes.length > 0 || items.length > 0 || unlinked > 0;
+  const waiting = accepting.pending([...offers, ...items, ...ticked].flatMap(row => row.changes)).length;
+  const others = { matched: ticked.length - adding.length + items.length, aircraft: offers.length, unlinked };
   summary.textContent = [some ? summaryText(adding.length, total, ...countsOf(changes), others) : 'No flight is ticked.',
     waiting > 0 && toAcceptText(waiting)].filter(Boolean).join('. ');
   accepting.status.textContent = '';
@@ -800,6 +966,8 @@ async function saveChanges() {
   const ticked = tickedRows();
   const offers = tickedOffers();
   const changes = changesNow();
+  const links = linksNow();
+  const unlinks = [...state.unlinks];
   outcome.replaceChildren();
   for (const row of ticked) row.refresh();
   showSummary();
@@ -807,22 +975,23 @@ async function saveChanges() {
   // With one of them refused nothing is saved, and the rest are only there so that no flight is refused for them.
   const withAircraft = wrong.length ? state.planned : offers.length ? service.addAircraft(opened.book, offers) : opened.book;
   const adding = ticked.filter(row => row.attachTo === null);
-  const attaching = ticked.filter(row => row.attachTo !== null);
-  const { book: withFlights, problems: refused, changes: altered } = service.addEntries(withAircraft,
+  const attaching = [...links, ...ticked.filter(row => row.attachTo !== null).map(({ entry, attachTo }) => ({ entry, flightId: attachTo }))];
+  const { book: withFlights, problems: refused, changes: altered } = service.addEntries(unlink(withAircraft, unlinks, service.id),
     // Its check, which has to be accepted, says that it will be a second flight.
-    ticked.map(({ entry, attachTo, copies, standing }) => (attachTo === null
-      ? { entry, copies, edits: editsOf(entry), second: standing === 'second' } : { entry, copies, attachTo })), state.list);
+    [...links.map(({ entry, copies, entries, flightId }) => ({ entry, copies, entries, attachTo: flightId })), ...ticked.map(({ entry, attachTo, copies, standing }) => (attachTo === null
+      ? { entry, copies, edits: editsOf(entry), second: standing === 'second' } : { entry, copies, entries: state.entries, attachTo }))], state.list);
   const found = [...wrong, ...refused];
   // By the flights as they would be saved, and not by what the page shows.
   const toAccept = [...offers.flatMap(offer => offer.changes), ...adding.flatMap(row => row.checks), ...altered];
   const waiting = accepting.pending(toAccept);
-  if (waiting.length && !found.length) [...offers, ...ticked].find(row => accepting.pending(row.changes).length)?.node.scrollIntoView();
+  if (waiting.length && !found.length) [...offers, ...linkItemsNow(), ...ticked].find(row => accepting.pending(row.changes).length)?.node.scrollIntoView();
   if (problems.show('Nothing was saved.', found, waiting.length)) return;
 
   const book = withMarks(withFlights, changes);
   const added = book.flights.slice(opened.book.flights.length);
   const airports = book.airports.length - opened.book.airports.length;
-  const others = { matched: attaching.length, aircraft: offers.length };
+  const others = { matched: attaching.length, aircraft: offers.length, unlinked: unlinks.length };
+  const touched = new Set([...attaching.map(({ flightId }) => flightId), ...unlinks]);
   const different = adding.filter(row => row.level === 'different').length;
   const doubtful = adding.filter(row => row.partner).length - different;
   const accepted = splitChanges(toAccept).differences.length;
@@ -838,13 +1007,16 @@ async function saveChanges() {
       accepted > 0 && el('p', {}, `${acceptedText(accepted)}. ${service.name}’s own values are kept with each flight as well.`),
       attaching.length > 0 && el('p', {}, `${plural(attaching.length, 'flight')} you already have ${attaching.length === 1 ? 'gets' : 'get'} `
         + `${service.name}’s original values, kept beside your own. No hours and no other details are changed.`),
-      attaching.length > 0 && el('p', { class: 'warning' }, `${attaching.length === 1 ? 'That flight gets' : 'Those flights get'} a new change `
+      unlinks.length > 0 && el('p', {}, `${plural(unlinks.length, 'flight')} no longer ${unlinks.length === 1 ? 'goes' : 'go'} with an entry from `
+        + `${service.name}. ${service.name}’s values that came with the match are taken out of your logbook, and an earlier original is put `
+        + 'back. Your own values stay as they are.'),
+      touched.size > 0 && el('p', { class: 'warning' }, `${touched.size === 1 ? 'That flight gets' : 'Those flights get'} a new change `
         + 'time. An edit of one in Flightlog that is not saved in this file yet will be replaced when the file is opened there. '
         + 'If you have any, press Cancel and save them first.'),
       airports > 0 && el('p', {}, `${plural(airports, 'airport')} from the public list will be added too.`),
       changes.some(c => c.notMine) && el('p', {}, 'Entries marked as not yours are not listed again unless you '
         + 'restore them. No flight is removed.'),
-      el('p', {}, opened.handle ? `This will be written into ${opened.name}. ${attaching.length ? 'The other flights' : 'The flights'} `
+      el('p', {}, opened.handle ? `This will be written into ${opened.name}. ${touched.size ? 'The other flights' : 'The flights'} `
         + 'already in it are not changed.'
         : 'A new logbook file with this in it will be downloaded. The file you chose is not changed.'),
     ],
@@ -853,18 +1025,19 @@ async function saveChanges() {
   if (agreed !== true) return;
   // What the save does, and how to find it again in the file.
   const done = {
-    added, changes, entries: ticked.map(({ entry }) => entry), aircraft: book.aircraft.slice(opened.book.aircraft.length),
-    attached: attaching.map(({ entry, attachTo }) => ({ entry, flightId: attachTo })),
+    added, changes, entries: [...links, ...ticked].map(({ entry }) => entry), aircraft: book.aircraft.slice(opened.book.aircraft.length),
+    touched: book.flights.filter(({ id }) => touched.has(id)),
     text: savedText(added.length, ...countsOf(changes), others),
   };
   if (opened.handle) await writeOver(opened, book, done);
   else await downloadCopy(book, done);
 }
 
-const holdsDone = (book, { added, changes, aircraft, attached }) => {
+const importedText = flight => JSON.stringify(flight?.imported ?? null);
+const holdsDone = (book, { added, changes, aircraft, touched }) => {
   const held = new Map([...book.flights, ...book.aircraft].map(record => [record.id, record]));
   return [...added, ...aircraft].every(({ id }) => held.has(id)) && holdsMarks(book, changes)
-    && attached.every(({ entry, flightId }) => service.sameRow(held.get(flightId)?.imported?.[service.rowKey], entry.row));
+    && touched.every(flight => held.has(flight.id) && importedText(held.get(flight.id)) === importedText(flight));
 };
 
 async function writeOver(opened, book, done) {
@@ -885,30 +1058,33 @@ async function writeOver(opened, book, done) {
     state.opened = { ...opened, book: now };
     report('warning', 'Your logbook file has changed', el('p', {}, `${name} was saved from somewhere else after you `
       + 'chose it, so nothing was saved. The list below has been made again from the file as it is now. What you typed '
-      + 'and what you marked as not yours or restored are kept; tick the flights again.'));
+      + 'and what you marked as not yours, restored or matched are kept; tick the flights again.'));
     showBook();
     build();
     return;
   }
 
-  await saveBook(book, handle);
+  const lost = strippedLines(await saveBook(book, handle));
   written = true;
   for (const { key } of done.entries) state.edits.delete(key);
   for (const { aircraft } of tickedOffers()) state.tails.delete(aircraft);
   for (const { entry, notMine: gone } of done.changes) if (gone) state.edits.delete(entry.key);
   state.marks.clear();
+  clearLinks();
 
   // From the file itself, so that what is listed next is what it really holds.
   const saved = await readAgain(handle).catch(() => null);
   const whole = saved !== null && holdsDone(saved, done);
   state.opened = whole ? { ...opened, book: saved } : null;
+  const lostNote = lost.length ? [el('p', {}, 'Taken out again: each of these was taken out before, but was in the file on a flight or airport '
+    + 'changed after that. If you want it, put it back.'), el('ul', {}, lost.map(line => el('li', {}, line)))] : [];
   // The outcome first: making the list may wait for the airport list.
   if (whole) {
-    report('info', `Saved in ${name}: ${done.text}`, el('p', {},
-      'To bring this into Flightlog, press Open there and choose this file.'));
+    report(lost.length ? 'warning' : 'info', `Saved in ${name}: ${done.text}`, el('p', {},
+      'To bring this into Flightlog, press Open there and choose this file.'), ...lostNote);
   } else {
     report('error', 'The save could not be checked', el('p', {}, `${name} was written, but reading it back did not show `
-      + 'everything that was saved. Choose the logbook file again to see what it holds before saving anything more.'));
+      + 'everything that was saved. Choose the logbook file again to see what it holds before saving anything more.'), ...lostNote);
   }
   showBook();
   build();
@@ -923,6 +1099,7 @@ async function downloadCopy(book, done) {
   state.tails.clear();
   accepting.clear();
   state.marks.clear();
+  clearLinks();
   report('warning', 'Check the download',
     el('p', {}, `The downloaded file is your updated logbook: ${done.text}. `
       + 'The file you chose has not changed. Your browser may have named the new one something like logbook (1).json.'),

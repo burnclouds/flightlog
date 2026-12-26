@@ -10,7 +10,7 @@ import { watchForUpdate } from './update.js';
 import { discardAllDrafts } from './draft.js';
 import { createDrive, readConfig } from './drive.js';
 import { openFromDrive, saveToDrive, saveFirstToDrive, driveMemory } from './drivebook.js';
-import { describeChanges, newDuplicates, saveStatus, addNotice } from './view.js';
+import { describeChanges, strippedLines, newDuplicates, saveStatus, addNotice } from './view.js';
 import * as summary from './ui/summary.js';
 import * as form8710 from './ui/form8710.js';
 import * as entry from './ui/entry.js';
@@ -74,6 +74,13 @@ function changeList(changes, before, after) {
         el('th', { scope: 'row' }, f.label), el('td', {}, f.before), el('td', {}, f.after)))))));
 }
 
+// What was taken out of a flight or an airport that was changed after the pilot, or another device, had taken it out.
+const strippedList = lines => lines.length > 0 && el('section', { 'data-list': 'stripped' },
+  el('h3', {}, 'Taken out again'),
+  el('p', {}, 'Each of these was taken out before, but a copy changed after that still had it, or had it back. It is '
+    + 'out of the logbook now. If you want it, put it back.'),
+  el('ul', {}, lines.map(t => el('li', {}, t))));
+
 function changeReport(changes, { conflictBefore, conflictAfter, conflictNote }) {
   return [
     changes.replaced.length > 0 && el('section', {},
@@ -83,6 +90,17 @@ function changeReport(changes, { conflictBefore, conflictAfter, conflictNote }) 
     changes.conflicts.length > 0 && el('section', {},
       el('h3', {}, 'Changed differently in two places at the same moment'),
       el('p', {}, conflictNote), changeList(changes.conflicts, conflictBefore, conflictAfter)),
+    changes.clashes.length > 0 && el('section', { 'data-list': 'clashes' },
+      el('h3', {}, 'One code for two airports'),
+      el('p', {}, 'Both airports are kept. To settle it, edit the first under Summary and take the code out of Other codes. '
+        + 'Two whose own codes differ only by the K in front stay two airports.'),
+      el('ul', {}, changes.clashes.map(t => el('li', {}, t)))),
+    strippedList(changes.stripped),
+    changes.doubled.length > 0 && el('section', { 'data-list': 'doubled' },
+      el('h3', {}, 'One imported entry on two flights'),
+      el('p', {}, 'Both flights are kept. If they are one flight, delete the extra copy under Flights. If they are two, '
+        + 'undo the match that is wrong on the import page of the Flightlog sheet version.'),
+      el('ul', {}, changes.doubled.map(t => el('li', {}, t)))),
   ];
 }
 
@@ -109,14 +127,18 @@ const NOT_KEPT = 'The change was not kept';
 // It must be synchronous and build only on latestBook: another tab may have changed it.
 // To delete, use merge.remove(latestBook, id). Resolves to false if the edit was not kept.
 async function commit(edit) {
+  let stripped;
   try {
-    setBook((await state.store.change(edit)).book);
+    const result = await state.store.change(edit);
+    setBook(result.book);
+    stripped = strippedLines(result);
   } catch (error) {
     notify('error', NOT_KEPT, el('p', {}, error.message));
     return false;
   }
   // An earlier failure has been made good by now.
   state.notices = state.notices.filter(n => n.title !== NOT_KEPT);
+  if (stripped.length) notify('warning', 'Your change was kept, and something else was taken out', strippedList(stripped));
   // Outside the try: a failure to draw is not a failure to keep.
   render();
   return true;
@@ -179,7 +201,8 @@ async function run(failureTitle, work) {
 
 // Shows what merging `files` would change before anything is kept. Returns false if declined.
 async function review(changes) {
-  if (!changes.replaced.length && !changes.removed.length && !changes.conflicts.length) return true;
+  if (!changes.replaced.length && !changes.removed.length && !changes.conflicts.length
+    && !changes.clashes.length && !changes.doubled.length && !changes.stripped.length) return true;
   return await dialog({
     title: 'Review changes before merging',
     body: changeReport(changes, MERGE_SIDES),
@@ -237,7 +260,7 @@ function addPhoneChanges() {
     const before = state.book;
     let book = before;
     const total = { added: 0, replaced: [], removed: 0 };
-    const changes = { replaced: [], removed: [], conflicts: [] };
+    const changes = { replaced: [], removed: [], conflicts: [], clashes: [], doubled: [], stripped: [] };
     const accepted = [];
     const refused = [];
     for (const file of files) {
@@ -297,7 +320,7 @@ function writeFile() {
       await state.store.markExported(result.book);
     });
     persist();
-    notify(failure || changes.conflicts.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
+    notify(failure || changes.conflicts.length || changes.stripped.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
       failure,
       (result.added || result.replaced.length || result.removed) > 0
         && el('p', {}, `The file also held changes: ${counts(result)}`),
@@ -367,6 +390,7 @@ function runDrive(failureTitle, ask, use, ways) {
           && el('p', {}, 'Your changes are kept on this device and still count as not saved. Trying again is safe.'),
         error.replaced && el('p', { class: 'warning' }, 'Your save went over one that someone else had just made: '
           + `${error.replaced.map(versionText).join('; ')}. ${KEPT_IN_DRIVE} The next Save to Drive merges it back in.`),
+        error.takenOut && strippedList(strippedLines(error.takenOut)),
       ], ways(error));
     } finally {
       state.waiting = false;
@@ -413,7 +437,7 @@ async function savedToDrive(before, result) {
   });
   persist();
   clearDriveNotices();
-  const warn = failure || result.unmerged.length || result.unchecked || changes.conflicts.length
+  const warn = failure || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
     || result.doubled || result.unsearched;
   notify(warn ? 'warning' : 'info', `Saved to ${result.file.name} in Google Drive`, [
     result.unmerged.map(version => el('p', { class: 'warning' }, 'The file was written over '
@@ -516,8 +540,8 @@ async function removeBook() {
       el('p', { class: unshared ? 'warning' : 'note' }, unshared
         ? `${plural(unshared, 'change is', 'changes are')} not in any saved or shared file and will be lost.`
         : 'No change is waiting to be saved or shared.'),
-      el('p', {}, 'This removes the copy kept in this browser and any half-typed flight, for all versions: '
-        + 'current, Classic and FAA share them. Files you have saved or shared are not touched.'),
+      el('p', {}, 'This removes the copy kept in this browser and any half-typed flight, for both versions: '
+        + 'modern and FAA share them. Files you have saved or shared are not touched.'),
       el('p', {}, 'Close other Flightlog tabs of every version first: saving in one of them can put the logbook back.'),
     ],
     actions: [['Cancel', null], canShare && ['Share first', 'share'], ['Save first', 'save'],

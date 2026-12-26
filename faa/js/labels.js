@@ -11,7 +11,8 @@ const LABELS = {
   annualDate: 'Annual', ifrCertDate: 'IFR certification', code: 'Code', name: 'Name', state: 'State',
   lat: 'Latitude', lon: 'Longitude', aliases: 'Other codes', birthDate: 'Birth date', medicalDate: 'Medical date',
   medicalClass: 'Medical class', flightReviewDate: 'Flight review', ipcDate: 'IPC date',
-  instrumentConfirmedDate: 'Date I was last legally instrument current', cfiExpires: 'CFI expiry',
+  instrumentConfirmedDate: 'Date I was last legally instrument current', cfiExpires: 'CFI recent experience: current through',
+  cfiRenewedDate: 'Last CFI renewal', cfiRenewedHow: 'How renewed',
   certificates: 'Certificates', ratings: 'Ratings', endorsements: 'Endorsements',
   // The extra details of a flight.
   etd: 'Planned departure (UTC)', timeOut: 'Time out (UTC)', timeOff: 'Time off (UTC)', timeOn: 'Time on (UTC)',
@@ -45,4 +46,5 @@ export const labelOf = key => LABELS[key] ?? key;
 
 // "Make “Sample”" or "Complex No", for naming what was typed and could not be stored.
 export const typedText = (key, value) => (
-  `${labelOf(key)} ${typeof value === 'boolean' ? (value ? 'Yes' : 'No') : `“${value}”`}`);
+  `${labelOf(key)} ${typeof value === 'boolean' ? (value ? 'Yes' : 'No')
+    : `“${Array.isArray(value) ? value.join(', ') : value}”`}`);

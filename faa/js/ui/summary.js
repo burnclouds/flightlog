@@ -11,7 +11,11 @@ const LISTS = [['certificates', 'Certificates'], ['ratings', 'Ratings'], ['endor
 const DATES = [
   ['birthDate', 'Birth date'], ['medicalDate', 'Medical exam date'], ['flightReviewDate', 'Last flight review'],
   ['ipcDate', 'Last IPC'], ['instrumentConfirmedDate', 'Date I was last legally instrument current'],
-  ['cfiExpires', 'CFI certificate expires'],
+  ['cfiExpires', 'CFI recent experience: current through'], ['cfiRenewedDate', 'Last CFI renewal'],
+];
+const RENEWED_HOW = [
+  'Refresher course (FIRC)', 'Practical test or added instructor rating', 'Student pass rate',
+  'Checking or airline instructing role', 'Military check', 'FAA proficiency program', 'Other / first issue',
 ];
 
 function lamp(item) {
@@ -72,6 +76,7 @@ function pilotSection(ctx) {
   const { pilot, aircraft } = ctx.book;
   const facts = [
     ...DATES.map(([key, label]) => [label, dateText(pilot[key])]),
+    ['How renewed', pilot.cfiRenewedHow ?? ''],
     ['Medical class', pilot.medicalClass ?? ''],
     ...aircraft.filter(a => a.category !== 'SIM').flatMap(a => [
       [`${a.tail} annual`, dateText(a.annualDate)], [`${a.tail} IFR certification`, dateText(a.ifrCertDate)],
@@ -109,6 +114,13 @@ async function editProfile(ctx) {
   pilotFields.splice(2, 0, ['medicalClass', field('Medical class',
     el('select', { name: 'medicalClass' }, classes.map(c => el('option', { value: c }, c || 'Not entered'))),
     pilot.medicalClass ?? '')]);
+
+  // After the dates, so that it sits beside the last renewal. A value not in the list stays a choice.
+  const hows = ['', ...RENEWED_HOW];
+  if (!hows.includes(pilot.cfiRenewedHow ?? '')) hows.push(pilot.cfiRenewedHow);
+  pilotFields.push(['cfiRenewedHow', field('How renewed',
+    el('select', { name: 'cfiRenewedHow' }, hows.map(h => el('option', { value: h }, h || 'Not entered'))),
+    pilot.cfiRenewedHow ?? '')]);
 
   const listFields = LISTS.map(([key, label]) => [key, field(`${label}, one per line as “name: date or note”`,
     el('textarea', { name: key, rows: 3 }), formatList(pilot[key]))]);

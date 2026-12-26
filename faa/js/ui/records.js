@@ -1,9 +1,10 @@
 // Adding and editing aircraft, and editing what the book already holds.
 
 import { el, dialog, field, textInput, ask } from './dom.js';
-import { makeAircraft, aircraftEdit, addAirport } from '../flightform.js';
+import { makeAircraft, aircraftEdit, addAirport, codesTaken } from '../flightform.js';
+import { typedText } from '../labels.js';
 import { editRecord } from '../view.js';
-import { findListed, listedRecord } from '../airports.js';
+import { findListed, listedFor } from '../airports.js';
 import { AIRCRAFT_GROUP, aircraftValues, readAircraft } from '../detailform.js';
 import { askAirport, editAirport, airportList, describeAirport } from './airport.js';
 
@@ -88,19 +89,27 @@ function editAircraft(record) {
 }
 
 // The edit form for an aircraft or an airport. Resolves to {values, unset}, what was changed, or null.
-export async function editValues(list, record) {
+// `airports` are those known, whose codes another cannot have, and `flights` the book's.
+export async function editValues(list, record, airports, flights) {
   if (list !== 'airports') return editAircraft(record);
-  const values = await editAirport(record);
+  const values = await editAirport(record, airports, flights);
   return values && { values, unset: [] };
 }
 
 // Edits a record of the book and writes it there.
-export async function changeRecord(ctx, list, record) {
-  const edit = await editValues(list, record);
+export async function changeRecord(ctx, list, record, airports = ctx.book.airports) {
+  const edit = await editValues(list, record, airports, ctx.book.flights);
   if (edit && (Object.keys(edit.values).length || edit.unset.length)) {
     const { values, unset } = edit;
-    const kept = await ctx.commit(
-      latest => editRecord(latest, list, record.id, values, new Date(), { unset, from: record }));
+    const kept = await ctx.commit(latest => {
+      // Another tab may have given one of the codes to another airport meanwhile.
+      const taken = values.aliases && codesTaken(latest.airports, { ...record, ...values }, values.aliases, record.aliases);
+      if (taken) {
+        const lost = Object.entries(values).map(([key, value]) => typedText(key, value)).join('; ');
+        throw new Error(`${taken} Not saved for ${record.code}: ${lost}.`);
+      }
+      return editRecord(latest, list, record.id, values, new Date(), { unset, from: record });
+    });
     // Refused: the page is brought up to date, so that editing again starts from what is stored.
     if (!kept) await ctx.refresh();
   } else await ctx.refresh();
@@ -111,15 +120,16 @@ export async function offerAirport(ctx, airport) {
   const listed = findListed(await airportList(), airport);
   let record = null;
   let choice = 'enter';
+  const found = listed && listedFor(ctx.book.airports, listed);
   if (listed) {
     choice = await dialog({
-      title: `Add ${listed.code}?`,
-      body: el('p', {}, `In the airport list: ${describeAirport(listed)}`),
+      title: `Add ${found.code}?`,
+      body: el('p', {}, `In the airport list: ${describeAirport(found)}`),
       actions: [['Cancel', null], ['Enter it yourself', 'enter'], ['Add', 'add', 'button primary']],
     });
   }
-  if (choice === 'add') record = listedRecord(listed);
-  else if (choice === 'enter') record = await askAirport(airport, ctx.book.airports);
+  if (choice === 'add') record = found;
+  else if (choice === 'enter') record = await askAirport(airport, ctx.book.airports, ctx.book.flights);
   if (record?.existing) await changeRecord(ctx, 'airports', record.existing);
   else if (record) await ctx.commit(latest => addAirport(latest, record));
 }

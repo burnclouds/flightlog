@@ -3,13 +3,15 @@
 // The layout is from a third-party synthetic sample and is not yet checked against ForeFlight.
 
 import { csvLines, recordsOf, writeCsv } from './csv.js';
-import { derive, FULL_TIME } from './calc.js';
+import { derive, soloHours, FULL_TIME } from './calc.js';
 import { FLIGHT_FIELDS, IMPORT_SOURCES } from './fields.js';
 import { hoursCell, sameAirport } from './garmin.js';
 import {
-  aircraftFor, attachedChanges, blank, change, comparer, gap, isDate, isNumber, makeImporter, placer, plain, sum, typedIn, written,
+  aircraftFor, attachedChanges, blank, change, comparer, gap, isDate, isNumber, makeImporter, nightStops, placer, plain, typedIn,
+  withoutAllStops, withSolo, written,
 } from './importer.js';
-import { nextUpdated, same } from './merge.js';
+import { isAddedTo } from './links.js';
+import { nextUpdated, originalsOf, same } from './merge.js';
 import { findAirport, isFlight, newFlight, ROLES } from './model.js';
 import { labelOf, shown } from './view.js';
 
@@ -420,11 +422,13 @@ function unlikeCells({ row }, flight, book) {
   for (const column of Object.keys(row).filter(name => !blank(row[name]))) {
     // One that came from Garmin was in metres.
     if (column === 'Distance') figure(column, flight.distance, { isSame: (a, b) => Math.abs(a - b) < 1e-6 });
-    else if (Object.hasOwn(NUMBERS, column)) figure(column, flight[NUMBERS[column]]);
+    else if (Object.hasOwn(NUMBERS, column)) {
+      figure(column, NUMBERS[column] === 'nightFullStop' ? nightStops(flight) : flight[NUMBERS[column]]);
+    }
     else if (column === 'TotalTime') figure(column, flight.total);
     else if (column === 'AllLandings') figure(column, (flight.dayLdg ?? 0) + (flight.nightLdg ?? 0));
     else if (column === 'Solo') {
-      figure(column, Math.max(0, sum(flight.total, -(flight.dual ?? 0))), { kind: 'calculated' });
+      figure(column, soloHours(flight), { kind: 'calculated' });
     } else if (column === 'CrossCountry') figure(column, xcUnknown ? undefined : xc, { kind: 'calculated' });
     else if (column === 'Date') see.text(column, flight.date, { isSame: (a, b) => a.trim() === b });
     else if (column === 'AircraftID') see.tail(column, written(book.aircraft.find(a => a.id === flight.aircraftId)?.tail));
@@ -483,11 +487,12 @@ export function toFlight(entry, book, list, edits) {
   const typed = typedIn(edits);
   const total = typed.total ?? entry.total;
   const { night = 0, ...fields } = structuredClone(entry.fields);
-  const flight = newFlight({
-    ...fields, source: 'foreflight', imported: { foreflight: entry.key, foreflightRow: { ...entry.row } }, date: entry.date,
+  const made = newFlight({
+    ...withoutAllStops(fields), source: 'foreflight', imported: { foreflight: entry.key, foreflightRow: { ...entry.row } }, date: entry.date,
     aircraftId: aircraftFor(entry.tail, book.aircraft), from: place(edits?.from ?? entry.from), to: place(edits?.to ?? entry.to),
     total, night: total >= 0 ? Math.min(night, total) : night, ...typed,
   });
+  const flight = withSolo(made, Number(entry.row.Solo));
   const known = { ...book, airports: [...book.airports, ...airports] };
   return { flight, airports, unknown, changes: importChanges(entry, flight, known, edits, unknown) };
 }
@@ -507,9 +512,10 @@ export const sameRow = (a, b) => !!a?.Date && a.Date === b?.Date
 export const tiedRows = (a, b) => !!a && !!b && rowBase(a) === rowBase(b)
   && telling(cellText(a)).every(name => written(a[name]).trim() === written(b[name]).trim());
 
-export const { addEntries, relate, laterChanges, standing } = makeImporter({
+export const { addEntries, holders, relate, laterChanges, standing } = makeImporter({
   id: 'foreflight', ...IMPORT_SOURCES.foreflight, toFlight, attachChanges, sameRow, tiedRows, rowBase,
   keyBase: key => key.replace(/#\d+$/, ''),
+  known: ['Date', 'AircraftID', 'From', 'To', 'TotalTime'],
   // Without a time, flights of different aircraft may have the same one.
   keyIsCertain: false,
   header: [], numberColumns: new Set([...Object.keys(NUMBERS), 'TotalTime', 'Solo', 'CrossCountry', 'AllLandings']),
@@ -628,11 +634,11 @@ export const FLIGHT_HEADER = ['Date', 'AircraftID', 'From', 'To', 'Route', 'Time
 const CORE = new Set(['pic', 'sic', 'night', 'actInst', 'simInst', 'dual', 'cfi', 'safety', 'dayLdg', 'nightLdg', 'approaches']);
 const WHOLE = new Set([...Object.values(COUNTS), ...TWINS.map(([, , name]) => name), 'dayLdg', 'nightLdg', 'nightFullStop',
   'approaches']);
-const AMOUNTS = new Set([...Object.keys(FLIGHT_FIELDS).filter(name => FLIGHT_FIELDS[name] === 'number'), ...CORE, ...WHOLE]);
+const AMOUNTS = new Set([...Object.keys(FLIGHT_FIELDS).filter(name => FLIGHT_FIELDS[name] === 'number'), ...CORE, ...WHOLE, 'solo']);
 const ANSWERS = new Set([...Object.keys(FLIGHT_FIELDS).filter(name => FLIGHT_FIELDS[name] === 'flag'), 'holding', 'tracking']);
 // Fields that have a column, or are dealt with by name.
 const SENT = new Set([...Object.values(HOURS), ...Object.values(COUNTS), ...TWINS.map(([, , name]) => name), ...Object.values(TEXTS),
-  ...Object.values(FLAGS), 'multiPilot', 'approachList', 'crew', 'custom', 'imported']);
+  ...Object.values(FLAGS), 'multiPilot', 'approachList', 'crew', 'custom', 'imported', 'solo']);
 const PERSONAL = new Set(['InstructorName', 'InstructorComments', 'PilotComments', ...PEOPLE]);
 
 const NUMBER_CELLS = new Set([...Object.keys(NUMBERS), 'TotalTime', 'Solo', 'CrossCountry', 'AllLandings']);
@@ -678,9 +684,12 @@ function usable(flight) {
 const tailText = aircraft => written(aircraft?.tail).trim();
 
 // The labels of what two copies of a flight do not have alike.
-const unlikeFields = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])]
-  .filter(name => !['id', 'updated', 'source'].includes(name) && JSON.stringify(a[name] ?? null) !== JSON.stringify(b[name] ?? null))
-  .map(labelOf);
+const unlikeFields = (a, b) => {
+  const held = (flight, name) => JSON.stringify((name === 'nightFullStop' ? nightStops(flight) : flight[name]) ?? null);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter(name => !['id', 'updated', 'source'].includes(name) && held(a, name) !== held(b, name))
+    .map(labelOf);
+};
 
 // The flights that can be written, once each, and why the others cannot.
 function sendable(book, flightIds) {
@@ -754,6 +763,20 @@ const samePersonExactly = (a, b) => ['name', 'role', 'email', 'phone'].every(nam
 const approachWords = ({ airport, type, runway, count, suffix, circling }) => (
   [`${written(count)} ×`, type, runway, airport, suffix, circling && 'circling'].map(written).filter(part => part && part !== 'false').join(' '));
 const personWords = ({ name, role, email, phone }) => [name, role && `(${role})`, email, phone].filter(Boolean).join(' ');
+
+// Whether the row that the flight was read from says that all of these night landings were full stops. A row
+// linked since, to it or to the pilot's own flight, was never read into it.
+function importedAllStops(flight, atNight) {
+  const says = (service, columns) => {
+    // The oldest one.
+    const row = originalsOf({ imported: flight.imported }, service).at(-1)?.row;
+    const cell = columns.map(column => written(row?.[column])).find(value => !blank(value));
+    return !isAddedTo(flight, service) && isNumber(cell ?? '') && Number(cell) === atNight;
+  };
+  // Garmin's night landings of none said nothing of full stops.
+  return (atNight > 0 && says('garmin', ['Night Landings']))
+    || says('foreflight', ['Landing Full-Stop Night', 'NightLandingsFullStop']);
+}
 
 // One flight as {column: cell}, with in `changes` all that is altered or left out: `to` is what the file has and
 // `from` what it stands for, and `theirs` says that `from` is the cell that was kept. `notSent` names what is left out.
@@ -843,7 +866,7 @@ function flightRow(book, record, names, tail) {
 
   // Night landings have a column for full stops alone.
   const atNight = flight.nightLdg ?? 0;
-  const stops = flight.nightFullStop;
+  const stops = flight.nightFullStop ?? (importedAllStops(record, atNight) ? atNight : undefined);
   const extras = []; // [text for the remarks, whether it names somebody]
   if (stops === undefined) {
     amount('Landing Full-Stop Night', atNight, plain, true);
@@ -869,10 +892,12 @@ function flightRow(book, record, names, tail) {
 
   // Worked out by the app's rules, as the converter's import compares them.
   const { xc, xcUnknown } = derive(flight, book);
-  const solo = Math.max(0, sum(flight.total, -(flight.dual ?? 0)));
   const worked = (column, value) => put(column, value ? hoursCell(value) : blank(was(column)) ? '' : '0.00',
     old => isNumber(old) && Math.abs(Number(old) - value) <= 1e-9);
-  worked('Solo', solo);
+  worked('Solo', soloHours(flight));
+  if (flight.solo > 0 && Math.abs(flight.solo - soloHours(flight)) > 1e-9) {
+    leave(labelOf('solo'), plain(flight.solo), 'Solo is sent as your logbook counts it, not as typed.');
+  }
   if (xcUnknown) {
     row.CrossCountry = '';
     const lost = [...new Set([flight.from, flight.to])].filter(name => !findAirport(book.airports, written(name)));

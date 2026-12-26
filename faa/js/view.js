@@ -1,8 +1,10 @@
 // What the screens show, worked out from the book. No DOM or storage.
 
 import { totals, report8710, derive, airborne } from './calc.js';
-import { nextUpdated, possibleDuplicates, same as alike } from './merge.js';
-import { ROLES } from './model.js';
+import { nextUpdated, possibleDuplicates, same as alike, withCodeMarks } from './merge.js';
+import { findAirport, isUS, kForm, ROLES } from './model.js';
+import { IMPORT_SOURCES } from './fields.js';
+import { entriesHeld } from './keep.js';
 import { labelOf, typedText } from './labels.js';
 import { HOURS, fromSheet } from './flightform.js';
 import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from './detailform.js';
@@ -230,19 +232,82 @@ function differences(before, after, books) {
     });
 }
 
+// Codes that two airports hold, one line each, with the one a flight's code is taken to mean. Between US airports
+// MRT and KMRT are one code.
+function codeClashes({ airports }) {
+  const named = a => [a.code, a.name].filter(Boolean).join(', ');
+  const found = new Map();
+  const add = (code, airport, other, meant, key) => found.set(JSON.stringify(key),
+    `${code}: ${named(airport)}, and ${named(other)}. Flights with ${code} count as ${named(meant)}.`);
+  const addTwin = (code, airport) => {
+    const twin = kForm(String(code));
+    const other = twin && airports.find(a => a !== airport && (a.code === twin || a.aliases?.includes(twin)) && isUS(a));
+    if (other && isUS(airport)) add(code, airport, other, airport, [[code, twin].sort(), [airport.id, other.id].sort()]);
+  };
+  for (const airport of airports) {
+    addTwin(airport.code, airport);
+    for (const code of airport.aliases ?? []) {
+      const meant = findAirport(airports, code);
+      if (!meant) continue;
+      if (meant === airport) addTwin(code, airport);
+      else add(code, airport, meant, meant, [code, airport.id, meant.id]);
+    }
+  }
+  return found;
+}
+
+// Entries of a service that two flights hold, by key or by their cells, one line each. An entry below a later link
+// counts as well.
+function entryClashes(book) {
+  const found = new Map();
+  for (const [service, { name }] of Object.entries(IMPORT_SOURCES)) {
+    const holders = new Map();
+    for (const flight of book.flights) {
+      const known = entriesHeld(flight, service).flatMap(({ key, row }) => [
+        key && JSON.stringify(['key', key]), row?.Date && JSON.stringify(Object.entries(row).sort(([a], [b]) => (a < b ? -1 : 1)))]);
+      for (const one of new Set(known.filter(Boolean))) holders.set(one, [...holders.get(one) ?? [], flight]);
+    }
+    for (const flights of holders.values()) {
+      flights.forEach((a, i) => flights.slice(i + 1).forEach(b => {
+        const [one, other] = [a, b].map(f => `${title(f, [book])}, ${hours(f.total)} h`);
+        found.set(JSON.stringify([service, ...[a.id, b.id].sort()]), `${name}: ${one}, and ${other}`);
+      }));
+    }
+  }
+  return found;
+}
+
+// What removals took out of flights and airports changed after them, one line each. `result` is that of a merge or a save.
+// A save into Drive is several merges: a record may be deleted, or have the item back, by the last of them.
+export const strippedLines = ({ book, stripped = [] }) => stripped.flatMap(({ id, mark, code, service, key, row }) => {
+  const record = findRecord(book, id);
+  if (!record || book.deleted.find(d => d.id === mark)?.removed !== true) return [];
+  const name = title(record, [book]);
+  if (!service) return `${name}: other code ${shown('', code, [])}`;
+  const facts = [row?.Date, key].filter(Boolean).join(', ');
+  return `${name}: match with the ${IMPORT_SOURCES[service].name} entry ${facts}`;
+});
+
 // What merge (or saveBook) changed in `before`. A save's conflicts carry both versions;
 // a merge's are looked up, with `incoming` as the other side.
 export function describeChanges(result, before, incoming) {
   const books = [result.book, before, ...(incoming ? [incoming] : [])];
   const entry = (old, next) => ({ title: title(next, books), fields: differences(old, next, books) });
+  const newIn = clashesOf => {
+    const had = clashesOf(before);
+    return [...clashesOf(result.book)].filter(([key]) => !had.has(key)).map(([, line]) => line);
+  };
   return {
+    clashes: newIn(codeClashes),
+    doubled: newIn(entryClashes),
+    stripped: strippedLines(result),
     replaced: result.replaced.map(({ id }) => entry(findRecord(before, id), findRecord(result.book, id)))
       .filter(change => change.fields.length),
     removed: RECORD_LISTS.flatMap(list => before[list])
       .filter(record => !findRecord(result.book, record.id))
       .map(record => title(record, books)),
     conflicts: result.conflicts.map(({ id, kept, dropped }) => (
-      kept ? entry(dropped, kept) : entry(findRecord(before, id), findRecord(incoming, id))
+      kept ? entry(dropped, kept) : entry(findRecord(result.book, id), findRecord(incoming, id))
     )),
   };
 }
@@ -295,7 +360,7 @@ export function applyEdits(book, edits, now = new Date(), { from } = {}) {
     next[list] = book[list].map(record => changed(record, edits[list]?.[record.id], now));
     same = same && next[list].every((record, i) => record === book[list][i]);
   }
-  return same ? null : next;
+  return same ? null : withCodeMarks(book, next, now);
 }
 
 // The edit for ctx.commit that changes one aircraft or airport. `from` is the record as the pilot's
@@ -318,7 +383,7 @@ export function editRecord(book, list, id, values, now = new Date(), { unset = [
       + `or by a merge since you began editing. Not saved: ${lost()}. Edit it again to make these changes.`);
   }
   if (!unset.length) return applyEdits(book, { [list]: { [id]: values } }, now);
-  return { ...book, [list]: book[list].map(r => (r === latest ? changed(r, values, now, unset) : r)) };
+  return withCodeMarks(book, { ...book, [list]: book[list].map(r => (r === latest ? changed(r, values, now, unset) : r)) }, now);
 }
 
 const quoted = text => (text === '—' ? 'blank' : `“${text}”`);

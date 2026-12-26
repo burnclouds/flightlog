@@ -87,7 +87,7 @@ export function download(env, name, text, type) {
   env.setTimeout(() => env.URL.revokeObjectURL(url), 60000);
 }
 
-const unchanged = book => ({ book, added: 0, replaced: [], removed: 0, conflicts: [] });
+const unchanged = book => ({ book, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [] });
 
 // What to write over a file holding `text`, and what that file changes for the app.
 export function combine(book, text) {
@@ -99,7 +99,7 @@ export function combine(book, text) {
   }
   // The file goes first, so on a tie its version stays in the file.
   const written = merge(fileBook, book);
-  const { added, replaced, removed, conflicts } = merge(book, fileBook);
+  const { added, replaced, removed, conflicts, stripped } = merge(book, fileBook);
   const find = (source, id) => (id === 'pilot' ? source.pilot
     : [source.aircraft, source.airports, source.people, source.flights, source.prior]
       .flat().find(record => record.id === id));
@@ -109,7 +109,8 @@ export function combine(book, text) {
     added,
     replaced,
     removed,
-    conflicts: conflicts.map(({ id }) => ({ id, kept: find(fileBook, id), dropped: find(book, id) })),
+    stripped,
+    conflicts: conflicts.map(({ id }) => ({ id, kept: find(written.book, id), dropped: find(book, id) })),
   };
 }
 
@@ -145,12 +146,12 @@ async function writeOver(book, handle) {
 // One save at a time, so that a second one rereads what the first wrote.
 let saving = Promise.resolve();
 
-export function saveBook(book, handle, env = globalThis) {
+export function saveBook(book, handle, env = globalThis, name = 'logbook.json') {
   const save = async () => {
     // A copy, so that edits made during the save do not slip into half of it.
     const copy = parseBook(serialize(book));
     if (handle) return writeOver(copy, handle);
-    download(env, 'logbook.json', serialize(copy), 'application/json');
+    download(env, name, serialize(copy), 'application/json');
     return { ...unchanged(copy), how: 'downloaded' };
   };
   const result = saving.then(save);

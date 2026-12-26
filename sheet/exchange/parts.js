@@ -123,7 +123,7 @@ export function refusalBox() {
       const refusals = messages.map(message => el('p', {}, message));
       if (waiting) {
         refusals.push(el('p', { 'data-waiting': true },
-          `${toAcceptText(waiting)} They are under the ticked flights and aircraft. Accept each, or press Accept all.`));
+          `${toAcceptText(waiting)} They are under the flights and aircraft you chose. Accept each, or press Accept all.`));
       }
       node.replaceChildren(...refusals.length
         ? [el('div', { class: 'warning', role: 'alert' }, el('p', {}, title), refusals)] : []);

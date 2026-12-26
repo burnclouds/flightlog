@@ -4,14 +4,16 @@ const LABELS = {
   date: 'Date', aircraftId: 'Aircraft', from: 'From', to: 'To', dayLdg: 'Day landings', nightLdg: 'Night landings',
   nightFullStop: 'Night full stops', approaches: 'Approaches', holding: 'Holding', tracking: 'Tracking',
   total: 'Total', night: 'Night', pic: 'PIC', sic: 'SIC', safety: 'Safety pilot', actInst: 'Actual instrument',
-  simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', instructorIds: 'Instructors',
+  simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', solo: 'Solo (with a student)',
+  instructorIds: 'Instructors',
   studentIds: 'Students', safetyPilotIds: 'Safety pilot name',
   student: 'Student', instructor: 'Instructor', safetyPilot: 'Safety pilot', passengers: 'Passengers', notes: 'Notes', correction: 'Correction', note: 'Note', tail: 'Tail number',
   model: 'Model', category: 'Category', rg: 'Retractable gear', hp: 'High performance', tw: 'Tailwheel',
   annualDate: 'Annual', ifrCertDate: 'IFR certification', code: 'Code', name: 'Name', state: 'State',
   lat: 'Latitude', lon: 'Longitude', aliases: 'Other codes', birthDate: 'Birth date', medicalDate: 'Medical date',
   medicalClass: 'Medical class', flightReviewDate: 'Flight review', ipcDate: 'IPC date',
-  instrumentConfirmedDate: 'Date I was last legally instrument current', cfiExpires: 'CFI expiry',
+  instrumentConfirmedDate: 'Date I was last legally instrument current', cfiExpires: 'CFI recent experience: current through',
+  cfiRenewedDate: 'Last CFI renewal', cfiRenewedHow: 'How renewed',
   certificates: 'Certificates', ratings: 'Ratings', endorsements: 'Endorsements',
   // The extra details of a flight.
   etd: 'Planned departure (UTC)', timeOut: 'Time out (UTC)', timeOff: 'Time off (UTC)', timeOn: 'Time on (UTC)',
@@ -45,4 +47,5 @@ export const labelOf = key => LABELS[key] ?? key;
 
 // "Make “Sample”" or "Complex No", for naming what was typed and could not be stored.
 export const typedText = (key, value) => (
-  `${labelOf(key)} ${typeof value === 'boolean' ? (value ? 'Yes' : 'No') : `“${value}”`}`);
+  `${labelOf(key)} ${typeof value === 'boolean' ? (value ? 'Yes' : 'No')
+    : `“${Array.isArray(value) ? value.join(', ') : value}”`}`);

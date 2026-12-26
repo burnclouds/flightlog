@@ -83,7 +83,8 @@ const MOST_TO_MERGE = 10;
 //   pinned     false if Google would not keep the version
 //   unchecked  true if it could not be seen whether the save went over someone else's
 //   unmerged   revisions it went over that could not be merged: [{revision, date, why}]
-// An error has `replaced`, the revisions gone over that are still to be merged, if there are any.
+// An error has `replaced`, the revisions gone over that are still to be merged, if there are any, and `takenOut`, the
+// {book, stripped} of the last write that was made or may have been, if removals took anything out of it.
 export async function saveToDrive(drive, id, book, { checks, wait = pause, now = Date.now }) {
   // A copy, so that edits made during the save do not slip into half of it.
   const copy = parseBook(serialize(book));
@@ -96,6 +97,14 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
     for (const { id: revision, modifiedDate: date } of revisions) await checks.add({ ...owner, revision, date, sure });
   };
   const unmerged = new Map();
+  // What removals took out, in any of the merges and tries. See merge.js.
+  const stripped = new Map();
+  const note = result => {
+    for (const one of result.stripped) stripped.set(one.mark, one);
+    return result;
+  };
+  // What was written, or may have been, as {book, stripped}.
+  let sent = null;
   let neverChecked = false;
 
   // Earlier writes not yet checked. Returns whether one still cannot be.
@@ -130,7 +139,7 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
           why = error.kind === 'missing' ? 'missing' : 'unread';
           throw error;
         }));
-        if (other.bookId === copy.bookId) whole = merge(whole, other).book;
+        if (other.bookId === copy.bookId) whole = note(merge(whole, other)).book;
         else why = 'other';
       } catch (error) {
         if (PASSING.includes(error.kind)) throw error;
@@ -156,10 +165,10 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
     const before = serialize(inFile);
     const { waiting, gone } = await settleEarlier(head);
     const { whole, merged } = await bringBack(inFile);
-    const result = combine(parseBook(text), serialize(whole));
+    const result = note(combine(parseBook(text), serialize(whole)));
     const done = { ...result, how: 'drive', file: { id, name: head.name }, pinned: true };
     const finish = extra => ({
-      ...done, unchecked: waiting || neverChecked, unmerged: [...unmerged.values()], ...extra,
+      ...done, unchecked: waiting || neverChecked, unmerged: [...unmerged.values()], stripped: [...stripped.values()], ...extra,
     });
     const output = serialize(result.book);
     // Already as it should be, perhaps from a save whose answer was lost.
@@ -174,8 +183,10 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
       revision = await drive.update(head, output);
     } catch (error) {
       if (!MAYBE_WRITTEN.includes(error.kind)) await drop([own]);
+      else sent = { book: result.book, stripped: [...stripped.values()] };
       throw error;
     }
+    sent = { book: result.book, stripped: [...stripped.values()] };
     await drop(merged);
     const seen = await between(drive, id, head.revision, revision, 3, wait);
     if (seen.list) await keepVersion(drive, id, revision, seen.list, now).catch(() => { done.pinned = false; });
@@ -203,6 +214,7 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
   } catch (error) {
     const replaced = (await list(false).catch(() => [])).filter(c => c.sure);
     if (replaced.length) error.replaced = replaced;
+    if (sent?.stripped.length) error.takenOut = sent;
     throw error;
   }
 }
@@ -237,7 +249,7 @@ export async function createOnDrive(drive, book, attempt, options) {
   delete attempt.bookId;
   const pinned = await drive.pin(id, made.revision).then(() => true, () => false);
   return {
-    book: copy, added: 0, replaced: [], removed: 0, conflicts: [], how: 'drive', file: { id, name: made.name }, pinned,
+    book: copy, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [], how: 'drive', file: { id, name: made.name }, pinned,
     unchecked: false, unmerged: [],
   };
 }

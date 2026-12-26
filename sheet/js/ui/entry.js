@@ -4,13 +4,13 @@
 import { el, dialog, hours, field, textInput, ask, copyField } from './dom.js';
 import { askAirport, airportList, describeAirport } from './airport.js';
 import { askAircraft, editValues, changeRecord } from './records.js';
-import { findListed, listedRecord, suggest } from '../airports.js';
+import { findListed, listedFor, suggest } from '../airports.js';
 import { dateText, withValues, overwritten } from '../view.js';
 import { airportWarnings, findAirport, correctionOffered, parseHours, ROLES } from '../model.js';
 import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
-  hasAdditions, nightWithoutTime, notStored,
+  hasAdditions, nightWithoutTime, nightRaisedFrom, notStored, rolesOverTotal, soloWarning,
 } from '../flightform.js';
 import {
   GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
@@ -151,9 +151,9 @@ function build(ctx, id, original) {
   const edit = async (list, record) => {
     const stored = draft.ctx.book[list].find(r => r.id === record.id);
     if (stored) {
-      await changeRecord(draft.ctx, list, stored);
+      await changeRecord(draft.ctx, list, stored, known('airports'));
     } else {
-      const changes = await editValues(list, record);
+      const changes = await editValues(list, record, known('airports'), draft.ctx.book.flights);
       if (changes) {
         added[list] = added[list].map(r => (r.id === record.id ? withValues(r, changes.values, changes.unset) : r));
         if (list === 'airports' && Object.keys(changes.values).length) noteListed(record.id, false);
@@ -210,7 +210,7 @@ function build(ctx, id, original) {
     keep();
   };
   const enterAirport = async airport => {
-    const record = await askAirport(airport, known('airports'));
+    const record = await askAirport(airport, known('airports'), draft.ctx.book.flights);
     if (record?.existing) await edit('airports', record.existing);
     else if (record) addHere(record);
   };
@@ -222,12 +222,13 @@ function build(ctx, id, original) {
     const pending = added.airports.filter(a => !findAirport(draft.ctx.book.airports, a.code)
       && [flight.from, flight.to].some(airport => findAirport([a], airport)));
     unknown.replaceChildren(...missing.map(airport => {
-      const listed = findListed(list, airport);
+      const inList = findListed(list, airport);
+      const listed = inList && listedFor(known('airports'), inList);
       return el('div', { class: 'warning' },
         el('p', {}, `Unknown airport: ${airport}. The flight still saves.`),
         listed && el('p', {}, `In the airport list: ${describeAirport(listed)}`),
         el('p', { class: 'choices' },
-          listed && link(`Add ${listed.code}`, { 'data-use-listed': airport }, () => addHere(listedRecord(listed), true)),
+          listed && link(`Add ${listed.code}`, { 'data-use-listed': airport }, () => addHere(listed, true)),
           link(listed ? 'Enter it yourself' : `Add ${airport}`, { 'data-add-airport': airport },
             () => enterAirport(airport))));
     }), ...pending.map(a => el('p', { class: 'note' }, `${a.code} will be added to your logbook when you save. `,
@@ -333,6 +334,7 @@ function build(ctx, id, original) {
   const hoursField = key => copyField(HOURS[key], input(key, hoursInput(key)), total);
   const cfi = hoursField('cfi');
   controls.cfi.addEventListener('input', assumeDay);
+  const solo = hoursField('solo');
 
   // Instructors, students and safety pilots
   const chosen = Object.fromEntries(Object.keys(ROLES).map(key => [key, [...initial[key]]]));
@@ -616,7 +618,10 @@ function build(ctx, id, original) {
   };
   const keep = () => {
     showWarnings();
+    showRoleTimes();
+    showSoloTime();
     showNightTime();
+    showNightStops();
     showTimes();
     if (!isNew || done) return;
     // During our own save the flight is in the book before the form is dropped.
@@ -665,6 +670,36 @@ function build(ctx, id, original) {
     if (wanted === nightTime.childElementCount > 0) return;
     nightTime.replaceChildren(...wanted ? [el('p', {},
       'Night landings with no night time: check the night hours.')] : []);
+  };
+
+  // Also only a warning, for an imported flight whose blank full stops would take in the landings added.
+  const nightStops = el('div', { class: 'warning night-stops wide', role: 'status' });
+  const showNightStops = () => {
+    const nightLdg = controls.nightLdg.value;
+    const had = nightRaisedFrom(original, { nightLdg, nightFullStop: controls.nightFullStop.value });
+    const text = had === null ? '' : `Night landings were ${had}. Night full stops is blank, so all `
+      + `${Number(nightLdg)} will count as full stops. If fewer were, enter that number in Night full stops.`;
+    if (text === nightStops.textContent) return;
+    nightStops.replaceChildren(...text ? [el('p', {}, text)] : []);
+  };
+
+  // Also only a warning. Outside the groups, which may be closed over the hours it is about.
+  const roleTimes = el('div', { class: 'warning role-times wide', role: 'status' });
+  const showRoleTimes = () => {
+    const { total, dual, sic, safety } = controls;
+    const text = rolesOverTotal({ total: total.value, dual: dual.value, sic: sic.value, safety: safety.value });
+    if (text === roleTimes.textContent) return;
+    roleTimes.replaceChildren(...text ? [el('p', {}, text)] : []);
+  };
+
+  // The same for a solo that is not counted as typed.
+  const soloTime = el('div', { class: 'warning solo-time wide', role: 'status' });
+  const showSoloTime = () => {
+    const { solo: typed, total, dual, cfi, sic, safety } = controls;
+    const text = soloWarning({ solo: typed.value, total: total.value, dual: dual.value, cfi: cfi.value,
+      sic: sic.value, safety: safety.value, correction: correction.checked });
+    if (text === soloTime.textContent) return;
+    soloTime.replaceChildren(...text ? [el('p', {}, text)] : []);
   };
 
   const problem = el('div', { class: 'warning problems', role: 'alert' });
@@ -805,6 +840,8 @@ function build(ctx, id, original) {
     unknown,
     el('div', { class: 'pair' }, field('Total hours', total, 'big'), copyField('PIC hours', pic, total, 'big')),
     picHint,
+    roleTimes,
+    soloTime,
     el('div', { class: 'pair' }, day.node),
     detailGroup('route', field('Show times in', zoneList, 'wide'), zoneProblem,
       el('p', { class: 'note wide' }, 'Times are stored in UTC. This list only changes how they are shown and typed.'),
@@ -812,7 +849,7 @@ function build(ctx, id, original) {
     detailGroup('meters'),
     detailGroup('takeoffs'),
     group('Night', ['night', 'nightLdg', 'nightFullStop', ...detailKeys('night')],
-      hoursField('night'), nightLdg.node, fullStop.node, nightTime,
+      hoursField('night'), nightLdg.node, fullStop.node, nightTime, nightStops,
       el('p', { class: 'note wide' }, 'Leave night full stops blank if every night landing was one. Enter a number '
         + 'only if fewer were: 0 means none, and night currency then counts none from this flight. '
         + 'Pressing minus on a blank box writes 0.'),
@@ -823,7 +860,8 @@ function build(ctx, id, original) {
       answer('holding', 'Holding done'), answer('tracking', 'Course tracking done'), detailFields('instrument')),
     group('Instruction received', ['dual', 'instructorIds', ...detailKeys('received')],
       hoursField('dual'), peopleField('instructorIds', 'Instructors'), detailFields('received')),
-    group('Instructing', ['cfi', 'studentIds', ...detailKeys('instructing')], cfi,
+    group('Instructing', ['cfi', 'solo', 'studentIds', ...detailKeys('instructing')], cfi, solo,
+      el('p', { class: 'note wide' }, 'Only for instruction you gave: enter the time that counts as solo.'),
       peopleField('studentIds', 'Students'), detailFields('instructing')),
     group('SIC and safety pilot', ['sic', 'safety', ...detailKeys('sic')], hoursField('sic'), hoursField('safety'),
       detailFields('sic')),
@@ -874,7 +912,10 @@ function build(ctx, id, original) {
   if (restored) exactFor = datedNow();
   openGroups(read());
   showWarnings();
+  showRoleTimes();
+  showSoloTime();
   showNightTime();
+  showNightStops();
   showTimes();
   showApproaches();
   return draft;

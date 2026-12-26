@@ -1,6 +1,8 @@
 // Pairing entries from another service with logbook flights, so that none is added twice. No DOM or storage.
 
-import { findAirport, isFlight, kForm } from './model.js';
+import { earlierFlights, heldBefore } from './links.js';
+import { originalsOf } from './merge.js';
+import { findAirport, isFlight, withoutK } from './model.js';
 import { SERVICES } from './services.js';
 
 const LEVELS = ['likely', 'possible'];
@@ -14,9 +16,7 @@ function place(airports, given) {
   if (!written) return '';
   // The logbook's code for it, so that an alias counts. KMWO and MWO are the same, in the logbook
   // or not (even as two records there), so use the shorter.
-  const code = findAirport(airports, written)?.code ?? written;
-  const other = kForm(code);
-  return other && other.length < code.length ? other : code;
+  return withoutK(airports, findAirport(airports, written)?.code ?? written);
 }
 
 // Whole tenths, rounded as the page shows them, so that no float noise is compared. Null for a total that is
@@ -80,7 +80,9 @@ function pairUp(entries, book, notMine, { known = false } = {}) {
   // By service: the flights that came from it, and what each has to do with these entries.
   const sources = new Map([...new Set(entries.map(e => e.service))].filter(id => SERVICES[id]).map(id => {
     const from = flights.filter(f => f.imported?.[id]);
-    return [id, { from, related: SERVICES[id].relate(from, entries.filter(e => e.key && e.service === id)) }];
+    // With what they had before a link, each as a flight of its own that says whose it is.
+    const all = [...from, ...earlierFlights(from, id)];
+    return [id, { from: all, related: SERVICES[id].relate(all, entries.filter(e => e.key && e.service === id)) }];
   }));
   const cameFrom = (flight, entry) => {
     const source = sources.get(entry.service);
@@ -102,6 +104,20 @@ function pairUp(entries, book, notMine, { known = false } = {}) {
   claim(results, (flight, { service, key }) => flight.imported[service] === key);
   claim(results.filter(({ entry }) => !notMine.has(entry.key)), () => true);
   claim(results, () => true);
+  // An entry whose place on its flight was taken by a link to another is in the logbook all the same.
+  const before = flights.flatMap(flight => [...sources.keys()].flatMap(service => (
+    heldBefore(flight, service).map(held => ({ flight, service, row: held?.row })))));
+  for (const result of before.length ? results.filter(open) : []) {
+    const { service, row } = result.entry;
+    const at = before.findIndex(held => held.service === service && SERVICES[service].sameRow(held.row, row));
+    if (at >= 0) pair(result, 'imported', before.splice(at, 1)[0].flight);
+  }
+  // So is one that has changed since, where its key is certain. It is listed as changed.
+  for (const result of results.filter(open)) {
+    const { from = [], related } = sources.get(result.entry.service) ?? {};
+    const earlier = from.find(f => f.owner && related.get(f)?.how === 'same' && related.get(f).entries[0] === result.entry);
+    if (earlier) pair(result, 'imported', earlier.owner);
+  }
   // The flight that the rows of these are of already, to go with if no better one is found.
   const waiting = new Map();
   for (const result of results.filter(open)) {
@@ -124,8 +140,9 @@ function pairUp(entries, book, notMine, { known = false } = {}) {
     const { from, related } = source;
     const { id, rowKey, tiedRows } = SERVICES[entry.service];
     const tie = from.find(f => f.imported[id] === entry.key || tiedRows(f.imported[rowKey], entry.row));
-    const flight = tie ?? from.find(f => related.get(f)?.how === 'maybe' && related.get(f).entries.includes(entry));
-    if (!flight) continue;
+    const found = tie ?? from.find(f => related.get(f)?.how === 'maybe' && related.get(f).entries.includes(entry));
+    if (!found) continue;
+    const flight = found.owner ?? found;
     // Its own entry is in the file, so this one may be of another flight there.
     if (tie && !known && results.some(r => r.level === 'imported' && r.flightId === flight.id)) {
       waiting.set(result, flight);
@@ -182,8 +199,8 @@ function isCopy({ imported }, { service, key, row }) {
   if (!imported?.[service]) return false;
   const { rowKey, sameRow, keyIsCertain } = SERVICES[service] ?? {};
   // A key that is not certain says nothing against the rows, where one was kept.
-  if (imported[service] === key && (keyIsCertain !== false || !imported[rowKey])) return true;
-  return !!sameRow?.(row, imported[rowKey]);
+  const is = one => (one.key === key && (keyIsCertain !== false || !one.row)) || !!sameRow?.(row, one.row);
+  return is({ key: imported[service], row: imported[rowKey] }) || originalsOf({ imported }, service).some(is);
 }
 
 // entries are {key, service, date, from, to, total}. Returns, in the same order,

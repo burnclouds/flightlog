@@ -210,6 +210,34 @@ function monthsItem(key, label, date, months, today, detail) {
     : unknown(key, label, 'The date is missing, invalid or in the future.');
 }
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'];
+
+// Flight instructor recent experience (14 CFR 61.197, 61.199): the certificate does not expire, but
+// instructing stops after this month. A date entered by the pilot always wins over one worked out.
+function cfiItem({ cfiExpires, cfiRenewedDate }, today) {
+  const key = 'cfi';
+  const label = 'CFI recent experience';
+  let until = null;
+  if (isDate(cfiExpires)) until = endOfMonth(cfiExpires, 0);
+  else if (!cfiExpires && happened(cfiRenewedDate, today)) until = endOfMonth(cfiRenewedDate, 24);
+  if (!until) return unknown(key, label, 'The current-through date or last renewal date is missing or invalid.');
+
+  const reinstateUntil = endOfMonth(until, 3);
+  if (today > reinstateUntil) {
+    return dated(key, label, until, today, 'Lapsed. A practical test is needed to reinstate.');
+  }
+  if (today > until) {
+    return dated(key, label, until, today, 'Lapsed. No instructing. A FIRC and FAA application can reinstate you '
+      + `through ${reinstateUntil}.`);
+  }
+  const [year, month] = parts(until);
+  // Three months before, counted from the first so that a short month cannot shift it.
+  const [fromYear, fromMonth] = parts(iso(year, month - 3, 1));
+  return dated(key, label, until, today, `Current through ${until}. Renew from ${MONTH_NAMES[fromMonth - 1]} `
+    + `${fromYear} to keep ${MONTH_NAMES[month - 1]}.`);
+}
+
 function medicalItem({ birthDate, medicalDate, medicalClass }, today) {
   const key = 'medical';
   const label = 'Medical';
@@ -238,8 +266,7 @@ export function currency(book, today) {
       happened(pilot.instrumentConfirmedDate, today) ? pilot.instrumentConfirmedDate : '', today),
     monthsItem('flightReview', 'Flight review', pilot.flightReviewDate, 24, today, '24 calendar months.'),
     medicalItem(pilot, today),
-    isDate(pilot.cfiExpires) ? dated('cfi', 'CFI', pilot.cfiExpires, today, 'Certificate expiry date.')
-      : unknown('cfi', 'CFI', 'The expiry date is missing or invalid.'),
+    cfiItem(pilot, today),
   ];
   for (const a of book.aircraft) {
     if (a.category === 'SIM' || !(a.annualDate || a.ifrCertDate)) continue;

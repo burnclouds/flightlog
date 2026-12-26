@@ -1,6 +1,8 @@
 // Turns the three files of the C++ logbook into a Flightlog book. No DOM or storage.
-// The files are comma separated with no quoting, so only the last logbook column may hold commas.
+// The files are comma separated with no quoting, so only the Comments column of the logbook may hold commas.
+// logbook.csv may also have a Solo column, which the old program did not write.
 
+import { soloCap, soloHours } from '../js/calc.js';
 import {
   emptyBook, findAirport, localToday, oddPosition, parseHours, problemList,
 } from '../js/model.js';
@@ -9,7 +11,7 @@ const COLUMNS = ['Flt#', 'Date', 'Tail #', 'Aircraft', 'Dep', 'Dep Airport', 'St
   'Total', 'Night', 'DLdg', 'NLdg', 'IFR', 'Sim', 'Appr', 'PIC', 'SIC', 'Sfty', 'Dual', 'Instructors', 'CFI',
   'Students', 'Passengers', 'Comments'];
 const HOURS = [['total', 'Total'], ['night', 'Night'], ['actInst', 'IFR'], ['simInst', 'Sim'], ['pic', 'PIC'],
-  ['sic', 'SIC'], ['safety', 'Sfty'], ['dual', 'Dual'], ['cfi', 'CFI']];
+  ['sic', 'SIC'], ['safety', 'Sfty'], ['dual', 'Dual'], ['cfi', 'CFI'], ['solo', 'Solo']];
 const COUNTS = [['dayLdg', 'DLdg'], ['nightLdg', 'NLdg'], ['approaches', 'Appr']];
 const CATEGORIES = ['SEL', 'MEL', 'SES', 'MES', 'ROTO', 'SIM'];
 const FLAGS = [['rg', 'RG', 'NRG'], ['hp', 'HP', 'NHP'], ['tw', 'TW', 'NTW']];
@@ -48,30 +50,70 @@ function table(text, file, width) {
   });
 }
 
+// A header line's column names, less any Solo column and the empty names left at the end.
+function headerNames(line) {
+  const names = line.split(',').map(f => f.trim()).filter(name => !/^solo$/i.test(name));
+  while (names.at(-1) === '') names.pop();
+  return names;
+}
+
+// Takes the Solo field off a row where it is the last column. It is read from the right, since the comment
+// before it may hold commas. A row that was never given the field is left alone.
+function lastSolo(line, width, padding) {
+  let text = line.trimEnd();
+  // As many empty cells as the header ends in, but never into the columns the old program wrote.
+  for (let n = 0; n < padding && text.endsWith(',') && text.split(',').length > COLUMNS.length; n += 1) {
+    text = text.slice(0, -1);
+  }
+  const found = text.split(',').length >= width && /,([^,"]*)$/.exec(text);
+  return found ? { text: text.slice(0, found.index), solo: found[1] } : { text, solo: null };
+}
+
+// The rows, and whether the header has a Solo column.
 function logRows(text) {
   const [head, ...rest] = linesOf(text);
-  const names = head?.line.split(',').map(f => f.trim()) ?? [];
-  if (names.at(-1) === '') names.pop();
-  if (names.join(',') !== COLUMNS.join(',')) {
-    throw new Error(`logbook.csv does not start with the expected header line: ${COLUMNS.join(',')},`);
+  const expected = COLUMNS.join(',');
+  if (!head || headerNames(head.line).join(',') !== expected) {
+    throw new Error(`logbook.csv does not start with the expected header line: ${expected}, `
+      + 'with or without a Solo column.');
   }
-  // The header may turn up again, typically as the last line.
-  const bare = line => line.trim().replace(/,$/, '');
-  return rest.filter(({ line }) => bare(line) !== bare(head.line)).map(({ line, number }) => {
+  const cells = head.line.split(',').map(f => f.trim());
+  while (cells.at(-1) === '') cells.pop();
+  const soloAt = cells.findIndex(name => /^solo$/i.test(name));
+  if (cells.filter(name => /^solo$/i.test(name)).length > 1) throw new Error('logbook.csv has two Solo columns.');
+  const hasSolo = soloAt >= 0;
+  const soloLast = hasSolo && soloAt === cells.length - 1;
+  const width = COLUMNS.length + (hasSolo && !soloLast ? 1 : 0);
+  // A spreadsheet may pad the header, and so the rows, with empty cells after Comments.
+  const padding = head.line.split(',').length - COLUMNS.length - (hasSolo ? 1 : 0);
+  const trailing = new RegExp(`,{0,${Math.max(1, padding)}}$`);
+
+  // The header may turn up again, typically as the last line, perhaps without the Solo column added to the first.
+  const rows = rest.filter(({ line }) => headerNames(line).join(',') !== expected).map(({ line, number }) => {
+    const taken = soloLast ? lastSolo(line, cells.length, padding) : null;
     // The trailing comma is optional.
-    const parts = line.trimEnd().split(',');
-    if (parts.length < COLUMNS.length) {
-      throw new Error(`logbook.csv line ${number} has fewer than ${COLUMNS.length} columns.`);
+    const parts = (taken ? taken.text : line.trimEnd()).split(',');
+    if (parts.length < width) {
+      throw new Error(`logbook.csv line ${number} has fewer than ${width} columns.`);
     }
+    let solo = taken?.solo ?? '';
+    if (hasSolo && !soloLast) [solo] = parts.splice(soloAt, 1);
     const last = COLUMNS.length - 1;
     // Joined before trimming, so that the spaces inside a comment survive.
-    let comments = parts.slice(last).join(',').replace(/,$/, '').trim();
-    if (/^".*"$/.test(comments)) comments = comments.slice(1, -1).replaceAll('""', '"');
+    let comments = parts.slice(last).join(',').replace(trailing, '').trim();
+    const quoted = /^".*"$/.test(comments);
+    if (quoted) comments = comments.slice(1, -1).replaceAll('""', '"');
     const values = [...parts.slice(0, last).map(f => f.trim()), comments];
     // Either a blank comment with no trailing comma, or a column short with one: they look alike.
-    const unsure = parts.length === COLUMNS.length && line.trimEnd().endsWith(',');
-    return { row: Object.fromEntries(COLUMNS.map((name, i) => [name, values[i]])), number, unsure };
+    const unsure = taken?.solo == null && parts.length === COLUMNS.length && line.trimEnd().endsWith(',');
+    // With Solo last and no quotes, where the comment ends can be a guess.
+    const split = soloLast && !quoted && (solo.trim()
+      ? comments.includes(',') || /^\s/.test(solo)
+      : /,\s*(\d+(\.\d*)?|\.\d+)$/.test(comments));
+    const row = { ...Object.fromEntries(COLUMNS.map((name, i) => [name, values[i]])), Solo: solo.trim() };
+    return { row, number, unsure, split };
   });
+  return { rows, hasSolo };
 }
 
 // M/D/YYYY as YYYY-MM-DD, or null.
@@ -91,12 +133,15 @@ function coordinate(text, limit) {
   return Math.abs(value) <= limit ? value : null;
 }
 
-function readAirports(text, blockers, repeated) {
+function readAirports(text, blockers, repeated, blank) {
   const seen = new Set();
   const airports = [];
   for (const { fields: [id, name, state, latText, lonText], number } of table(text, 'input_airports.csv', 5)) {
     const airport = code(id);
-    if (!airport) continue;
+    if (!airport) {
+      blank.push(number);
+      continue;
+    }
     if (seen.has(airport)) {
       repeated.add(airport);
       continue;
@@ -116,11 +161,14 @@ function readAirports(text, blockers, repeated) {
 }
 
 // As in the C++ program, only RG, HP and TW set a flag. Other values are listed in `odd`.
-function readPlanes(text, odd, repeated) {
+function readPlanes(text, odd, repeated, blank) {
   const planes = new Map();
   for (const { fields: [tailText, model, ...rest], number } of table(text, 'input_planes.csv', 6)) {
     const tail = code(tailText);
-    if (!tail) continue;
+    if (!tail) {
+      blank.push(number);
+      continue;
+    }
     if (planes.has(tail)) {
       repeated.add(tail);
       continue;
@@ -142,6 +190,12 @@ function readPlanes(text, odd, repeated) {
   return planes;
 }
 
+function blankWarning(file, what, numbers) {
+  if (!numbers.length) return [];
+  return [`${file} ${plural(numbers.length, 'row', 'rows')} ${numbers.join(', ')}: ${what} is blank, so `
+    + `${plural(numbers.length, 'the row is', 'the rows are')} not kept.`];
+}
+
 function airportWarning(airports) {
   const odd = airports.filter(a => oddPosition(a));
   if (!odd.length) return [];
@@ -152,13 +206,15 @@ function airportWarning(airports) {
 
 // {book, counts, doubtful, blockers, warnings}. The book may be saved only if there are no blockers.
 export function convert({ logbook, airports: airportText, planes: planeText }, now = new Date()) {
-  const rows = logRows(logbook);
+  const { rows, hasSolo } = logRows(logbook);
   const blockers = [];
   const repeatedAirports = new Set();
-  const airports = readAirports(airportText, blockers, repeatedAirports);
+  const blankCodes = [];
+  const airports = readAirports(airportText, blockers, repeatedAirports, blankCodes);
   const oddFlags = [];
   const repeatedTails = new Set();
-  const planes = readPlanes(planeText, oddFlags, repeatedTails);
+  const blankTails = [];
+  const planes = readPlanes(planeText, oddFlags, repeatedTails, blankTails);
   const today = localToday(now);
   const doubtful = [];
   const people = new Map();
@@ -175,7 +231,7 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     return [id];
   };
 
-  const flights = rows.map(({ row, number, unsure }) => {
+  const flights = rows.map(({ row, number, unsure, split }) => {
     const flt = row['Flt#'];
     const tail = code(row['Tail #']);
     const from = code(row.Dep);
@@ -198,13 +254,14 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
       blockers.push(`logbook.csv line ${number} (flight ${flt}): ${reason}.`);
     };
     // Signs that a comma or a quote has pushed values into the wrong columns.
-    if (COLUMNS.slice(0, -1).some(name => row[name].includes('"'))) {
+    if ([...COLUMNS.slice(0, -1), 'Solo'].some(name => row[name].includes('"'))) {
       stop('a double quote before the comments, so the columns may be shifted');
     }
     if (row.XC !== '' && parseHours(row.XC) === null) {
       stop(`XC is "${row.XC}", not a number, so the columns may be shifted`);
     }
     if (unsure) note('No comment and no trailing comma: check that no column is missing.');
+    if (split) note('Solo is the last column and the comment has no quotes: check the comment and Solo.');
     for (const [airport, state] of [[from, row.St1], [to, row.St2]]) {
       const known = airport && findAirport(airports, airport);
       if (known && known.state !== state.toUpperCase()) {
@@ -254,7 +311,15 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     for (const { message } of problemList(checked)) note(message);
     const { total = 0, night = 0, dual = 0, sic = 0, safety = 0 } = hours;
     if (!unreadable.has('Total') && dual + sic + safety > total + TOLERANCE) {
-      note('Instruction received, SIC and safety time exceed total, so solo time is negative.');
+      // With instruction received or given, solo does not come from these times.
+      note(dual > 0 ? 'Instruction received, SIC and safety pilot time add up to more than total.'
+        : `SIC and safety pilot time add up to more than total${hours.cfi > 0 ? '.' : ', so no solo time is counted.'}`);
+    }
+    if (flight.solo !== undefined && !unreadable.has('Total')) {
+      const counted = soloHours(flight);
+      if (Math.abs(counted - flight.solo) > TOLERANCE) {
+        note(`Solo ${flight.solo} is kept but not counted as typed: this flight counts ${counted} hours of solo.`);
+      }
     }
     if (counts.nightLdg > 0 && night === 0 && !unreadable.has('Night')) note('Night landings with no night time.');
     return flight;
@@ -273,6 +338,10 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     ...emptyBook(), aircraft: stamped([...planes.values()]), airports: stamped(airports),
     people: stamped([...people.values()]), flights,
   };
+  // A flight giving instruction has only the solo typed on it, here or later in the app.
+  const noSolo = flights.filter(f => f.cfi > 0 && !(f.dual > 0) && f.solo === undefined && soloCap(f) > 0);
+  const noSoloHours = noSolo.reduce((sum, f) => sum + f.total, 0).toFixed(1);
+
   return {
     book,
     counts: {
@@ -285,7 +354,14 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
         ['airports', repeatedAirports], ['tails', repeatedTails],
       ].filter(([, set]) => set.size).map(([name, set]) => `${name} ${[...set].join(', ')}`).join('; ')}.`] : [],
       ...oddFlags.length ? [`Unrecognized values in input_planes.csv, read as not set: ${oddFlags.join('; ')}.`] : [],
+      ...blankWarning('input_airports.csv', 'the airport code', blankCodes),
+      ...blankWarning('input_planes.csv', 'the tail number', blankTails),
       ...airportWarning(airports),
+      ...noSolo.length ? [`${noSolo.length} ${plural(noSolo.length, 'flight has', 'flights have')} instruction given `
+        + `(${noSoloHours} hours of total time). ${hasSolo ? `${plural(noSolo.length, 'It has', 'They have')} no Solo value`
+          : 'The files have no solo column'}, so no solo time is counted on ${plural(noSolo.length, 'it', 'them')}. `
+        + `Where some should be, ${hasSolo ? 'put it in the Solo column of logbook.csv' : 'add a Solo column to logbook.csv'} `
+        + 'and convert again, or open the flight and type it under Solo (with a student).'] : [],
     ],
   };
 }

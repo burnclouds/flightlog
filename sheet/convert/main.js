@@ -26,12 +26,12 @@ function show({ book, counts, doubtful, blockers, warnings }) {
     onclick: async () => {
       try {
         await saveBook(book, null, globalThis, 'logbook-converted.json');
-        status.textContent = 'Downloaded as logbook-converted.json. Open it in Flightlog Classic.';
+        status.textContent = 'Downloaded as logbook-converted.json. Open it in Flightlog.';
       } catch (error) {
         status.textContent = `Not saved: ${error.message}`;
       }
     },
-  }, 'Save Flightlog Classic file');
+  }, 'Save Flightlog file');
 
   result.replaceChildren(
     section('What was read',

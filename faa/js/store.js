@@ -150,7 +150,7 @@ export async function openStore(backend = indexedDBBackend()) {
       let result;
       await backend.update(BOOK, text => {
         result = text === undefined
-          ? { book: incoming, added: 0, replaced: [], removed: 0, conflicts: [] }
+          ? { book: incoming, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [] }
           : merge(parseBook(text), incoming);
         if (fromFile) result.book = withOptions(result.book, incoming);
         return serialize(result.book);
@@ -168,7 +168,7 @@ export async function openStore(backend = indexedDBBackend()) {
         const stored = parseBook(text);
         const next = edit(parseBook(text));
         result = next === null
-          ? { book: stored, added: 0, replaced: [], removed: 0, conflicts: [] }
+          ? { book: stored, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [] }
           : merge(stored, parseBook(serialize(next)));
         // A conflict keeps the stored version, so the edit would be lost without a word.
         if (result.conflicts.length) {

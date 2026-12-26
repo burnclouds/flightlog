@@ -6,13 +6,14 @@
 import { IMPORT_SOURCES } from './fields.js';
 import * as foreflight from './foreflight.js';
 import {
-  addEntries, attachChanges, laterChanges, readEntries, refusal, relate, sameRow, standing, tiedRows, toFlight, typeNames, writeEntries, writeTypes,
+  addEntries, attachChanges, holders, laterChanges, readEntries, refusal, relate, sameRow, standing, tiedRows, toFlight, typeNames, writeEntries, writeTypes,
 } from './garmin.js';
 
 // Each has:
 // - id, name, rowKey: the key of an entry brought in is in `imported[id]`, and its original cells in `imported[rowKey]`.
+//   beforeKey: as in links.js.
 // - read(text): {entries, aircraft}, with entries as readEntries has them.
-// - toFlight, writeEntries, writeTypes: as in garmin.js. addEntries, standing, relate, laterChanges: as in importer.js.
+// - toFlight, writeEntries, writeTypes: as in garmin.js. addEntries, holders, standing, relate, laterChanges: as in importer.js.
 // - attachChanges(entry, flight, book): where a flight that came from another service differs from the entry that is
 //   to go with it.
 // - aircraftOffers, aircraftProblems, addAircraft, if its file has aircraft: as in foreflight.js.
@@ -27,7 +28,7 @@ export const SERVICES = {
   garmin: {
     id: 'garmin', ...IMPORT_SOURCES.garmin,
     read: text => ({ entries: readEntries(text), aircraft: [] }),
-    toFlight, attachChanges, addEntries, standing, relate, laterChanges, writeEntries, writeTypes, sameRow, tiedRows, refusal, typeNames,
+    toFlight, attachChanges, addEntries, holders, standing, relate, laterChanges, writeEntries, writeTypes, sameRow, tiedRows, refusal, typeNames,
     keyIsCertain: true,
     rowFacts: row => row && (
       { date: row.Date, from: row.Departure, to: row.Destination, total: Number(row['Total Duration']) }),
@@ -52,7 +53,7 @@ export const SERVICES = {
     id: 'foreflight', ...IMPORT_SOURCES.foreflight,
     keyIsCertain: false,
     read: foreflight.readForeflight,
-    toFlight: foreflight.toFlight, addEntries: foreflight.addEntries, relate: foreflight.relate,
+    toFlight: foreflight.toFlight, addEntries: foreflight.addEntries, holders: foreflight.holders, relate: foreflight.relate,
     laterChanges: foreflight.laterChanges, standing: foreflight.standing, attachChanges: foreflight.attachChanges,
     writeEntries: foreflight.writeForeflight, refusal: foreflight.refusal,
     sameRow: foreflight.sameRow, tiedRows: foreflight.tiedRows, rowFacts: foreflight.rowFacts,

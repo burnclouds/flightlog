@@ -4,13 +4,13 @@
 import { el, dialog, hours, field, textInput, ask, copyField } from './dom.js';
 import { askAirport, airportList, describeAirport } from './airport.js';
 import { askAircraft, editValues, changeRecord } from './records.js';
-import { findListed, listedRecord, suggest } from '../airports.js';
+import { findListed, listedFor, suggest } from '../airports.js';
 import { dateText, withValues, overwritten } from '../view.js';
 import { airportWarnings, findAirport, correctionOffered, parseHours, ROLES } from '../model.js';
 import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
-  hasAdditions, notStored,
+  hasAdditions, notStored, rolesOverTotal,
 } from '../flightform.js';
 import {
   GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
@@ -151,9 +151,9 @@ function build(ctx, id, original) {
   const edit = async (list, record) => {
     const stored = draft.ctx.book[list].find(r => r.id === record.id);
     if (stored) {
-      await changeRecord(draft.ctx, list, stored);
+      await changeRecord(draft.ctx, list, stored, known('airports'));
     } else {
-      const changes = await editValues(list, record);
+      const changes = await editValues(list, record, known('airports'), draft.ctx.book.flights);
       if (changes) {
         added[list] = added[list].map(r => (r.id === record.id ? withValues(r, changes.values, changes.unset) : r));
         if (list === 'airports' && Object.keys(changes.values).length) noteListed(record.id, false);
@@ -210,7 +210,7 @@ function build(ctx, id, original) {
     keep();
   };
   const enterAirport = async airport => {
-    const record = await askAirport(airport, known('airports'));
+    const record = await askAirport(airport, known('airports'), draft.ctx.book.flights);
     if (record?.existing) await edit('airports', record.existing);
     else if (record) addHere(record);
   };
@@ -222,12 +222,13 @@ function build(ctx, id, original) {
     const pending = added.airports.filter(a => !findAirport(draft.ctx.book.airports, a.code)
       && [flight.from, flight.to].some(airport => findAirport([a], airport)));
     unknown.replaceChildren(...missing.map(airport => {
-      const listed = findListed(list, airport);
+      const inList = findListed(list, airport);
+      const listed = inList && listedFor(known('airports'), inList);
       return el('div', { class: 'warning' },
         el('p', {}, `Unknown airport: ${airport}. The flight still saves.`),
         listed && el('p', {}, `In the airport list: ${describeAirport(listed)}`),
         el('p', { class: 'choices' },
-          listed && link(`Add ${listed.code}`, { 'data-use-listed': airport }, () => addHere(listedRecord(listed), true)),
+          listed && link(`Add ${listed.code}`, { 'data-use-listed': airport }, () => addHere(listed, true)),
           link(listed ? 'Enter it yourself' : `Add ${airport}`, { 'data-add-airport': airport },
             () => enterAirport(airport))));
     }), ...pending.map(a => el('p', { class: 'note' }, `${a.code} will be added to your logbook when you save. `,
@@ -616,6 +617,7 @@ function build(ctx, id, original) {
   };
   const keep = () => {
     showWarnings();
+    showRoleTimes();
     showTimes();
     if (!isNew || done) return;
     // During our own save the flight is in the book before the form is dropped.
@@ -655,6 +657,15 @@ function build(ctx, id, original) {
       ? [el('p', {}, 'Already wrong on this flight. You can still save other changes.'),
         ...found.map(text => el('p', {}, text))]
       : []);
+  };
+
+  // Also only a warning. Outside the groups, which may be closed over the hours it is about.
+  const roleTimes = el('div', { class: 'warning role-times wide', role: 'status' });
+  const showRoleTimes = () => {
+    const { total, dual, sic, safety } = controls;
+    const text = rolesOverTotal({ total: total.value, dual: dual.value, sic: sic.value, safety: safety.value });
+    if (text === roleTimes.textContent) return;
+    roleTimes.replaceChildren(...text ? [el('p', {}, text)] : []);
   };
 
   const problem = el('div', { class: 'warning problems', role: 'alert' });
@@ -794,6 +805,7 @@ function build(ctx, id, original) {
     unknown,
     el('div', { class: 'pair' }, field('Total hours', total, 'big'), copyField('PIC hours', pic, total, 'big')),
     picHint,
+    roleTimes,
     el('div', { class: 'pair' }, day.node),
     detailGroup('route', field('Show times in', zoneList, 'wide'), zoneProblem,
       el('p', { class: 'note wide' }, 'Times are stored in UTC. This list only changes how they are shown and typed.'),
@@ -861,6 +873,7 @@ function build(ctx, id, original) {
   if (restored) exactFor = datedNow();
   openGroups(read());
   showWarnings();
+  showRoleTimes();
   showTimes();
   showApproaches();
   return draft;

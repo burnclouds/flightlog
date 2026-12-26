@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = '6dd962e11d1a';
+const VERSION = '935558f27423';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -20,6 +20,9 @@ const FILES = [
   'exchange/index.html',
   'exchange/main.js',
   'exchange/parts.js',
+  'convert/convert.js',
+  'convert/index.html',
+  'convert/main.js',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'js/airports.js',
@@ -42,7 +45,9 @@ const FILES = [
   'js/garmin.js',
   'js/history.js',
   'js/importer.js',
+  'js/keep.js',
   'js/labels.js',
+  'js/links.js',
   'js/main.js',
   'js/map.js',
   'js/merge.js',
@@ -172,8 +177,9 @@ self.addEventListener('fetch', event => {
   url.hash = '';
   if (request.mode === 'navigate') {
     url.search = '';
-    // The one page in a folder of its own.
-    if (url.href === address('exchange/')) url.href = address('exchange/index.html');
+    // The pages in folders of their own.
+    const folder = ['convert/', 'exchange/'].find(path => url.href === address(path));
+    if (folder) url.href = address(`${folder}index.html`);
   }
   if (!listed.has(url.href)) return;
   if (url.href === address(SETTINGS)) {

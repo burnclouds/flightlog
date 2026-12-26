@@ -3,6 +3,7 @@
 import { FLIGHT_FIELDS } from './fields.js';
 import { canTake, matchFlights } from './exchange.js';
 import { change, isDate, plain } from './importer.js';
+import { isLinked, isPilots } from './links.js';
 import { possibleDuplicates } from './merge.js';
 import { isFlight, parseHours } from './model.js';
 import { isNotMine } from './notmine.js';
@@ -33,7 +34,7 @@ export const pendingMarks = (marks, entries, book) => new Map(
 // `standing`, where the logbook has its key or all there is of it; and `copies`, where rows of the file are the same.
 function special(entry, flight, entries, book) {
   const service = SERVICES[entry.service];
-  const copies = entries.filter(other => other === entry || (other.service === entry.service && service?.sameRow(other.row, entry.row))).length;
+  const copies = service ? copiesOf(entry, entries) : 1;
   const standing = service?.standing?.(entry, book, copies) ?? 'free';
   return {
     ...(canTake(flight, entry.service) && { attachable: true }), ...(standing !== 'free' && { standing }), ...(copies > 1 && { copies }),
@@ -74,10 +75,11 @@ function flightsText(verb, count, total) {
 }
 
 // What a save would do. `matched` are the entries that go with a flight that is already there.
-export function summaryText(count, total, marked = 0, restored = 0, { matched = 0, aircraft = 0 } = {}) {
+export function summaryText(count, total, marked = 0, restored = 0, { matched = 0, aircraft = 0, unlinked = 0 } = {}) {
   const text = [
-    (count > 0 || !(marked || restored || matched || aircraft)) && flightsText('add', count, total),
+    (count > 0 || !(marked || restored || matched || aircraft || unlinked)) && flightsText('add', count, total),
     matched > 0 && `match ${plural(matched, 'entry', 'entries')} to ${matched === 1 ? 'a flight' : 'flights'} you have`,
+    unlinked > 0 && `undo ${plural(unlinked, 'match', 'matches')}`,
     aircraft > 0 && `add ${aircraft} aircraft`,
     marked > 0 && `mark ${marked} as not yours`,
     restored > 0 && `restore ${restored}`,
@@ -86,9 +88,10 @@ export function summaryText(count, total, marked = 0, restored = 0, { matched = 
 }
 
 // What a save did.
-export const savedText = (count, marked, restored, { matched = 0, aircraft = 0 } = {}) => [
+export const savedText = (count, marked, restored, { matched = 0, aircraft = 0, unlinked = 0 } = {}) => [
   count > 0 && `${plural(count, 'flight')} added`,
   matched > 0 && `${plural(matched, 'entry', 'entries')} matched to ${matched === 1 ? 'a flight' : 'flights'} you had`,
+  unlinked > 0 && `${plural(unlinked, 'match', 'matches')} undone`,
   aircraft > 0 && `${aircraft} aircraft added`,
   marked > 0 && `${plural(marked, 'entry', 'entries')} marked as not yours`,
   restored > 0 && `${plural(restored, 'entry', 'entries')} restored`,
@@ -152,13 +155,41 @@ function checkService(entries, service) {
   if (entries.some(entry => entry.service !== service.id)) throw new Error(`Some of these entries are not from ${service.name}.`);
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+// How many rows of the file are the same as this one in every cell, itself included.
+export const copiesOf = (entry, entries) => entries.filter(other => other === entry
+  || (other.service === entry.service && SERVICES[entry.service].sameRow(other.row, entry.row))).length;
+
+// The flights that the pilot can say an entry is: those of its day and a day either side, and the one it is listed
+// with, which comes first. `has` says that a flight has an original from the service. Those with an ID in `given`
+// go with another entry now. An entry changed since a flight got it can only be that flight; `entries` are those of the file.
+export function flightChoices(entry, flagged, book, given = new Set(), entries = []) {
+  const having = new Set(SERVICES[entry.service].holders(entry, book, entries));
+  const near = f => Math.abs(Date.parse(f.date) - Date.parse(entry.date)) <= DAY;
+  const order = f => (f.id === flagged ? -1 : Math.abs(Date.parse(f.date) - Date.parse(entry.date)));
+  return book.flights.filter(f => isFlight(f) && !given.has(f.id) && (having.size ? having.has(f) : f.id === flagged || near(f)))
+    .sort((a, b) => order(a) - order(b) || Math.abs(a.total - entry.total) - Math.abs(b.total - entry.total))
+    .map(f => ({ ...about(book, f.id), has: !!(f.imported?.[entry.service] || f.imported?.[SERVICES[entry.service].rowKey]) }));
+}
+
+// The flights linked to an entry of the service, latest first, each with the entry in `theirs`.
+export const linkedFlights = (book, service) => book.flights.filter(f => isLinked(f, service.id))
+  .map(f => {
+    const facts = service.rowFacts(f.imported[service.rowKey]);
+    return { ...about(book, f.id), theirs: facts ? { ...facts, route: `${facts.from || '?'}–${facts.to || '?'}` } : null };
+  }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
 // What the service's file now says of the flights imported before: those it has other values for, as
 // {flight, changes}, those whose entry may be another one (`unsure`, alike), those not in the file, and those imported before the original values were kept.
+// `entry` is the one in the file, for the first two.
 export function laterView(entries, book, service = GARMIN) {
   checkService(entries, service);
   const { changes, unsure, missing, unchecked } = service.laterChanges(entries, book);
-  const byFlight = list => [...new Set(list.map(c => c.flightId))]
-    .map(id => ({ flight: about(book, id), changes: list.filter(c => c.flightId === id) }));
+  // A flight may have had more than one entry.
+  const pairOf = c => JSON.stringify([c.flightId, c.entryKey]);
+  const byFlight = list => [...new Set(list.map(pairOf))].map(pair => list.filter(c => pairOf(c) === pair)).map(changes => (
+    { flight: about(book, changes[0].flightId), entry: entries.find(e => e.key === changes[0].entryKey), changes }));
   return {
     corrected: byFlight(changes), unsure: byFlight(unsure),
     missing: missing.map(id => about(book, id)), unchecked: unchecked.map(id => about(book, id)),
@@ -216,11 +247,12 @@ export const exportText = (count, total) => flightsText('Make files for', count,
 export const exportChangeText = (c, name = GARMIN.name) => changeText(c, c.theirs ? `${name}’s original` : 'Flightlog', 'file');
 
 const IN_SERVICE = { likely: name => `Likely already in ${name}`, possible: name => `Possibly already in ${name}`,
-  unsure: name => `May already be in ${name}`, different: () => DIFFERENT };
+  unsure: name => `May already be in ${name}`, linked: name => `Already in ${name}`, different: () => DIFFERENT };
 
 // `twice` is how sure it is that the service keeps both.
 function whyInService(level, name, twice = 'will have') {
   if (level === 'different') return `${DIFFERENT_WHY} If the entry is this flight after all, ${name} ${twice} it twice.`;
+  if (level === 'linked') return `This flight goes with that entry in your logbook. If the entry stays there, ${name} ${twice} it twice.`;
   if (level !== 'unsure') return `If the entry is this flight, ${name} ${twice} it twice.`;
   return 'This entry may be of another flight of yours, or lacks an airport, so it cannot be told whether it is this one. '
     + `If it is, ${name} ${twice} it twice.`;
@@ -277,7 +309,7 @@ const sumOf = list => ({ count: list.length, hours: list.reduce((sum, { total })
 // `sameDay` are the other entries of that day, and those near it that belong to another flight. `checks` is what
 // speaks against sending a flight, each to be accepted.
 // `ticked` is true for `none` alone, and `reason` is why a flight cannot be sent. A flight with no valid date
-// is always listed. `absent` counts those of the whole logbook that `came`. `entries` is all of the service's file: one marked as not the pilot's is there all the same.
+// is always listed. `linked` is there on one that is `imported` because the pilot said so. `absent` counts those of the whole logbook that `came`. `entries` is all of the service's file: one marked as not the pilot's is there all the same.
 export function exportRows(book, entries, { from = '', to = '', sent = new Set(), service = GARMIN } = {}) {
   checkService(entries, service);
   const found = matchFlights(book, entries);
@@ -306,9 +338,12 @@ export function exportRows(book, entries, { from = '', to = '', sent = new Set()
     const level = levels.get(id);
     const reason = service.refusal(book, id);
     const flight = about(book, id);
+    // One that the pilot linked was logged here, and may be sent after all, but not without a look.
+    const linked = level === 'imported' && isPilots(all.find(f => f.id === id), service.id);
+    const shownLevels = linked ? partnerLevels.map(its => (its === 'imported' ? 'linked' : its)) : partnerLevels;
     return {
-      ...flight, level, reason, ticked: level === 'none' && !reason, partners: partners.map(entryAbout),
-      checks: exportChecks(service, flight, level, partners.map(entryAbout), partnerLevels,
+      ...flight, level, reason, ticked: level === 'none' && !reason, ...(linked && { linked }), partners: partners.map(entryAbout),
+      checks: exportChecks(service, flight, level, partners.map(entryAbout), shownLevels,
         twins.has(id) && about(book, twins.get(id))),
       sameDay: entries.filter(e => (e.date === date || near.includes(e)) && !partners.includes(e)).map(entryAbout),
     };

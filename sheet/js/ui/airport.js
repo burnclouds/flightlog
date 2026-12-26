@@ -2,7 +2,7 @@
 
 import { el, field, textInput, ask } from './dom.js';
 import { parseLatLon } from '../model.js';
-import { code, makeAirport, airportEdit } from '../flightform.js';
+import { code, makeAirport, airportEdit, aliasText } from '../flightform.js';
 import { listLoader } from '../airports.js';
 
 export const airportList = listLoader(url => fetch(url));
@@ -17,8 +17,10 @@ function airportFields(codeNow, record = {}) {
     state: textInput('state', { class: 'code', maxlength: 2 }),
     lat: textInput('lat'),
     lon: textInput('lon'),
+    aliases: textInput('aliases', { class: 'code', autocapitalize: 'characters' }),
   };
   for (const [key, input] of Object.entries(inputs)) input.value = String(record[key] ?? '');
+  inputs.aliases.value = aliasText(record.aliases);
 
   // A plain link: the app cannot read the page, and asks AirNav for nothing itself.
   const airnav = el('a', { class: 'airnav', target: '_blank', rel: 'noopener noreferrer' });
@@ -53,29 +55,39 @@ function airportFields(codeNow, record = {}) {
       field('Name', inputs.name), field('State', inputs.state), airnav,
       el('div', {}, field('Paste the coordinates line', paste), read),
       field('Latitude, such as 39.53', inputs.lat), field('Longitude, west is negative', inputs.lon),
+      field('Other codes, such as PANC for ANC', inputs.aliases),
     ],
     pointAtCode,
     values: () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value])),
   };
 }
 
-// Resolves to the record, not yet in the book, to {existing} to be edited, or to null.
-export function askAirport(entered, airports) {
+// What another code is looked for in. The public list may still be loading when the window opens.
+function lookIn(flights) {
+  const context = { list: [], flights };
+  airportList().then(list => { context.list = list; });
+  return context;
+}
+
+// Resolves to the record, not yet in the book, to {existing} to be edited, or to null. `flights` are the book's.
+export function askAirport(entered, airports, flights) {
+  const context = lookIn(flights);
   const codeBox = textInput('code', { class: 'code', autocapitalize: 'characters' });
   codeBox.value = entered;
   const fields = airportFields(() => code(codeBox.value));
   codeBox.addEventListener('input', fields.pointAtCode);
   return ask('New airport', [field('Code', codeBox), ...fields.nodes],
-    () => makeAirport({ code: codeBox.value, ...fields.values() }, airports), { offerEdit: true });
+    () => makeAirport({ code: codeBox.value, ...fields.values() }, airports, context), { offerEdit: true });
 }
 
-// Resolves to the changed values, or null.
-export function editAirport(record) {
+// Resolves to the changed values, or null. `airports` are the others, whose codes it cannot have.
+export function editAirport(record, airports, flights) {
+  const context = lookIn(flights);
   const fields = airportFields(() => record.code, record);
   // As the box itself holds it: a box drops line breaks.
   const start = { name: fields.values().name };
   return ask(`Edit ${record.code}`, fields.nodes, () => {
-    const edit = airportEdit(record, { ...fields.values(), start });
+    const edit = airportEdit(record, { ...fields.values(), start }, airports, context);
     return edit.problem ? edit : { record: edit.values, confirm: edit.confirm };
   }, { action: 'Keep changes' });
 }

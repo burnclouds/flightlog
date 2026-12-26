@@ -59,7 +59,7 @@ h1 { font-size: 1.6rem; letter-spacing: .01em; }
 .target { margin: 0; flex-basis: 100%; text-align: right; color: var(--ink-soft); font-size: .85rem; }
 .unshared.pending { color: var(--magenta); font-weight: 600; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
-[data-action='exchange'] { grid-column: 1 / -1; }
+[data-action='exchange'], [data-action='convert'] { grid-column: 1 / -1; }
 .actions.can-share [data-action='Share'] { order: -1; }
 .drive { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; }
 .drive .button { flex: 1 1 8rem; overflow-wrap: anywhere; }
@@ -524,6 +524,7 @@ main > div:empty { display: none; }
 .imports .same-flight .check { align-items: flex-start; padding: .5rem 0; font-family: inherit; font-size: 1rem; font-weight: 400; }
 .import-head, .not-mine li { display: flex; justify-content: space-between; align-items: center; gap: .5rem .75rem; }
 .import-head .button, .not-mine .button { flex: none; }
+.head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .differences, .later { list-style: none; margin: .5rem 0 0; padding: 0; }
 .differences:empty { display: none; }
 .differences li { display: flex; justify-content: space-between; align-items: center; gap: .3rem .75rem; padding: .3rem .7rem; margin-bottom: .3rem; }

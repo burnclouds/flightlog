@@ -162,9 +162,9 @@ export function makeExport(service) {
     }
     const found = exportRows(book, entries, { from: first.value, to: last.value, sent, service });
     leftOut = notSentText(found, theirs, service.text);
-    const imported = found.rows.filter(row => row.level === 'imported');
-    const refused = found.rows.filter(row => row.level !== 'imported' && row.reason);
-    rows = found.rows.filter(row => row.level !== 'imported' && !row.reason).map(makeRow);
+    const imported = found.rows.filter(row => row.level === 'imported' && !row.linked);
+    const refused = found.rows.filter(row => !imported.includes(row) && row.reason);
+    rows = found.rows.filter(row => !imported.includes(row) && !row.reason).map(makeRow);
     const listed = (key, title, items, open, lines) => items.length > 0 && el('details', { open, 'data-list': key },
       el('summary', {}, title), el('ul', { class: 'later' }, items.map(item => el('li', {}, lines(item)))));
     list.replaceChildren(...rows.map(row => row.node));

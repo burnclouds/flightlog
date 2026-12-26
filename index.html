@@ -16,24 +16,20 @@
   <main>
     <ul>
       <li>
-        <a href="sheet/">Current version</a>
-        <p>Solo is total minus instruction received, as in the Google Sheet.</p>
-      </li>
-      <li>
-        <a href="classic/">Classic version</a>
-        <p>Solo is total minus instruction received, SIC and safety pilot; matches the older program.</p>
+        <a href="sheet/">Modern version</a>
+        <p>No solo on a flight with instruction received. On a flight giving instruction, only the solo you type.
+          Otherwise solo is total less SIC and safety pilot time. Cross-country means more than 50 nautical miles,
+          counted in each role’s hours. Instrument time is actual plus simulated.</p>
       </li>
       <li>
         <a href="faa/">FAA version</a>
-        <p>Strict definitions; solo only when nobody else was aboard.</p>
-      </li>
-      <li>
-        <a href="classic/convert/">Converter</a>
-        <p>Turns the old program’s CSV files into a logbook file (Classic version).</p>
+        <p>Strict definitions. Solo only when you were alone: a name listed, or any instruction, SIC, safety pilot
+          or simulated instrument time, means none.</p>
       </li>
     </ul>
-    <p class="note">The versions share one copy of your logbook in this browser: open your file once and all three see
-      it. Only the calculations differ.</p>
+    <p><a href="sheet/convert/">Three-file converter</a>: turns the old program’s CSV files into a logbook file.</p>
+    <p class="note">Both versions share one copy of your logbook in this browser: open your file once and both see it.
+      The converter and Import, export and convert are in the modern version.</p>
   </main>
 </body>
 </html>

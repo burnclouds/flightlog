@@ -1,7 +1,7 @@
 // The public airport list: rows of [code, name, state, lat, lon]. No DOM or storage. The list is
 // optional, and it never changes what the book holds.
 
-import { findAirport, kForm } from './model.js';
+import { findAirport, isUS, kForm } from './model.js';
 
 const isText = value => typeof value === 'string';
 
@@ -12,11 +12,20 @@ export function parseList(data) {
     .map(([code, name, state, lat, lon]) => ({ code, name, state, lat, lon }));
 }
 
-export const findListed = (list, code) => findAirport(list, code);
+// All of the list is in the US, so any of its codes may be written with a K.
+export const findListed = (list, code) => (
+  list.find(a => a.code === code) ?? list.find(a => a.code === kForm(code)));
 
 // What the book gets, under the importer's ID.
 export const listedRecord = ({ code, name, state, lat, lon }) => (
   { id: `ap:${code}`, code, name, state, lat, lon, aliases: [] });
+
+// The same for a book, or for the airports known on a form, in which an airport abroad may have the code
+// already, as MAN: then this one goes in as KMAN.
+export function listedFor(airports, listed) {
+  const long = listed.code.length === 3 && findAirport(airports, listed.code) ? kForm(listed.code) : null;
+  return listedRecord(long && !findAirport(airports, long) ? { ...listed, code: long } : listed);
+}
 
 // Codes to offer for what has been typed: the book's airports, then the list's others. Each value
 // begins with the typed text, or the browser would not show it.
@@ -24,7 +33,7 @@ export function suggest(own, list, typed, limit = 20) {
   const prefix = String(typed ?? '').replace(/\s+/g, '').toUpperCase();
   const option = airport => {
     const codes = [airport.code, ...(airport.aliases ?? [])];
-    const value = [...codes, ...codes.map(kForm)].find(c => c?.startsWith(prefix));
+    const value = [...codes, ...(isUS(airport) ? codes.map(kForm) : [])].find(c => c?.startsWith(prefix));
     return value && { value, label: airport.name ?? '' };
   };
   if (!prefix) return own.map(a => ({ value: a.code, label: a.name ?? '' }));
@@ -34,7 +43,7 @@ export function suggest(own, list, typed, limit = 20) {
     for (const airport of list) {
       if (found.length >= limit) break;
       const match = option(airport);
-      if (match && !findAirport(own, airport.code)) found.push(match);
+      if (match && !findAirport(own, match.value)) found.push(match);
     }
   }
   return found.slice(0, limit);

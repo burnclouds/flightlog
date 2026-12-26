@@ -2,10 +2,12 @@
 // book and finding them there again. What is true of one service alone is in its own module.
 // No DOM or storage.
 
-import { findListed, listedRecord } from './airports.js';
+import { findListed, listedFor } from './airports.js';
 import { addAirport, code } from './flightform.js';
 import { findAirport, isFlight, problemList } from './model.js';
-import { nextUpdated } from './merge.js';
+import { earlierFlights, unusedKey, withLink } from './links.js';
+import { entriesHeld, linkId } from './keep.js';
+import { originalsOf } from './merge.js';
 
 export const EDITABLE_HOURS = { total: 'Total time', night: 'Night', pic: 'PIC', dual: 'Instruction received', cfi: 'Instruction given' };
 
@@ -61,9 +63,10 @@ export function placer(book, list) {
     if (known || !wanted) return known?.code ?? '';
     const listed = findListed(list, wanted);
     // An ID the book uses for another code cannot be added.
-    if (listed && !book.airports.some(a => a.id === listedRecord(listed).id)) {
-      airports.push(listedRecord(listed));
-      return listed.code;
+    const record = listed && listedFor([...book.airports, ...airports], listed);
+    if (record && !book.airports.some(a => a.id === record.id)) {
+      airports.push(record);
+      return record.code;
     }
     if (!unknown.includes(wanted)) unknown.push(wanted);
     return wanted;
@@ -71,9 +74,23 @@ export function placer(book, list) {
   return { place, airports, unknown };
 }
 
+// The flight with a service's solo figure as its typed solo: only where it gives instruction, received none, and
+// the figure is more than zero. It is kept even if it is over what can be counted.
+export const withSolo = (flight, figure) => (
+  flight.cfi > 0 && !(flight.dual > 0) && Number.isFinite(figure) && figure > 0 ? { ...flight, solo: figure } : flight);
+
 // `edits` without what is not there, and only what a flight takes as it stands.
 export const typedIn = edits => Object.fromEntries(['aircraftId', ...Object.keys(EDITABLE_HOURS)]
   .filter(key => edits?.[key] !== undefined).map(key => [key, edits[key]]));
+
+// Night full stops as far as a flight says: blank means that all its night landings were.
+export const nightStops = flight => flight.nightFullStop ?? flight.nightLdg;
+
+// An entry's fields as a flight takes them: full stops equal to the night landings are left blank.
+export function withoutAllStops(fields) {
+  if (fields.nightFullStop === fields.nightLdg) delete fields.nightFullStop;
+  return fields;
+}
 
 // A time of day to compare, or null where that is not certain. One with no zone is taken as UTC.
 function clockOf(value) {
@@ -136,28 +153,32 @@ export const attachedChanges = (name, entry, flight, found) => found.map(({ colu
 //   taken into account, and keyBase(key) the same from a key, for a flight whose row was not kept.
 // - keyIsCertain: whether a key alone says which entry a flight came from. If not, only the whole row does.
 // - header: the columns in order. flagColumns, numberColumns: sets of those that can be written several ways.
+// - known: the columns that say which flight a row is of, for the pilot to read.
 // - text: clash, for a row whose key another flight has, and unsure, for a later value that may be another's.
 export function makeImporter(rules) {
   const { id: service, name, rowKey, toFlight, attachChanges, sameRow, tiedRows, rowBase, keyBase, keyIsCertain } = rules;
+
+  // Whether a flight has the row, also as an original it had before a link.
+  const holds = (flight, row) => originalsOf(flight, service).some(one => sameRow(one.row, row));
+
+  // The flights that have the entry as it was before it changed, by its key or by what rows are told apart by. `entries`
+  // are those of the file: an original that is there as another entry is not this one.
+  function holders(entry, book, entries = []) {
+    const others = entries.filter(other => other !== entry && other.key !== entry.key);
+    return book.flights.filter(flight => !holds(flight, entry.row) && originalsOf(flight, service).some(({ key, row }) => (
+      (key === entry.key || tiedRows(row, entry.row)) && !others.some(other => sameRow(other.row, row)))));
+  }
 
   // What the book has of an entry: `held`, all of it; `second`, a flight with its key and another row, so that this
   // is either the same entry, changed since, or a second flight; or `free`. `copies` is how many rows of the file
   // are the same as this one in every cell. The book may have that many flights of them, and no more.
   function standing({ key, row }, book, copies = 1) {
-    const alike = book.flights.filter(f => sameRow(f.imported?.[rowKey], row));
+    const alike = book.flights.filter(f => holds(f, row));
     if (alike.length >= copies) return 'held';
-    const keyed = book.flights.filter(f => f.imported?.[service] === key);
+    const originals = f => originalsOf(f, service).filter(one => one.key === key);
+    const keyed = book.flights.filter(f => originals(f).length);
     if (!keyed.length || keyed.some(f => alike.includes(f))) return 'free';
-    return !keyIsCertain || keyed.every(f => tiedRows(f.imported[rowKey], row)) ? 'second' : 'held';
-  }
-
-  // The entry's key, or one made from it if a flight has that. No entry of a file ever has such a key, so a flight
-  // is not taken for another's by it.
-  function unusedKey(key, book) {
-    const used = new Set(book.flights.map(f => f.imported?.[service]));
-    let next = key;
-    for (let n = 2; used.has(next); n += 1) next = `${key}~${n}`;
-    return next;
+    return !keyIsCertain || keyed.every(f => originals(f).some(one => tiedRows(one.row, row))) ? 'second' : 'held';
   }
 
   const HELD = 'This entry is already in your logbook.';
@@ -173,42 +194,75 @@ export function makeImporter(rules) {
     return problems;
   }
 
-  // `before` is the book from before this import, which the page shows the differences by.
-  // The entry's key and row put on a flight that is already there. Nothing else of the flight changes.
-  function attach(book, entry, copies, flightId, before, now) {
+  // The cells that two rows do not have alike, as {column, from, to, delta}. Another way to write one is not listed.
+  function unlikeCells(old, row) {
+    const { header, numberColumns, flagColumns } = rules;
+    const columns = [...header, ...Object.keys({ ...old, ...row }).filter(c => !header.includes(c))];
+    return columns.flatMap(column => {
+      const [from, to] = [written(old[column]), written(row[column])];
+      const numbers = numberColumns.has(column) && isNumber(from) && isNumber(to);
+      if (from === to || (numbers && Number(from) === Number(to))
+        || (flagColumns.has(column) && from.trim().toLowerCase() === to.trim().toLowerCase())) return [];
+      return [{ column, from, to, delta: numbers ? gap(Number(from), Number(to)) : null }];
+    });
+  }
+
+  // What the pilot accepts before an entry takes the place of the one that the flight has: the two as a whole, and
+  // every cell that differs.
+  function earlierChanges(entry, flight) {
+    const { [rowKey]: old } = flight.imported;
+    const owner = [entry.key, flight.id, 'earlier'];
+    const facts = row => (row ? rules.known.map(column => written(row[column]).trim() || '?').join(', ') : 'values that were not kept');
+    const kept = 'The earlier one is kept with the flight too.';
+    return [
+      change(owner, `${name}’s original`, facts(old), facts(entry.row), `This flight already has an entry from ${name}. ${kept}`),
+      ...unlikeCells(old ?? {}, entry.row).map(({ column, from, to, delta }) => (
+        change(owner, column, from, to, `Two originals from ${name} differ. ${kept}`, old ? delta : null))),
+    ].map(c => ({ ...c, whose: ['Earlier original', 'this entry'] }));
+  }
+
+  // The entry's key and row put on a flight that is already there. Nothing else of the flight changes. `before` is the
+  // book from before this import, which the page shows the differences by.
+  function attach(book, entry, copies, entries, flightId, before, now) {
     const flight = book.flights.find(f => f.id === flightId && isFlight(f));
+    const has = !!(flight?.imported?.[service] || flight?.imported?.[rowKey]);
+    // One flight twice in the logbook may have the entry twice, and then either of the two can be put right.
+    const having = holders(entry, book, entries);
+    const [other] = having.some(f => f.id === flightId) ? [] : having;
+    // Two entries saved together would leave it unseen that the one takes the place of the other.
     const problem = !flight ? 'The flight it goes with is not in your logbook.'
-      : flight.imported?.[service] || flight.imported?.[rowKey]
-        ? `The flight it goes with already has another ${name} entry.`
-        : standing(entry, book, copies) === 'held' ? HELD : '';
+      : has && !before.flights.includes(flight) ? `The flight it goes with already has another ${name} entry.`
+        : book.flights.filter(f => holds(f, entry.row)).length >= copies ? HELD
+          : other ? `Your flight of ${other.date}, ${other.from || '?'} to ${other.to || '?'}, already has this entry, as it was before it `
+            + 'changed. Match it to that flight.' : '';
     if (problem) return { next: book, changes: [], problems: [problem] };
-    const updated = {
-      ...flight, imported: { ...flight.imported, [service]: unusedKey(entry.key, book), [rowKey]: { ...entry.row } },
-      // After the flight's own time, or the next merge with an older copy would undo this.
-      updated: nextUpdated(flight.updated, now),
-    };
+    // An entry changed since it was brought in keeps its key, by which it is found again.
+    const key = originalsOf(flight, service).some(one => one.key === entry.key) ? entry.key : unusedKey(entry.key, book, service, flight.id);
+    const id = linkId(service, flight.id, { key, row: entry.row });
+    // The same twice would be one to a merge.
+    if (entriesHeld(flight, service).some(one => linkId(service, flight.id, one) === id)) return { next: book, changes: [], problems: [HELD] };
     return {
-      next: { ...book, flights: book.flights.map(f => (f === flight ? updated : f)) },
-      changes: attachChanges(entry, flight, before), problems: [],
+      next: withLink(book, flight, service, key, entry.row, now),
+      changes: [...(has ? earlierChanges(entry, flight) : []), ...attachChanges(entry, flight, before)], problems: [],
     };
   }
 
   // The book with a flight for each chosen {entry, edits}, or, if anything is wrong with any of them,
   // the book as it was and what is wrong. One with `attachTo`, a flight's ID, adds no flight: that flight
-  // gets the entry's key and row. `copies` is how many rows of the file are the same as the entry's, and `second` says
+  // gets the entry's key and row, and keeps those it had. `copies` is how many rows of the file are the same as the entry's, `entries` are all of the file, and `second` says
   // that it is another flight than the one that has its key. `changes` is that of toFlight, or attachChanges, for all of them together.
   function addEntries(book, chosen, list, now = new Date()) {
     const updated = new Date(now).toISOString();
     const problems = [];
     const changes = [];
     let next = book;
-    for (const { entry, edits, attachTo, copies = 1, second = false } of chosen) {
+    for (const { entry, edits, attachTo, copies = 1, entries = [], second = false } of chosen) {
       // Those chosen together are rows of the file too.
       const inFile = Math.max(copies, new Set(chosen.map(c => c.entry).filter(e => sameRow(e.row, entry.row)).map(e => e.key)).size);
       const say = message => problems.push(
         `${entry.date} ${edits?.from || entry.from || '?'} to ${edits?.to || entry.to || '?'}: ${message}`);
       if (attachTo !== undefined) {
-        const done = attach(next, entry, inFile, attachTo, book, now);
+        const done = attach(next, entry, inFile, [...entries, ...chosen.map(c => c.entry)], attachTo, book, now);
         changes.push(...done.changes);
         done.problems.forEach(say);
         next = done.next;
@@ -220,7 +274,7 @@ export function makeImporter(rules) {
       const known = standing(entry, next, inFile);
       if (known === 'held') say(HELD);
       else if (known === 'second' && !second) say(rules.text.clash);
-      flight.imported[service] = unusedKey(entry.key, next);
+      flight.imported[service] = unusedKey(entry.key, next, service);
       for (const airport of airports) next = addAirport(next, airport, now) ?? next;
       next = { ...next, flights: [...next.flights, { ...flight, updated }] };
     }
@@ -274,40 +328,37 @@ export function makeImporter(rules) {
   // Where the service's file now says something else than when an entry was imported, as {flightId} and a change.
   // `unsure` has the same for flights whose entry may be this one or not: it is only the one left that is known by
   // the same. `unchecked` are the flights that cannot be compared: imported before the original cells were
-  // kept, or with several entries that may be theirs. `missing` are those whose entry is not in the file.
+  // kept, or with several entries that may be theirs. An original from before a link is compared too, and is no reason
+  // for either. Each change has the key of the entry in `entryKey`. `missing` are those whose entry is not in the file.
   function laterChanges(entries, book) {
     const changes = [];
     const unsure = [];
     const unchecked = [];
     const missing = [];
-    const { header, numberColumns, flagColumns } = rules;
     const flights = book.flights.filter(f => f.imported?.[service]);
-    const related = relate(flights, entries);
-    for (const flight of flights) {
-      const { id, imported: { [rowKey]: old } } = flight;
+    const earlier = earlierFlights(flights, service);
+    const related = relate([...flights, ...earlier], entries);
+    for (const flight of [...flights, ...earlier]) {
+      const { owner } = flight;
+      const { id } = owner ?? flight;
+      const { imported: { [rowKey]: old } } = flight;
       const { how, entries: found } = related.get(flight) ?? { entries: [] };
       if (!found.length) {
-        missing.push(id);
+        if (!owner) missing.push(id);
         continue;
       }
       if (!old || found.length > 1) {
-        unchecked.push(id);
+        if (!owner) unchecked.push(id);
         continue;
       }
-      const [{ row }] = found;
+      const [{ row, key: entryKey }] = found;
       const [list, why] = how === 'maybe' ? [unsure, rules.text.unsure]
         : [changes, `${name} has another value now than when this was imported.`];
-      const columns = [...header, ...Object.keys({ ...old, ...row }).filter(c => !header.includes(c))];
-      for (const column of columns) {
-        const [from, to] = [written(old[column]), written(row[column])];
-        const numbers = numberColumns.has(column) && isNumber(from) && isNumber(to);
-        if (from === to || (numbers && Number(from) === Number(to))
-          || (flagColumns.has(column) && from.trim().toLowerCase() === to.trim().toLowerCase())) continue;
-        list.push({ flightId: id, ...change(id, column, from, to, why, numbers ? gap(Number(from), Number(to)) : null) });
-      }
+      list.push(...unlikeCells(old, row).map(({ column, from, to, delta }) => (
+        { flightId: id, entryKey, ...change(id, column, from, to, why, delta) })));
     }
     return { changes, unsure, unchecked, missing };
   }
 
-  return { addEntries, relate, laterChanges, standing };
+  return { addEntries, holders, relate, laterChanges, standing };
 }
