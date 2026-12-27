@@ -7,10 +7,13 @@ import { matchAircraft, resolveAircraft, typedValue } from '../search.js';
 const MOST = 20;
 let count = 0;
 
-// Whether the mouse, or a finger's stand-in for it, is down.
+// Whether the mouse, or a finger's stand-in for it, is down on something that waits for a click. A right
+// press has none, and a drop-down list may keep the mouseup to itself.
 let pressed = false;
-document.addEventListener('mousedown', () => { pressed = true; }, true);
-// Lists to be closed once the press is over.
+document.addEventListener('mousedown', event => {
+  pressed = event.button === 0 && !(event.target instanceof HTMLSelectElement);
+}, true);
+// What would move the page, to be run once the press is over.
 const waiting = new Set();
 // A drag, a scroll or another window can take the mouseup away, so any of these ends the press.
 const release = () => {
@@ -21,6 +24,12 @@ const release = () => {
 };
 for (const type of ['mouseup', 'dragend', 'pointercancel', 'keydown']) document.addEventListener(type, release, true);
 window.addEventListener('blur', release);
+
+// Runs `run` at once, or after the press under way, so that what is pressed does not move from under it.
+export const afterPress = run => {
+  if (pressed) waiting.add(run);
+  else run();
+};
 
 // `field` holds the chosen value and is what other code reads and listens to; `text` is the box on screen.
 // `options(query)` gives [{value, label}]; `actions` are listed last and go to `onAction(value)`.

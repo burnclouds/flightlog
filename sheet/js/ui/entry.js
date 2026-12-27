@@ -23,7 +23,7 @@ import { TABLES, approachCount, undetailed, approachCounter, readTable, writeRow
 import { ZONES, knownZone, zoneName, readZone, writeZone } from '../zones.js';
 import { writeDraft, readDraft, clearDraft, holdsDraft } from '../draft.js';
 import { rowTable } from './rowtable.js';
-import { searchBox, aircraftBox } from './searchbox.js';
+import { searchBox, aircraftBox, afterPress } from './searchbox.js';
 import { resetFilter } from './flights.js';
 
 const NEW = 'new';
@@ -232,7 +232,8 @@ function build(ctx, id, original) {
       link(`Edit ${a.code}`, { 'data-edit-pending': a.code }, () => edit('airports', a)))));
   };
   for (const box of [from, to]) {
-    box.field.addEventListener('change', showUnknown);
+    // Leaving a box by pressing below it must not move the button before the click lands.
+    box.field.addEventListener('change', () => afterPress(showUnknown));
   }
   showUnknown();
   draft.refreshBook = () => {

@@ -8,6 +8,7 @@ import { findAirport, isFlight, problemList } from './model.js';
 import { earlierFlights, unusedKey, withLink } from './links.js';
 import { entriesHeld, linkId } from './keep.js';
 import { originalsOf } from './merge.js';
+import { currentCodes } from './rename.js';
 
 export const EDITABLE_HOURS = { total: 'Total time', night: 'Night', pic: 'PIC', dual: 'Instruction received', cfi: 'Instruction given' };
 
@@ -151,12 +152,13 @@ export const attachedChanges = (name, entry, flight, found) => found.map(({ colu
 // - toFlight, and attachChanges(entry, flight, book): where a flight differs from an entry that is to go with it.
 // - sameRow, tiedRows: as in SERVICES. rowBase(row): what a row is known by before others like it are
 //   taken into account, and keyBase(key) the same from a key, for a flight whose row was not kept.
+// - withAirports(row, write): the row with `write` applied to every airport in it.
 // - keyIsCertain: whether a key alone says which entry a flight came from. If not, only the whole row does.
 // - header: the columns in order. flagColumns, numberColumns: sets of those that can be written several ways.
 // - known: the columns that say which flight a row is of, for the pilot to read.
 // - text: clash, for a row whose key another flight has, and unsure, for a later value that may be another's.
 export function makeImporter(rules) {
-  const { id: service, name, rowKey, toFlight, attachChanges, sameRow, tiedRows, rowBase, keyBase, keyIsCertain } = rules;
+  const { id: service, name, rowKey, toFlight, attachChanges, sameRow, tiedRows, rowBase, keyBase, keyIsCertain, withAirports } = rules;
 
   // Whether a flight has the row, also as an original it had before a link.
   const holds = (flight, row) => originalsOf(flight, service).some(one => sameRow(one.row, row));
@@ -282,13 +284,14 @@ export function makeImporter(rules) {
   }
 
   // What each imported flight has to do with the entries of a file, as a map by flight to {how, entries}:
+  // With `book`, an entry is compared under the present codes of airports that were renamed too: the upload file has those.
   // - `same`: its entry, by the whole row, or else, where a key is certain, by the stored key if no other entry
   //   ties. Only this is certain. The row goes first, because the keys of rows that tie depend on their order
   //   in the file.
   // - `alike`: the one entry that has its key or ties with it, probably since changed.
   // - `maybe`: those left that are known by the same. Any of them may be its entry, or another flight.
   // A flight with none of these is not in the map. Copies of a flight get the same entry.
-  function relate(flights, entries) {
+  function relate(flights, entries, book) {
     const related = new Map();
     const taken = new Map(); // entry to the key of the flight that has it
     const take = (flight, how, entry) => {
@@ -303,6 +306,14 @@ export function makeImporter(rules) {
     }
     const free = (flight, entry) => !taken.has(entry) || taken.get(entry) === flight.imported[service];
     const left = () => flights.filter(f => !related.has(f));
+    const write = book && currentCodes(book);
+    const current = row => (row ? withAirports(row, write) : row);
+    const rewritten = write && left().length ? new Map(entries.map(e => [e, current(e.row)])) : null;
+    for (const flight of rewritten ? left() : []) {
+      const row = current(flight.imported[rowKey]);
+      const entry = entries.find(e => free(flight, e) && sameRow(rewritten.get(e), row));
+      if (entry) take(flight, 'same', entry);
+    }
     const claimed = new Set(taken.keys());
     for (const flight of left()) {
       const entry = entries.find(e => e.key === flight.imported[service] && !claimed.has(e));
@@ -313,6 +324,13 @@ export function makeImporter(rules) {
     for (const flight of left()) {
       const ties = entries.filter(e => free(flight, e) && tiedRows(e.row, flight.imported[rowKey]));
       if (ties.length === 1) take(flight, 'alike', ties[0]);
+      else if (ties.length) related.set(flight, { how: 'maybe', entries: ties });
+    }
+    // Another cell may have changed with the rename, such as the cross-country time.
+    for (const flight of rewritten ? left() : []) {
+      const row = current(flight.imported[rowKey]);
+      const ties = entries.filter(e => free(flight, e) && tiedRows(rewritten.get(e), row));
+      if (ties.length === 1) take(flight, keyIsCertain ? 'same' : 'alike', ties[0]);
       else if (ties.length) related.set(flight, { how: 'maybe', entries: ties });
     }
     const bases = new Map(entries.map(e => [e, e.row ? rowBase(e.row) : e.key]));
@@ -329,7 +347,7 @@ export function makeImporter(rules) {
   // `unsure` has the same for flights whose entry may be this one or not: it is only the one left that is known by
   // the same. `unchecked` are the flights that cannot be compared: imported before the original cells were
   // kept, or with several entries that may be theirs. An original from before a link is compared too, and is no reason
-  // for either. Each change has the key of the entry in `entryKey`. `missing` are those whose entry is not in the file.
+  // for either. A code that differs only by a rename of the airport is no change. Each change has the key of the entry in `entryKey`. `missing` are those whose entry is not in the file.
   function laterChanges(entries, book) {
     const changes = [];
     const unsure = [];
@@ -337,7 +355,9 @@ export function makeImporter(rules) {
     const missing = [];
     const flights = book.flights.filter(f => f.imported?.[service]);
     const earlier = earlierFlights(flights, service);
-    const related = relate([...flights, ...earlier], entries);
+    const related = relate([...flights, ...earlier], entries, book);
+    const write = currentCodes(book);
+    const current = row => (write ? withAirports(row, write) : row);
     for (const flight of [...flights, ...earlier]) {
       const { owner } = flight;
       const { id } = owner ?? flight;
@@ -354,7 +374,9 @@ export function makeImporter(rules) {
       const [{ row, key: entryKey }] = found;
       const [list, why] = how === 'maybe' ? [unsure, rules.text.unsure]
         : [changes, `${name} has another value now than when this was imported.`];
-      list.push(...unlikeCells(old, row).map(({ column, from, to, delta }) => (
+      const renamedOnly = new Set(unlikeCells(old, row).map(c => c.column));
+      for (const { column } of unlikeCells(current(old), current(row))) renamedOnly.delete(column);
+      list.push(...unlikeCells(old, row).filter(c => !renamedOnly.has(c.column)).map(({ column, from, to, delta }) => (
         { flightId: id, entryKey, ...change(id, column, from, to, why, delta) })));
     }
     return { changes, unsure, unchecked, missing };

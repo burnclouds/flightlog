@@ -13,6 +13,7 @@ import {
 import { isAddedTo } from './links.js';
 import { nextUpdated, originalsOf, same } from './merge.js';
 import { findAirport, isFlight, newFlight, ROLES } from './model.js';
+import { renamedCode, renamedWhy } from './rename.js';
 import { labelOf, shown } from './view.js';
 
 const MARKER = 'ForeFlight Logbook Import';
@@ -504,6 +505,17 @@ export const rowFacts = row => row && ({ date: row.Date, from: row.From, to: row
 
 const cellText = row => ({ text: name => written(row[name]).trim() });
 const rowBase = row => baseKey(cellText(row));
+// The airport is the fourth part of an approach.
+function withApproachAirport(cell, write) {
+  const parts = written(cell).split(';');
+  if (parts.length < 4) return cell;
+  parts[3] = write(parts[3]);
+  return parts.join(';');
+}
+// A row with `write` applied to every airport in it.
+const withAirports = (row, write) => Object.fromEntries(Object.entries(row).map(([column, cell]) => [column,
+  column === 'From' || column === 'To' ? write(cell) : APPROACHES.includes(column) ? withApproachAirport(cell, write) : cell]));
+
 // Whether two rows have the same in every cell.
 export const sameRow = (a, b) => !!a?.Date && a.Date === b?.Date
   && Object.keys({ ...a, ...b }).every(column => written(a[column]) === written(b[column]));
@@ -512,7 +524,7 @@ export const tiedRows = (a, b) => !!a && !!b && rowBase(a) === rowBase(b)
   && telling(cellText(a)).every(name => written(a[name]).trim() === written(b[name]).trim());
 
 export const { addEntries, holders, relate, laterChanges, standing } = makeImporter({
-  id: 'foreflight', ...IMPORT_SOURCES.foreflight, toFlight, attachChanges, sameRow, tiedRows, rowBase,
+  id: 'foreflight', ...IMPORT_SOURCES.foreflight, toFlight, attachChanges, sameRow, tiedRows, rowBase, withAirports,
   keyBase: key => key.replace(/#\d+$/, ''),
   known: ['Date', 'AircraftID', 'From', 'To', 'TotalTime'],
   // Without a time, flights of different aircraft may have the same one.
@@ -828,6 +840,14 @@ function flightRow(book, record, names, tail) {
   for (const [column, name] of [['From', 'from'], ['To', 'to']]) {
     const stored = written(flight[name]);
     put(column, stored, old => sameAirport(book, old, stored));
+    // A code that the airport was renamed from goes out as its code of now.
+    const held = row[column];
+    row[column] = renamedCode(book, held) ?? held;
+    const old = [held, stored].find(one => renamedCode(book, one));
+    const from = row[column] === held ? stored : held;
+    if (old && row[column] !== from) {
+      note(column, from, row[column], renamedWhy(book, old), was(column) === from ? { theirs: true } : {});
+    }
   }
   amount('TotalTime', flight.total, hoursCell);
 
@@ -969,8 +989,11 @@ function flightRow(book, record, names, tail) {
   if (unwritten.length) {
     const said = unwritten.map(approachWords).join('; ');
     if (names) {
-      note('Approach list', said, `Remarks: ${said}`, 'ForeFlight’s file cannot hold these as approaches, so they go in the remarks.');
-      extras.push([`Approaches not listed: ${said}`, false]);
+      const sent = unwritten.map(one => approachWords({ ...one, airport: renamedCode(book, one.airport) ?? one.airport })).join('; ');
+      const old = unwritten.map(one => one.airport).find(code => renamedCode(book, code));
+      note('Approach list', said, `Remarks: ${sent}`, 'ForeFlight’s file cannot hold these as approaches, so they go in the remarks.'
+        + (old ? ` ${renamedWhy(book, old)}` : ''));
+      extras.push([`Approaches not listed: ${sent}`, false]);
     } else leave('Approach list', said, WITHOUT_NAMES);
   }
   const recorded = Object.hasOwn(flight, 'approaches') ? flight.approaches : undefined;
@@ -990,6 +1013,15 @@ function flightRow(book, record, names, tail) {
     // One that holds no approach says nothing to lose or add.
     if (slots[i] === undefined && was(column) !== '' && readApproach(was(column))?.none) slots[i] = was(column);
     row[column] = slots[i] ?? '';
+    const held = row[column];
+    let old = '';
+    row[column] = withApproachAirport(held, airport => {
+      const now = renamedCode(book, airport);
+      if (now) old = airport;
+      return now ?? airport;
+    });
+    if (!old) return;
+    note(column, held, row[column], renamedWhy(book, old), was(column) === held ? { theirs: true } : {});
   });
 
   // People, in the same way.

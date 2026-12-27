@@ -241,7 +241,7 @@ function picker(ctx, list, name) {
         // Unresolved text says so under its box.
         const record = ctx.book[list].find(r => r.id === box.field.value);
         none.textContent = !record && !box.unresolved() ? 'Choose one from the list first.' : '';
-        if (record) changeRecord(ctx, list, record);
+        if (record) changeRecord(ctx, list, record, undefined, { canRename: list === 'airports' });
       },
     }, 'Edit')), none);
 }

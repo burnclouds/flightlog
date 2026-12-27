@@ -11,6 +11,7 @@ import {
 } from './importer.js';
 import { isAddedTo, isLinked } from './links.js';
 import { findAirport, isFlight, isUS, kForm, newFlight, withoutK, trackingDone } from './model.js';
+import { garminCode, renamedCode, renamedWhy } from './rename.js';
 import { labelOf, shown } from './view.js';
 
 // Garmin writes metres and metres per second.
@@ -294,6 +295,16 @@ const NUMBER_COLUMNS = new Set([...Object.keys(HOURS), ...Object.keys(LANDINGS),
 const rowBase = row => baseKey({ text: name => written(row[name]).trim() });
 const TELLING = ['Departure', 'Destination', 'Total Duration'];
 
+// The approaches of a cell with `write` applied to the airport, the first of the three in an item.
+const withApproachAirports = (cell, write) => cell.replace(/'([^']*)'(?=\s*'[^']*'\s*'[^']*'\s*\(\d+\))/g,
+  (whole, airport) => `'${write(airport)}'`);
+
+// A row with `write` applied to every airport in it.
+const withAirports = (row, write) => ({
+  ...row, ...Object.fromEntries(['Departure', 'Destination'].filter(name => Object.hasOwn(row, name)).map(name => [name, write(row[name])])),
+  ...(typeof row.Approaches === 'string' && { Approaches: withApproachAirports(row.Approaches, write) }),
+});
+
 // Whether two rows have the same in every cell.
 export const sameRow = (a, b) => !!a && !!b && a['Time Off'] === b['Time Off'] && a.Date === b.Date
   && Object.keys({ ...a, ...b }).every(column => written(a[column]) === written(b[column]));
@@ -369,7 +380,7 @@ export function attachChanges(entry, flight, book) {
 }
 
 export const { addEntries, holders, relate, laterChanges, standing } = makeImporter({
-  id: 'garmin', ...IMPORT_SOURCES.garmin, toFlight, attachChanges, sameRow, tiedRows, rowBase, keyBase: key => key.split('|')[0],
+  id: 'garmin', ...IMPORT_SOURCES.garmin, toFlight, attachChanges, sameRow, tiedRows, rowBase, withAirports, keyBase: key => key.split('|')[0],
   keyIsCertain: true, known: ['Date', 'Aircraft ID', 'Departure', 'Destination', 'Total Duration'], header: ENTRY_HEADER, numberColumns: NUMBER_COLUMNS, flagColumns: FLAG_COLUMNS,
   text: {
     clash: 'A different entry with the same takeoff time, airports and total was imported under this key. '
@@ -402,10 +413,6 @@ const FAA_CLASS = {
   SEL: ['Airplane', 'ASEL'], MEL: ['Airplane', 'AMEL'], SES: ['Airplane', 'ASES'], MES: ['Airplane', 'AMES'],
   ROTO: ['Rotorcraft', 'Helicopter'],
 };
-
-// Where a three-letter code gets a K.
-const CONTIGUOUS = new Set(('AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ '
-  + 'NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY').split(' '));
 
 // In the order they happen.
 const CLOCK = ['timeOut', 'timeOff', 'timeOn', 'timeIn'];
@@ -496,15 +503,7 @@ export function sameAirport(book, cell, stored) {
     || (!!found && found === findAirport(book.airports, own));
 }
 
-function airportCell(book, stored) {
-  const text = written(stored);
-  if (!/^[A-Z]{3}$/.test(text)) return text;
-  const airport = findAirport(book.airports, text);
-  // Not when the text is only another name for it, which with a K could be some other airport.
-  const own = airport?.code === text || airport?.code === `K${text}`;
-  // WA is Western Australia too, and CA Canada.
-  return own && isUS(airport) && CONTIGUOUS.has(written(airport.state).trim().toUpperCase()) ? `K${text}` : text;
-}
+const airportCell = (book, stored) => garminCode(book.airports, written(stored));
 
 // A time of day in any form that ForeFlight's reader takes: 9:05, 0905, 14:40:00, 15:00Z, 10:00-05:00 or
 // 2:30 PM, or a date before one of the first of these. As {date, hour, minute, second, offset}, with `offset`
@@ -562,6 +561,12 @@ function clockCells(flight) {
   }
   return { cells, moved, disordered };
 }
+
+// A code that the airport was renamed from goes out as its code of now.
+const currentCell = (book, text) => {
+  const now = renamedCode(book, text);
+  return now ? airportCell(book, now) : text;
+};
 
 // The list as Garmin writes it, or null when its rows do not add up to the flight's count, which the form
 // lets be higher, or when it cannot be written in that form.
@@ -790,7 +795,13 @@ function entryRow(book, { flight, bad }, names) {
     const column = ['Departure', 'Destination'][i];
     const same = !!original && sameAirport(book, cell(column), flight[name]);
     put(column, same, () => airportCell(book, flight[name]));
-    if (!same && row[column] !== written(flight[name])) {
+    const held = row[column];
+    row[column] = currentCell(book, held);
+    const old = [held, written(flight[name])].find(one => renamedCode(book, one));
+    const from = row[column] === held ? written(flight[name]) : held;
+    if (old && row[column] !== from) {
+      note(column, from, row[column], renamedWhy(book, old), null, same && from === cell(column) ? THEIRS : {});
+    } else if (!same && row[column] !== written(flight[name])) {
       note(column, flight[name], row[column], 'Garmin’s code for this airport has a K in front.', null, FORMAT);
     } else if (unread && same && row[column] !== written(flight[name])) {
       note(column, written(flight[name]), row[column], 'The same airport, written the way Garmin has it.', null, FORMAT);
@@ -925,9 +936,18 @@ function entryRow(book, { flight, bad }, names) {
   const sameApproaches = untouched('approaches', 'approachList');
   const approaches = sameApproaches ? null : approachCell(book, flight);
   put('Approaches', sameApproaches, () => approaches ?? (flight.approaches === 0 && !blank(cell('Approaches')) ? '0' : ''));
+  const heldApproaches = row.Approaches;
+  let oldCode = '';
+  row.Approaches = withApproachAirports(heldApproaches, airport => {
+    if (renamedCode(book, airport)) oldCode = airport;
+    return currentCell(book, airport);
+  });
+  if (oldCode) {
+    note('Approaches', heldApproaches, row.Approaches, renamedWhy(book, oldCode), null, sameApproaches ? THEIRS : {});
+  }
   if (approaches !== null) {
     const codes = flight.approachList.filter(({ airport }) => airportCell(book, airport) !== written(airport));
-    if (codes.length) {
+    if (codes.length && !oldCode) {
       note('Approaches', text('approachList'), approaches, 'Garmin’s code for an airport has a K in front.', null, FORMAT);
     }
   } else if (!sameApproaches) {

@@ -6,6 +6,10 @@
 // record wins, so one put back must have a record too, with removed: false. Every version of the app, also one that
 // does not know these, keeps that list through a save and a merge. Never clear them out.
 // What has no record, as from an earlier build, is kept.
+//
+// {id: 'renamed:<airport ID>:<code>', updated, removed} says that the code is one the airport was renamed from: see
+// rename.js. Such a code is written to another service's file as the airport's code of now.
+// {id: 'carried:<airport ID>:<code>', updated, removed, from} says that a merge gave it the code: see carry.js.
 
 import { IMPORT_SOURCES } from './fields.js';
 
@@ -33,6 +37,20 @@ export function printOf(row) {
 }
 
 export const codeId = (airportId, code) => `code:${airportId}:${typeof code === 'string' ? code : JSON.stringify(code)}`;
+
+export const renamedId = (airportId, code) => `renamed:${airportId}:${typeof code === 'string' ? code : JSON.stringify(code)}`;
+
+// A code that a merge gave to the airport, from one that was renamed to it: see carry.js.
+export const carriedId = (airportId, code) => `carried:${airportId}:${typeof code === 'string' ? code : JSON.stringify(code)}`;
+
+// What the marks say of another code of an airport, as {out, updated, mark}, or null if nothing. What the pilot did to it
+// there counts before what a merge did, but for a code carried later than the pilot took it out.
+export function codeState(marks, airportId, code) {
+  const [own, carried] = [marks.get(codeId(airportId, code)), marks.get(carriedId(airportId, code))];
+  const later = own && carried && Date.parse(carried.updated) > Date.parse(own.updated);
+  const said = !own || (own.removed === true && carried?.removed === false && later) ? carried : own;
+  return said ? { out: said.removed === true, updated: said.updated, mark: said.id } : null;
+}
 
 const linksOf = (service, flightId) => `link:${service}:${flightId}`;
 // By the cells and the key: a changed entry linked again keeps its key, and two rows of a file may be alike in every
@@ -71,9 +89,9 @@ function union(own, theirs, { tied, recorded, sort }) {
 
 function joinCodes(winner, loser, marks, tied) {
   const listed = ({ aliases } = {}) => (Array.isArray(aliases) ? aliases : [])
-    .filter(code => !isRemoved(marks, codeId(winner.id, code))).map(code => [JSON.stringify(code), code]);
+    .filter(code => !codeState(marks, winner.id, code)?.out).map(code => [JSON.stringify(code), code]);
   const codes = union(listed(winner), listed(loser), {
-    tied, recorded: ids => ids.some(id => marks.has(codeId(winner.id, JSON.parse(id)))), sort: ([a], [b]) => compare(a, b),
+    tied, recorded: ids => ids.some(id => codeState(marks, winner.id, JSON.parse(id))), sort: ([a], [b]) => compare(a, b),
   }).map(([, code]) => code);
   return same(codes, winner.aliases ?? []) ? winner : { ...winner, aliases: codes };
 }
@@ -135,7 +153,8 @@ function strippedFrom(list, record, marks, { removed }) {
   const isLate = mark => isRemoved(marks, mark) && Date.parse(record.updated) > Date.parse(marks.get(mark).updated);
   if (list === 'airports') {
     return (Array.isArray(record.aliases) ? record.aliases : [])
-      .map(code => ({ id: record.id, mark: codeId(record.id, code), code })).filter(({ mark }) => isLate(mark));
+      .map(code => ({ id: record.id, mark: codeState(marks, record.id, code), code })).filter(({ mark }) => mark?.out && isLate(mark.mark))
+      .map(({ id, mark: { mark }, code }) => ({ id, mark, code }));
   }
   if (list !== 'flights') return [];
   return Object.keys(IMPORT_SOURCES).filter(service => removed.has(linksOf(service, record.id)))

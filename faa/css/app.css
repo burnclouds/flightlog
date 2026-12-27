@@ -182,6 +182,7 @@ th, td { border: 1px solid var(--rule); padding: .35rem .4rem; text-align: left;
 /* Forms */
 dialog { width: min(40rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 1rem; border: 0; border-radius: 12px; color: var(--ink); }
 dialog::backdrop { background: rgb(20 40 60 / .65); }
+.renamed-flights { max-height: 12rem; overflow-y: auto; }
 .dialog-actions { position: sticky; bottom: -1rem; justify-content: flex-end; background: var(--sheet); padding: .75rem 0; margin-bottom: -1rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0 1rem; }
 .field { display: flex; flex-direction: column; justify-content: flex-end; margin-top: .7rem; font-size: .9rem; min-width: 0; }

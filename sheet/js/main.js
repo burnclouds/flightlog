@@ -10,7 +10,7 @@ import { watchForUpdate } from './update.js';
 import { discardAllDrafts } from './draft.js';
 import { createDrive, readConfig } from './drive.js';
 import { openFromDrive, saveToDrive, saveFirstToDrive, driveMemory } from './drivebook.js';
-import { describeChanges, strippedLines, newDuplicates, saveStatus, addNotice } from './view.js';
+import { describeChanges, droppedLines, strippedLines, newDuplicates, saveStatus, addNotice } from './view.js';
 import * as summary from './ui/summary.js';
 import * as form8710 from './ui/form8710.js';
 import * as entry from './ui/entry.js';
@@ -81,6 +81,13 @@ const strippedList = lines => lines.length > 0 && el('section', { 'data-list': '
     + 'out of the logbook now. If you want it, put it back.'),
   el('ul', {}, lines.map(t => el('li', {}, t))));
 
+// What went with an airport that a rename took out, and is not on the one it is now.
+const droppedList = lines => lines.length > 0 && el('section', { 'data-list': 'dropped' },
+  el('h3', {}, 'Not kept from an airport'),
+  el('p', {}, 'An airport is taken out when it is renamed, and the one it is now keeps its own values. Note any of these that '
+    + 'you still need, and enter them under Summary. For a code with no airport, open one of its flights under Flights and add the airport.'),
+  el('ul', {}, lines.map(t => el('li', {}, t))));
+
 function changeReport(changes, { conflictBefore, conflictAfter, conflictNote }) {
   return [
     changes.replaced.length > 0 && el('section', {},
@@ -96,6 +103,7 @@ function changeReport(changes, { conflictBefore, conflictAfter, conflictNote }) 
         + 'Two whose own codes differ only by the K in front stay two airports.'),
       el('ul', {}, changes.clashes.map(t => el('li', {}, t)))),
     strippedList(changes.stripped),
+    droppedList(changes.dropped),
     changes.doubled.length > 0 && el('section', { 'data-list': 'doubled' },
       el('h3', {}, 'One imported entry on two flights'),
       el('p', {}, 'Both flights are kept. If they are one flight, delete the extra copy under Flights. If they are two, '
@@ -209,7 +217,8 @@ async function run(failureTitle, work) {
 // Shows what merging `files` would change before anything is kept. Returns false if declined.
 async function review(changes) {
   if (!changes.replaced.length && !changes.removed.length && !changes.conflicts.length
-    && !changes.clashes.length && !changes.doubled.length && !changes.stripped.length) return true;
+    && !changes.clashes.length && !changes.doubled.length && !changes.stripped.length
+    && !changes.dropped.length) return true;
   return await dialog({
     title: 'Review changes before merging',
     body: changeReport(changes, MERGE_SIDES),
@@ -280,7 +289,7 @@ function addPhoneChanges() {
         refused.push(`${file.name}: ${error.message}`);
       }
     }
-    const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts', 'clashes', 'doubled', 'stripped']
+    const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts', 'clashes', 'doubled', 'stripped', 'dropped']
       .map(key => [key, list.flatMap(({ found }) => found[key])]));
     if (accepted.length && !await review(changesOf(accepted))) return;
     // Stops at the first that cannot be kept. Those before it are, so what they did must still be said.
@@ -349,7 +358,7 @@ function writeFile() {
     });
     const duplicates = newDuplicates(before, kept);
     persist();
-    notify(failure || changes.conflicts.length || changes.stripped.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
+    notify(failure || changes.conflicts.length || changes.stripped.length || changes.dropped.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
       failure,
       (result.added || result.replaced.length || result.removed) > 0
         && el('p', {}, `The file also held changes: ${counts(result)}`),
@@ -421,6 +430,7 @@ function runDrive(failureTitle, ask, use, ways) {
         error.replaced && el('p', { class: 'warning' }, 'Your save went over one that someone else had just made: '
           + `${error.replaced.map(versionText).join('; ')}. ${KEPT_IN_DRIVE} The next Save to Drive merges it back in.`),
         error.takenOut && strippedList(strippedLines(error.takenOut)),
+        error.takenOut && droppedList(droppedLines(error.takenOut)),
       ], ways(error));
     } finally {
       state.waiting = false;
@@ -472,6 +482,7 @@ async function savedToDrive(before, result) {
   persist();
   clearDriveNotices();
   const warn = failure || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
+    || changes.dropped.length
     || result.doubled || result.unsearched || duplicates.length;
   notify(warn ? 'warning' : 'info', `Saved to ${result.file.name} in Google Drive`, [
     result.unmerged.map(version => el('p', { class: 'warning' }, 'The file was written over '

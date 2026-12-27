@@ -15,12 +15,14 @@ export function el(tag, attrs = {}, ...children) {
 
 // A modal window. `actions` are [label, value, className]; resolves to the chosen value,
 // or null if closed. An action may check the content first: return false from `check` to stay open.
-export function dialog({ title, body, actions, check }) {
+// `fromTop` is for a window to be read before answering: the title takes the focus, or the first control
+// that can have it, which may be far down, scrolls the window to itself.
+export function dialog({ title, body, actions, check, fromTop = false }) {
   return new Promise(resolve => {
     let chosen = null;
     const box = el('dialog', { 'aria-labelledby': 'dialog-title' });
     box.append(
-      el('h2', { id: 'dialog-title' }, title),
+      el('h2', { id: 'dialog-title', tabindex: fromTop && '-1', autofocus: fromTop }, title),
       el('div', { class: 'dialog-body' }, body),
       el('div', { class: 'dialog-actions' }, actions.map(([label, value, cls]) => el('button', {
         type: 'button', class: cls ?? 'button',

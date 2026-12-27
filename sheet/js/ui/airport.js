@@ -80,14 +80,31 @@ export function askAirport(entered, airports, flights) {
     () => makeAirport({ code: codeBox.value, ...fields.values() }, airports, context), { offerEdit: true });
 }
 
-// Resolves to the changed values, or null. `airports` are the others, whose codes it cannot have.
-export function editAirport(record, airports, flights) {
+// Resolves to the changed values, {renamed: true} where the pilot says the airport was renamed, which `canRename`
+// offers, or null. `airports` are the others, whose codes it cannot have.
+export async function editAirport(record, airports, flights, { canRename = false } = {}) {
   const context = lookIn(flights);
   const fields = airportFields(() => record.code, record);
   // As the box itself holds it: a box drops line breaks.
   const start = { name: fields.values().name };
-  return ask(`Edit ${record.code}`, fields.nodes, () => {
+  const shown = JSON.stringify(fields.values());
+  const unsaved = el('p', { class: 'warning', role: 'alert' });
+  let renamed = false;
+  const rename = canRename && el('div', { class: 'wide' }, el('button', {
+    type: 'button', class: 'link', 'data-action': 'renamed-airport',
+    onclick: event => {
+      // Or what was typed here would be lost.
+      if (JSON.stringify(fields.values()) !== shown) {
+        unsaved.textContent = 'Keep or cancel your changes first, then press this again.';
+        return;
+      }
+      renamed = true;
+      event.target.closest('dialog').close();
+    },
+  }, 'This airport was renamed…'), unsaved);
+  const made = await ask(`Edit ${record.code}`, [...fields.nodes, rename].filter(Boolean), () => {
     const edit = airportEdit(record, { ...fields.values(), start }, airports, context);
     return edit.problem ? edit : { record: edit.values, confirm: edit.confirm };
   }, { action: 'Keep changes' });
+  return renamed ? { renamed } : made;
 }

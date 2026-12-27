@@ -82,7 +82,7 @@ function pairUp(entries, book, notMine, { known = false } = {}) {
     const from = flights.filter(f => f.imported?.[id]);
     // With what they had before a link, each as a flight of its own that says whose it is.
     const all = [...from, ...earlierFlights(from, id)];
-    return [id, { from: all, related: SERVICES[id].relate(all, entries.filter(e => e.key && e.service === id)) }];
+    return [id, { from: all, related: SERVICES[id].relate(all, entries.filter(e => e.key && e.service === id), book) }];
   }));
   const cameFrom = (flight, entry) => {
     const source = sources.get(entry.service);

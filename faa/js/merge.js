@@ -1,7 +1,8 @@
 // Merging two copies of one logbook. Pure functions: inputs are never changed.
 // Records are taken whole, but for links to a service's entries and other codes of airports: see keep.js.
 
-import { codeId, joiner, same } from './keep.js';
+import { carryCodes, codesLost, keptOfRings } from './carry.js';
+import { carriedId, codeId, joiner, renamedId, same } from './keep.js';
 import { LISTS, findAirport, withoutK } from './model.js';
 
 export { same };
@@ -65,7 +66,13 @@ export function withCodeMarks(book, next, now = new Date()) {
     const old = had.get(airport.id);
     if (old === airport) continue;
     const [before, after] = [listed(old), listed(airport)];
-    for (const code of before.filter(one => !after.includes(one))) deleted = withMark(deleted, codeId(airport.id, code), true, now, old?.updated);
+    for (const code of before.filter(one => !after.includes(one))) {
+      const carried = deleted.find(d => d.id === carriedId(airport.id, code));
+      deleted = withMark(deleted, codeId(airport.id, code), true, nextUpdated(carried?.updated, now), old?.updated);
+      // Taking out a code that the airport was renamed from ends the rename.
+      const renamed = renamedId(airport.id, code);
+      if (deleted.some(d => d.id === renamed && d.removed === false)) deleted = withMark(deleted, renamed, true, now);
+    }
     for (const code of after.filter(one => !before.includes(one))) deleted = withMark(deleted, codeId(airport.id, code), false, now, old?.updated);
   }
   return deleted === next.deleted ? next : { ...next, deleted };
@@ -88,7 +95,9 @@ export function withOptions({ app, schema, bookId, options: own, ...rest }, { op
   return { app, schema, bookId, ...(options !== undefined && { options }), ...rest };
 }
 
-// `stripped` is what a removal took out of a record changed after it: see keep.js.
+// `stripped` is what a removal took out of a record changed after it: see keep.js. `dropped` is what may be lost with
+// the airports that are not in the result: {airport}, the record of each, and {code, was}, for a code of a flight that
+// found the airport `was` in one of the two and finds none now.
 export function merge(base, incoming) {
   const adopt = isBlank(base);
   if (base.bookId !== incoming.bookId && !adopt) {
@@ -141,11 +150,30 @@ export function merge(base, incoming) {
       book[list].push(record);
     }
   }
+  const isGone = a => !book.airports.some(one => one.id === a.id);
+  for (const kept of keptOfRings(deletions, book.airports, [...base.airports, ...incoming.airports].filter(isGone))) {
+    revived.add(kept.id);
+    if (base.airports.some(a => a.id === kept.id)) removed -= 1;
+    else added += 1;
+    book.airports.push(kept);
+  }
+  const here = new Set(book.airports.map(a => a.id));
+  const gone = [...base.airports, ...incoming.airports].filter(a => !here.has(a.id));
+  const carried = carryCodes(deletions, book.airports, gone);
+  for (const { id } of carried.airports.filter((a, i) => a !== book.airports[i])) {
+    if (base.airports.some(a => a.id === id) && !replaced.some(one => one.id === id)) replaced.push({ id });
+  }
+  book.airports = carried.airports;
+  for (const mark of carried.marks) deletions.set(mark.id, mark);
   book.deleted = [...deletions.values()].filter(deletion => !revived.has(deletion.id));
+  const dropped = [...gone.map(airport => ({ airport })), ...codesLost(book, [base, incoming])];
 
   // The options are the base logbook's, unless it is blank and the other is not.
   const owner = adopt && !isBlank(incoming) ? incoming : base;
-  return { book: structuredClone(withOptions(book, owner)), added, replaced, removed, conflicts, stripped: [...stripped.values()] };
+  return {
+    book: structuredClone(withOptions(book, owner)), added, replaced, removed, conflicts, stripped: [...stripped.values()],
+    dropped: structuredClone(dropped),
+  };
 }
 
 // `now` is a Date or an ISO time.

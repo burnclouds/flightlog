@@ -5,6 +5,8 @@ import { nextUpdated, possibleDuplicates, same as alike, withCodeMarks } from '.
 import { findAirport, isUS, kForm, ROLES } from './model.js';
 import { IMPORT_SOURCES } from './fields.js';
 import { entriesHeld } from './keep.js';
+import { aliasesOf, codesOf, renamedTo } from './carry.js';
+import { lostWith } from './rename.js';
 import { labelOf, typedText } from './labels.js';
 import { HOURS, fromSheet } from './flightform.js';
 import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from './detailform.js';
@@ -283,11 +285,32 @@ function entryClashes(book) {
 export const strippedLines = ({ book, stripped = [] }) => stripped.flatMap(({ id, mark, code, service, key, row }) => {
   const record = findRecord(book, id);
   if (!record || book.deleted.find(d => d.id === mark)?.removed !== true) return [];
+  // A merge may have carried it back from another airport.
+  if (!service && aliasesOf(record).includes(code)) return [];
   const name = title(record, [book]);
   if (!service) return `${name}: other code ${shown('', code, [])}`;
   const facts = [row?.Date, key].filter(Boolean).join(', ');
   return `${name}: match with the ${IMPORT_SOURCES[service].name} entry ${facts}`;
 });
+
+// What is lost with airports that a merge or a save took out, one line each, as of the logbook that came of it: what
+// the airport of now does not hold, and codes of flights that find no airport any more.
+export const droppedLines = ({ book, dropped = [] }) => [...new Set(dropped.flatMap(({ airport, code, was }) => {
+  const named = a => [a.code, a.name].filter(Boolean).join(', ');
+  if (code !== undefined) {
+    const count = findAirport(book.airports, code) ? 0 : book.flights.filter(f => codesOf(f).includes(code)).length;
+    return count ? [`${code}: ${plural(count, 'flight', 'flights')}. It was ${named(was)}, and no airport in the logbook has this code now.`] : [];
+  }
+  if (book.airports.some(a => a.id === airport.id)) return [];
+  const now = renamedTo(book, airport);
+  const holder = one => findAirport(book.airports, one);
+  const lost = [
+    ...lostWith(airport, now ?? {}).map(one => `${one.label}: ${one.was}${now ? ` (${now.code}: ${one.now})` : ''}`),
+    ...[...now ? [airport.code] : [], ...aliasesOf(airport)].filter(one => !now || holder(one) !== now)
+      .map(one => `Code ${shown('', one, [])} (${holder(one) ? `now ${named(holder(one))}` : 'on no airport now'})`),
+  ];
+  return lost.length ? [`${title(airport, [book])}, ${now ? `now ${now.code}` : 'removed'}. ${lost.join('; ')}`] : [];
+}))];
 
 // What merge (or saveBook) changed in `before`. A save's conflicts carry both versions;
 // a merge's are looked up, with `incoming` as the other side.
@@ -302,6 +325,7 @@ export function describeChanges(result, before, incoming) {
     clashes: newIn(codeClashes),
     doubled: newIn(entryClashes),
     stripped: strippedLines(result),
+    dropped: droppedLines(result),
     replaced: result.replaced.map(({ id }) => entry(findRecord(before, id), findRecord(result.book, id)))
       .filter(change => change.fields.length),
     removed: RECORD_LISTS.flatMap(list => before[list])

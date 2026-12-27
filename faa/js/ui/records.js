@@ -7,6 +7,7 @@ import { editRecord } from '../view.js';
 import { findListed, listedFor } from '../airports.js';
 import { AIRCRAFT_GROUP, aircraftValues, readAircraft } from '../detailform.js';
 import { askAirport, editAirport, airportList, describeAirport } from './airport.js';
+import { renameRecord } from './rename.js';
 
 const CATEGORIES = [['SEL', 'Single-engine land'], ['MEL', 'Multi-engine land'], ['SES', 'Single-engine sea'],
   ['MES', 'Multi-engine sea'], ['ROTO', 'Rotorcraft'], ['SIM', 'Simulator or training device']];
@@ -90,15 +91,16 @@ function editAircraft(record) {
 
 // The edit form for an aircraft or an airport. Resolves to {values, unset}, what was changed, or null.
 // `airports` are those known, whose codes another cannot have, and `flights` the book's.
-export async function editValues(list, record, airports, flights) {
+export async function editValues(list, record, airports, flights, options) {
   if (list !== 'airports') return editAircraft(record);
-  const values = await editAirport(record, airports, flights);
-  return values && { values, unset: [] };
+  const values = await editAirport(record, airports, flights, options);
+  return values?.renamed ? values : values && { values, unset: [] };
 }
 
-// Edits a record of the book and writes it there.
-export async function changeRecord(ctx, list, record, airports = ctx.book.airports) {
-  const edit = await editValues(list, record, airports, ctx.book.flights);
+// Edits a record of the book and writes it there. `canRename` offers to say that an airport was renamed.
+export async function changeRecord(ctx, list, record, airports = ctx.book.airports, { canRename = false } = {}) {
+  const edit = await editValues(list, record, airports, ctx.book.flights, { canRename });
+  if (edit?.renamed) return renameRecord(ctx, record);
   if (edit && (Object.keys(edit.values).length || edit.unset.length)) {
     const { values, unset } = edit;
     const kept = await ctx.commit(latest => {
