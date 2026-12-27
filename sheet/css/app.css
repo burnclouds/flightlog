@@ -617,6 +617,42 @@ th[aria-sort='descending'] .sort::after { content: ' ▼'; }
 .drive-files { list-style: none; margin: .75rem 0; padding: 0; display: grid; gap: .5rem; }
 .drive-file { display: grid; gap: .15rem; width: 100%; text-align: left; justify-items: start; overflow-wrap: anywhere; padding-block: .5rem; }
 
+/* The flight calculator: large buttons on the front, and a pop-up to a tool. */
+.calc-menu h2 { margin-top: 1rem; font-size: 1.15rem; }
+.calc-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .6rem; margin-top: .5rem; }
+.calc-buttons .button { min-height: 64px; font-size: 1.15rem; }
+/* Apart from the tool buttons, so that it is not pressed for one of them. */
+.calc-all { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+html:has(.calc-dialog[open]) { overflow: hidden; }
+.calc-dialog { padding: 0; overflow: hidden; }
+/* The top stays put and the tool scrolls under it. */
+.calc-dialog[open] { display: flex; flex-direction: column; }
+.calc-head { flex: none; padding: .6rem 1rem; border-bottom: 1px solid var(--rule); }
+.calc-head h2 { flex: 1 1 8rem; font-size: 1.2rem; min-width: 0; }
+.calc-head .button { flex: none; }
+/* Wrapped, so that none is out of sight; with many tools it scrolls within itself. */
+.calc-switch { display: flex; flex-wrap: wrap; gap: .35rem; max-height: min(10rem, max(7rem, 24vh)); overflow-y: auto; margin-top: .5rem; padding: 4px; }
+.calc-switch .button { flex: 1 0 auto; padding-inline: .35rem; font-size: .9rem; white-space: nowrap; }
+.calc-switch .button[aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.calc-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1rem 1rem; }
+.calc-clear { margin-top: 1.5rem; }
+.calc-dialog.calc-flow { overflow-y: auto; }
+.calc-flow .calc-body { flex: none; overflow: visible; }
+/* Held still by main.js, which also keeps the box being typed in where it is. */
+.calc-body, .calc-dialog { overflow-anchor: none; }
+.calc-results { margin: 0 -1rem; padding: .25rem 1rem; background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.calc-results.calc-pinned { position: sticky; top: 0; z-index: 1; }
+.calc-results p { margin: .25rem 0; }
+.calc-results .facts { margin-top: 0; }
+@media (max-width: 39.99rem), (max-height: 500px) {
+  .calc-dialog { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
+}
+/* A phone on its side: everything scrolls, or the top would leave no room for the tool. */
+@media (max-height: 500px) {
+  .calc-dialog { overflow-y: auto; }
+  .calc-body { flex: none; overflow: visible; }
+}
+
 /* Import and export: a page of its own, one block to an entry or flight. */
 .modes { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--rule); }
 .modes .tab[aria-pressed='true'] { border-bottom-color: var(--magenta); color: var(--ink); font-weight: 700; }

@@ -4,27 +4,26 @@
 
 export const KEY = 'flightlog:calculator';
 
-// Stored entries are read back only where they have the expected shape. Null when storage cannot be read.
-function readEntries(tools, storage) {
+// Stored entries are read back only where they have the expected shape. Those of tools or boxes this version
+// does not have are kept too, so that an older page cannot drop what a newer one stored. Null when storage
+// cannot be read.
+function readEntries(storage) {
   let text;
   try {
     text = storage().getItem(KEY);
   } catch {
     return null;
   }
-  const entries = {};
+  const shaped = (object, keep) => Object.fromEntries(Object.entries(object ?? {}).map(([k, v]) => [k, keep(v)]).filter(([, v]) => v));
   try {
-    const saved = JSON.parse(text)?.entries;
-    for (const tool of tools) {
-      for (const { name } of tool.fields) {
-        const found = saved?.[tool.id]?.[name];
-        if (typeof found?.v === 'string' && Number.isFinite(found.n)) (entries[tool.id] ??= {})[name] = { v: found.v, n: found.n };
-      }
-    }
+    return shaped(JSON.parse(text)?.entries, fields => {
+      const found = shaped(fields, e => (typeof e?.v === 'string' && Number.isFinite(e.n) ? { v: e.v, n: e.n } : null));
+      return Object.keys(found).length ? found : null;
+    });
   } catch {
     // Nothing readable in it: start empty.
+    return {};
   }
-  return entries;
 }
 
 // Fields with the same `share` are one value, such as a wind: they are offered, owned and typed over together,
@@ -35,12 +34,19 @@ const numbers = (tool, key) => members(tool, key).filter(f => !f.options);
 export function createState(tools, storage) {
   let entries = {};
   let seq = 0;
+  // Whether what is on the page is also in storage.
+  let kept = true;
   const own = (tool, name) => entries[tool.id]?.[name];
   const owns = (tool, key) => numbers(tool, key).some(f => own(tool, f.name));
 
   function reload() {
-    const found = readEntries(tools, storage);
-    if (!found) return;
+    // What could not be written is only here, so what is stored is older and is not taken up.
+    if (!kept) return;
+    const found = readEntries(storage);
+    if (!found) {
+      kept = false;
+      return;
+    }
     entries = found;
     seq = Math.max(seq, ...Object.values(entries).flatMap(tool => Object.values(tool).map(e => e.n)));
   }
@@ -49,8 +55,10 @@ export function createState(tools, storage) {
   function keep() {
     try {
       storage().setItem(KEY, JSON.stringify({ entries }));
+      kept = true;
     } catch {
       // Not kept; the page goes on working.
+      kept = false;
     }
   }
 
@@ -73,7 +81,10 @@ export function createState(tools, storage) {
 
   function boxes(tool, offers) {
     return Object.fromEntries(tool.fields.map(field => {
-      const offer = field.share && !owns(tool, field.share) ? offers[field.share] : undefined;
+      let offer = field.share && !owns(tool, field.share) ? offers[field.share] : undefined;
+      // An offer with no number for this tool (a gust alone) does not undo a choice made here.
+      if (offer && field.options && own(tool, field.name)
+        && !numbers(tool, field.share).some(f => offer.values[f.name]?.text)) offer = undefined;
       let box = { text: own(tool, field.name)?.v ?? field.def ?? '' };
       if (offer) {
         const value = offer.values[field.name];
@@ -123,6 +134,7 @@ export function createState(tools, storage) {
   return {
     view,
     set,
+    kept: () => kept,
     // Takes up what another tab has stored.
     reload,
     clear(id) {
@@ -133,8 +145,9 @@ export function createState(tools, storage) {
       entries = {};
       try {
         storage().removeItem(KEY);
+        kept = true;
       } catch {
-        // Nothing was kept there.
+        kept = false;
       }
     },
   };

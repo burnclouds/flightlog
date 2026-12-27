@@ -13,6 +13,8 @@ const WIND_NOTE = 'METAR and forecasts are true; ATIS, AWOS or ASOS by radio, an
 
 const runway = {
   id: 'runway',
+  group: 'Wind',
+  short: 'Runway',
   title: 'Runway wind',
   note: WIND_NOTE,
   fields: [
@@ -48,6 +50,8 @@ const runway = {
 
 const heading = {
   id: 'heading',
+  group: 'Wind',
+  short: 'Heading',
   title: 'Heading and ground speed',
   note: `${WIND_NOTE} Headwind, tailwind and crosswind here are relative to the course.`,
   fields: [
@@ -93,6 +97,8 @@ function flown(values) {
 
 const find = {
   id: 'find',
+  group: 'Wind',
+  short: 'Find wind',
   title: 'Find the wind',
   note: 'The variation is needed only to give the wind in the other reference.',
   fields: [

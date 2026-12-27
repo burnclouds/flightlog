@@ -5,6 +5,8 @@ import { read, result, grouped } from './common.js';
 
 export const AIR_TOOLS = [{
   id: 'altitude',
+  group: 'Altitude and descent',
+  short: 'Altitude',
   title: 'Pressure and density altitude',
   fields: [
     { name: 'altitude', label: 'Indicated altitude, or field elevation (ft)', keyboard: 'text' },

@@ -14,17 +14,33 @@
   <header class="top">
     <div class="brand-row"><h1>Flight calculator</h1></div>
   </header>
-  <main>
+  <main class="calc">
     <section class="pilot">
       <p>A planning aid. Check against your aircraft’s handbook and current weather.</p>
-      <p class="note">Results change as you type. What you enter is kept on this device; nothing is sent anywhere,
-        and your logbook is not read or changed.</p>
+      <p id="update" class="warning" role="status" data-notice="update" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
+      <p class="warning" role="status" data-notice="unkept" hidden>This browser is not keeping what you enter: it will be gone if you reload or leave this page.</p>
+      <div id="menu" class="calc-menu"></div>
+      <p class="note">Results change as you type. What you enter is kept on this device until you clear it; nothing is
+        sent anywhere, and your logbook is not read or changed.</p>
       <p><a href="../">Back to the app</a></p>
-      <p id="update" class="warning" role="status" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
-      <button type="button" class="button" id="clear-all">Clear all</button>
+      <div class="calc-all">
+        <button type="button" class="button" id="clear-all">Clear all</button>
+        <p id="cleared" role="status" hidden>Every tool is cleared.</p>
+      </div>
     </section>
-    <div id="tools" class="export"></div>
   </main>
+  <dialog id="tool" class="calc-dialog" aria-labelledby="tool-title">
+    <div class="calc-head">
+      <div class="section-head">
+        <h2 id="tool-title" tabindex="-1"></h2>
+        <button type="button" class="button" id="close">Close</button>
+      </div>
+      <div id="tool-switch" class="calc-switch" role="group" aria-label="Tools"></div>
+      <p class="warning" role="status" data-notice="update" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
+      <p class="warning" role="status" data-notice="unkept" hidden>This browser is not keeping what you enter: it will be gone if you reload or leave this page.</p>
+    </div>
+    <div id="tool-body" class="calc-body"></div>
+  </dialog>
   <noscript>The calculator needs JavaScript.</noscript>
   <script type="module" src="main.js"></script>
 </body>

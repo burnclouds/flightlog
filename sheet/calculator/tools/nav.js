@@ -13,6 +13,8 @@ const miles = distance => (Math.max(1, Math.ceil(distance * 10 - 1e-9)) / 10).to
 
 export const NAV_TOOLS = [{
   id: 'descent',
+  group: 'Altitude and descent',
+  short: 'Descent',
   title: 'Descent',
   fields: [
     { name: 'current', label: 'Current altitude (ft)', keyboard: 'text' },
