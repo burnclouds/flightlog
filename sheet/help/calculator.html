@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Flight calculator – Flightlog help</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/help.css">
+</head>
+<body>
+<nav aria-label="Help">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="airports.html">Previous: Airports</a>
+<a rel="next" href="summary.html">Next: Summary</a>
+</nav>
+<main>
+<h1 id="flight-calculator">Flight calculator</h1>
+<p>A page of flying sums, in the modern version only, at <code>sheet/calculator/</code>. Open it from the <strong>Flight calculator</strong> card on the front page, or with the <strong>Flight calculator</strong> button under <strong>Files and tools</strong> on the Summary page. It works without a connection once the app or this page has loaded. When it says <strong>Update ready</strong>, open Flightlog to take the new version. It does not read or change your logbook.</p>
+<p><strong>A planning aid. Check against your aircraft’s handbook and current weather.</strong></p>
+<h2 id="using-it">Using it</h2>
+<ul>
+<li>Results change as you type. There is no button to work them out.</li>
+<li>Thousands may be typed with commas, such as <code>5,500</code>.</li>
+<li>While something is missing or cannot be read, the tool says what it needs and shows no figure.</li>
+<li>Speeds are in knots, distances in nautical miles, altitudes in feet, temperatures in °C and the altimeter setting in inHg.</li>
+<li>Wind direction is where the wind comes <strong>from</strong>.</li>
+<li>What you enter is kept on this device. <strong>Clear</strong> empties one tool; <strong>Clear all</strong> empties them all.</li>
+</ul>
+<h2 id="values-offered-between-tools">Values offered between tools</h2>
+<p>A wind or a variation entered in one tool is offered in the others, with <strong>from</strong> and the tool&#x27;s name beside the box&#x27;s label. A wind is offered whole (direction, magnetic or true, speed and gust), and so is a variation with its East or West. Type over any part and the whole of it becomes that tool&#x27;s own, so that two winds are never mixed. A box you empty stays empty until you press that tool&#x27;s <strong>Clear</strong>. With the page open in two tabs, what you type in one appears in the other.</p>
+<p>A wind from <strong>Find the wind</strong> is offered in the same way, but never takes the place of a wind you typed.</p>
+<h2 id="magnetic-and-true">Magnetic and true</h2>
+<p>Each wind has <strong>Wind direction is</strong>: <strong>Magnetic</strong> (the start) or <strong>True</strong>. METAR and forecasts are true; ATIS, AWOS or ASOS by radio, and tower are magnetic. Check this each time: a METAR wind left as Magnetic is wrong by the variation.</p>
+<p>Runways are magnetic. A course or heading can be either. The <strong>Variation</strong> and <strong>East</strong> or <strong>West</strong> are needed only to change from one to the other.</p>
+<h2 id="the-tools">The tools</h2>
+<h3 id="runway-wind">Runway wind</h3>
+<p>Give the runway as its number (<code>23</code>, <code>23L</code>) or its heading in three figures (<code>230</code>), and the wind. It shows the headwind or tailwind and the crosswind with its side, and the same for a gust if you give one. <strong>Wind used</strong> shows the wind the figures come from.</p>
+<h3 id="heading-and-ground-speed">Heading and ground speed</h3>
+<p>Give the course, true airspeed and wind. It shows the wind used, the heading to fly, the ground speed, the wind correction angle, and the headwind or tailwind and crosswind relative to the course. It says so when the course cannot be held or no ground would be made.</p>
+<h3 id="find-the-wind">Find the wind</h3>
+<p>Give the heading flown, the course made good, the ground speed and the true airspeed. It shows the wind&#x27;s speed, and its direction magnetic and true. A wind under half a knot is <strong>calm</strong>.</p>
+<h3 id="pressure-and-density-altitude">Pressure and density altitude</h3>
+<p>Give the indicated altitude (on the ground, the field elevation), the altimeter setting and the temperature. Temperatures above 57 °C are refused, as they are likely °F. The dewpoint is optional. Without it the result is marked <strong>dry air</strong>, and on a warm, humid day it can be about 300 ft low, or more.</p>
+<h3 id="descent">Descent</h3>
+<p>Give your altitude and where you are going: pattern altitude (field elevation and a pattern height, 1000 ft to start) or an altitude. Then either a distance, for the rate needed (rounded up to the next 10 fpm), or a rate, for how far before the target to start (rounded up to 0.1 NM). A target above you is shown as a climb.</p>
+</main>
+<nav aria-label="Help, after the page">
+<a href="../">Back to the app (modern version)</a>
+<a href="index.html">Contents</a>
+<a rel="prev" href="airports.html">Previous: Airports</a>
+<a rel="next" href="summary.html">Next: Summary</a>
+</nav>
+</body>
+</html>

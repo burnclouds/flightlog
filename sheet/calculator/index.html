@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14283c">
+  <meta name="referrer" content="no-referrer">
+  <title>Flightlog flight calculator</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand-row"><h1>Flight calculator</h1></div>
+  </header>
+  <main>
+    <section class="pilot">
+      <p>A planning aid. Check against your aircraft’s handbook and current weather.</p>
+      <p class="note">Results change as you type. What you enter is kept on this device; nothing is sent anywhere,
+        and your logbook is not read or changed.</p>
+      <p><a href="../">Back to the app</a></p>
+      <p id="update" class="warning" role="status" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
+      <button type="button" class="button" id="clear-all">Clear all</button>
+    </section>
+    <div id="tools" class="export"></div>
+  </main>
+  <noscript>The calculator needs JavaScript.</noscript>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

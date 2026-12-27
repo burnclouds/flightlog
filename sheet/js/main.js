@@ -939,7 +939,9 @@ function filesSection() {
       el('a', { class: 'button', href: 'exchange/', target: '_blank', rel: 'noopener', 'data-action': 'exchange' },
         'Import, export and convert'),
       el('a', { class: 'button', href: 'convert/', target: '_blank', rel: 'noopener', 'data-action': 'convert' },
-        'Three-file converter')));
+        'Three-file converter'),
+      el('a', { class: 'button', href: 'calculator/', target: '_blank', rel: 'noopener', 'data-action': 'calculator' },
+        'Flight calculator')));
 }
 
 // Blue when nothing is unsaved, yellow when something is, green during a save and fading to blue after one to Drive.
