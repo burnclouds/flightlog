@@ -25,7 +25,7 @@ import * as reports from './ui/reports.js';
 import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
 import { createNudge } from './nudge.js';
-import { overwritten } from './overwritten.js';
+import { keptOver, overwritten } from './overwritten.js';
 import { chooseDriveFile, confirmNewFile } from './ui/drivefiles.js';
 
 const TABS = [['summary', 'Summary'], ['flights', 'Flights'], ['8710', '8710'], ['history', 'History'], ['reports', 'Reports'], ['entry', 'New flight']];
@@ -168,22 +168,37 @@ const SAVE_SIDES = {
   conflictNote: 'The saved file keeps its version; this device keeps its own. Edit the entry to settle it.',
 };
 
-// Entries of the file that a save wrote over though they were not as at the last save, as sections of a message.
+// Entries of the file that a save wrote over, or put back, though they were not as at the last save, as sections of a message.
 const LONG_LIST = 20;
+const long = (n, items) => (n > LONG_LIST ? el('details', {}, el('summary', {}, `Show all ${n}`), items) : items);
+const titleList = (intro, titles) => titles.length > 0 && [el('p', {}, intro),
+  long(titles.length, el('ul', {}, titles.map(t => el('li', {}, t))))];
 function overwrittenList(result, before, saved, sure = true) {
-  const { replaced, removed } = overwritten(result, before, saved);
-  if (!replaced.length && !removed.length) return [];
-  const long = (n, items) => (n > LONG_LIST ? el('details', {}, el('summary', {}, `Show all ${n}`), items) : items);
+  const { replaced, removed, restored } = overwritten(result, before, saved);
+  if (!replaced.length && !removed.length && !restored.length) return [];
   return [el('section', { 'data-list': 'overwritten' },
     el('h3', {}, 'Written over in the file'),
-    el('p', {}, saved ? 'The file did not hold these as they were at your last save: another device changed them, or an earlier save '
+    el('p', {}, saved ? 'The file did not hold these as they were at your last save: another device changed or deleted them, or an earlier save '
       + 'got there without an answer.' : 'Flightlog has no record of your last save there, so your own changes may be among these.',
     ` This device’s change or undo is newer, so ${sure ? 'it went in' : 'it went in if this save got there'}. `
-      + 'If you want the other values, enter them again.'),
+      + `If you want the other values, enter them again.${restored.length ? ' If an entry should stay deleted, delete it again.' : ''}`),
     replaced.length > 0 && long(replaced.length, changeList(replaced, 'In the file before', 'Now')),
-    removed.length > 0 && el('p', {}, 'Taken out of the file:'),
-    removed.length > 0 && long(removed.length, el('ul', {}, removed.map(t => el('li', {}, t)))))];
+    titleList('Taken out of the file:', removed),
+    titleList('Deleted in the file, but changed here later, so put back:', restored))];
 }
+
+// What opened files have that was not taken from them, as keptOver() gives it. `next` says what a save does to them.
+const keptList = (kept, saved, next) => kept.length > 0 && el('section', { 'data-list': 'kept' },
+  el('h3', {}, 'Not taken from the file'),
+  el('p', {}, saved ? 'This is not as it was when you last saved or opened your logbook here: another device changed it, or the file is '
+    + 'another copy.' : 'Flightlog has no record of your last save there, so your own changes may be among these.',
+  ` This device’s change is newer, so it is kept. ${next} If you want what the file has, enter it again.`),
+  kept.map(({ name, replaced, removed, restored }) => [
+    kept.length > 1 && el('h4', {}, name),
+    replaced.length > 0 && long(replaced.length, changeList(replaced, 'In the file', 'Kept here')),
+    titleList('In the file, but deleted here later, so left out:', removed),
+    titleList('Deleted in the file, but changed here later, so kept:', restored),
+  ]));
 
 const counts = ({ added, replaced, removed }) => (
   `${added} added, ${replaced.length} replaced, ${removed} removed.`);
@@ -331,14 +346,15 @@ async function run(failureTitle, work, { saving = false } = {}) {
   }
 }
 
-// Shows what merging `files` would change before anything is kept. Returns false if declined.
-async function review(changes) {
+// Shows what merging `files` would change before anything is kept. Returns false if declined. `kept` is a keptList():
+// it changes nothing here, so it is shown with the rest but is no reason to ask.
+async function review(changes, kept) {
   if (!changes.replaced.length && !changes.removed.length && !changes.conflicts.length
     && !changes.clashes.length && !changes.doubled.length && !changes.stripped.length
     && !changes.dropped.length) return true;
   return await dialog({
     title: 'Review changes before merging',
-    body: changeReport(changes, MERGE_SIDES),
+    body: [kept, changeReport(changes, MERGE_SIDES)],
     actions: [['Cancel', null], ['Merge', true, 'button primary']],
   }) === true;
 }
@@ -378,13 +394,19 @@ async function bringIn(opened, keep, from = undefined) {
   const before = state.book;
   let changes = null;
   let result = null;
+  // A phone's copy is something to merge in, not the file to keep up to date.
+  const phone = isPhoneCopy(opened.name);
+  // Before the file counts as the last save, or the next save would write over these without a word.
+  let kept = [];
+  const known = before && state.store.lastSaved(before, from);
+  const notTaken = () => keptList(kept, known, phone ? 'Save does not write into this copy, so it stays as it is.'
+    : `The next save into ${opened.name} writes over what it has.`);
   if (before) {
     result = merge(before, opened.book);
     changes = describeChanges(result, before, opened.book);
-    if (!await review(changes)) return;
+    kept = keptOver(result.book, [opened], before, known);
+    if (!await review(changes, notTaken())) return;
   }
-  // A phone's copy is something to merge in, not the file to keep up to date.
-  const phone = isPhoneCopy(opened.name);
   const saved = await state.store.save(opened.book, { fromFile: !phone });
   setBook(saved.book);
   // With nothing here before, nothing was merged.
@@ -405,9 +427,9 @@ async function bringIn(opened, keep, from = undefined) {
     !from && notInDrive(),
     failure,
   ];
-  notify(phone || failure || duplicates.length ? 'warning' : 'info',
+  notify(phone || failure || kept.length || duplicates.length ? 'warning' : 'info',
     before ? `${opened.name} opened and merged` : `${opened.name} opened`,
-    () => [about(), duplicateList(duplicates), changes && changeReport(changes, MERGE_SIDES)]);
+    () => [about(), duplicateList(duplicates), notTaken(), changes && changeReport(changes, MERGE_SIDES)]);
 }
 
 const NOT_OPENED = 'The logbook was not opened';
@@ -436,10 +458,13 @@ const refusedList = refused => refused.length > 0 && el('section', { 'data-list'
 // Merges all after one review. Which file Save writes to stays as it was.
 async function mergeSeveral(files) {
   const before = state.book;
-  const { accepted, refused } = planMerge(before, files);
+  const { book: planned, accepted, refused } = planMerge(before, files);
+  const known = state.store.lastSaved(before);
+  const notTaken = (book, list) => keptList(keptOver(book, list.map(({ file }) => file), before, known), known,
+    'None of these files is changed now. If you save into one of them, that writes over what it has.');
   const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts', 'clashes', 'doubled', 'stripped', 'dropped']
     .map(key => [key, list.flatMap(({ found }) => found[key])]));
-  if (accepted.length && !await review(changesOf(accepted))) {
+  if (accepted.length && !await review(changesOf(accepted), notTaken(planned, accepted))) {
     if (refused.length) notify('warning', 'Nothing was merged', refusedList(refused));
     return;
   }
@@ -468,8 +493,9 @@ async function mergeSeveral(files) {
     removed: merged.reduce((sum, { result }) => sum + result.removed, 0),
   };
   const duplicates = newDuplicates(before, after);
+  const left = notTaken(after, merged);
   if (merged.length) persist();
-  notify(failed ? 'error' : optionsFailure || refused.length || duplicates.length ? 'warning' : 'info',
+  notify(failed ? 'error' : optionsFailure || left || refused.length || duplicates.length ? 'warning' : 'info',
     merged.length ? `${plural(merged.length, 'file')} merged` : 'Nothing was merged', () => [
       failed && el('section', {},
         el('h3', {}, 'Not merged'),
@@ -484,6 +510,7 @@ async function mergeSeveral(files) {
         + 'that is already there keeps that file’s options.'),
       refusedList(refused),
       duplicateList(duplicates),
+      left,
       changeReport(changesOf(merged), MERGE_SIDES),
     ]);
 }

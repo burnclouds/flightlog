@@ -1,4 +1,5 @@
-// What a save wrote over in the file that was not there at the last save. Pure functions.
+// What a save wrote over in the file that was not there at the last save, and what the next one will write over in a file
+// that was opened. Pure functions.
 // A save writes over what the pilot changed, and that is no news. But the file may hold something else than it did when
 // it was last saved or opened here, and this device's change may be the newer one. Without this nobody would be told.
 
@@ -13,10 +14,13 @@ const byId = records => new Map(records.map(record => [record.id, record]));
 
 // `book` is what was written and `seen` the logbooks that the file held before, `mine` this device's logbook, and
 // `saved` the entries last saved there, or null if that is not known. Returns {replaced: [{title, fields}], removed:
-// [title]}, of the file's entries that `mine` was newer than.
+// [title], restored: [title]}: the file's entries that `mine` was newer than, and those deleted in the file that `mine`
+// changed later.
 export function overwritten({ book, seen = [] }, mine, saved) {
   const replaced = new Map();
   const removed = new Set();
+  const restored = new Set();
+  const knownGone = new Set((saved?.deleted ?? []).map(({ id }) => id));
   for (const list of seen.length ? ['pilot', ...RECORD_LISTS] : []) {
     const [written, own, known] = [book, mine, saved].map(one => byId(one ? recordsOf(one, list) : []));
     const deleted = new Set(mine.deleted.map(({ id }) => id));
@@ -33,7 +37,20 @@ export function overwritten({ book, seen = [] }, mine, saved) {
           if (fields.length) replaced.set(JSON.stringify([was.id, fields]), { title: name(list, now), fields });
         }
       }
+      const there = byId(recordsOf(file, list));
+      for (const { id, updated } of file.deleted) {
+        const now = written.get(id);
+        if (!now || there.has(id) || knownGone.has(id)) continue;
+        if (now.updated === own.get(id)?.updated && Date.parse(updated) < Date.parse(now.updated)) restored.add(name(list, now));
+      }
     }
   }
-  return { replaced: [...replaced.values()], removed: [...removed] };
+  return { replaced: [...replaced.values()], removed: [...removed], restored: [...restored] };
 }
+
+// The same for opened files, [{name, book}], that were merged into `mine` and gave `book`: what each has that is not in
+// `book`, because this device's change is newer. Only the files with any, as [{name, replaced, removed, restored}]. To be
+// asked with what was saved before the opening is recorded as the last save.
+export const keptOver = (book, files, mine, saved) => files
+  .map(({ name, book: inFile }) => ({ name, ...overwritten({ book, seen: [inFile] }, mine, saved) }))
+  .filter(({ replaced, removed, restored }) => replaced.length || removed.length || restored.length);

@@ -86,7 +86,7 @@
 <p>Opening a file merges it with what this device holds. Nothing is lost by opening a file:</p>
 <ul>
 <li>If anything would change, a <strong>Review changes before merging</strong> list appears first. Press <strong>Cancel</strong> to leave everything as it was, or <strong>Merge</strong>.</li>
-<li>A record changed in both places is kept from the newer change. The merge report lists what was replaced, removed or changed.</li>
+<li>A record changed in both places is kept from the newer change. The merge report lists what was replaced, removed or changed. If this device&#x27;s change is the newer one and the file holds something else than at your last save, the report shows what was <strong>Not taken from the file</strong>.</li>
 <li>Where two changes were made at the same moment, this device keeps its own version, and the file is not changed. The report lists them so you can edit the entry.</li>
 </ul>
 <p>With a logbook already on this device, you can choose several files at once:</p>
@@ -103,7 +103,8 @@
 <ul>
 <li><strong>Replaced by a newer change</strong>: a record was updated, with the old and new values side by side.</li>
 <li><strong>Removed</strong>: a record was deleted in the other copy and is gone now.</li>
-<li><strong>Written over in the file</strong> (after a save): the file held something else than at your last save, because another device changed it or an earlier save got there without an answer, and this device&#x27;s change or undo was newer. It shows what the file held and what it holds now, and what was taken out of it. If you want the other values, enter them again. If Flightlog has no record of your last save, your own changes may be listed too.</li>
+<li><strong>Not taken from the file</strong> (after opening files): the file held something else than when you last saved or opened your logbook here, and this device&#x27;s change is newer. It shows what the file has and what is kept here, what stays out because you deleted it here, and what was deleted in the file but stays because you changed it here later. The next save into that file writes over what it has. If you want what the file has, enter it again. An older copy of your logbook can list your own earlier values, and so can a file for which Flightlog has no record of your last save.</li>
+<li><strong>Written over in the file</strong> (after a save): the file held something else than at your last save, because another device changed it or an earlier save got there without an answer, and this device&#x27;s change or undo was newer. It shows what the file held and what it holds now, what was taken out of it, and what another device had deleted in it but you changed here later, so it was put back. If you want the other values, enter them again. If an entry should stay deleted, delete it again. If Flightlog has no record of your last save, your own changes may be listed too.</li>
 <li><strong>Changed differently in two places at the same moment</strong>: both copies changed the same record. This device keeps its version, or the file keeps its version after a save; the report names which.</li>
 <li><strong>Taken out again</strong>: a value you had taken out, and which a copy you merged still had, has been taken out again. Put it back if you want it.</li>
 <li><strong>Not kept from an airport</strong>: an airport was taken out because it was renamed, and these values of it are not on the airport it is now. It also names any code that flights use and no airport has any more, with the number of flights. Note what you still need and enter it again (see <a href="airports.html#renamed-airports">Airports</a>).</li>
