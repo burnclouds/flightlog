@@ -49,7 +49,11 @@
 </li>
 <li><strong>Flight table</strong>: every flight that passes the Reports filter, one row each, newest first. Its columns are the date, model, tail, From and To, the same figure columns as the Logbook pages, and the remarks in full. Its last row adds up the flights shown. It has no amounts forwarded and no certification line, so it is for looking things up, sorting and checking, not for signing. Its caption says how many flights are shown, out of how many match, and that prior experience is not included.</li>
 <li><strong>Students</strong> (<strong>Students and instructors</strong>): two tables, one for students you gave instruction to and one for instructors you received instruction from. Each has a row per name, with its hours, flights, and first and last dates. Press a name to open its flights beneath it, in a table of their own with the date, aircraft, route and hours. Only the lists you have opened are printed. A flight with no name is a row of its own, and the note under the tables says how the names add up.</li>
-<li><strong>Trips</strong>: <strong>Routes</strong> and <strong>Local flights</strong>, each its own table. A route gives its two airports, the flights each way (for example, 3 from A to B and 2 back), the distance (the great-circle distance between the two airports), the first and last date, the number of flights, the hours and the average. Local flights give the same for each airport flown from and back to. Each leg is one flight; prior experience has no legs, and simulator sessions are not trips.</li>
+<li><strong>Trips</strong>: <strong>Routes</strong> and <strong>Local flights</strong>, each its own table. The Routes columns are, in order: the two airports; <strong>Each way</strong>, the flights in each direction (for example, 3 from A to B and 2 back); <strong>One way</strong>, the great-circle distance between the two airports; <strong>Total dist</strong>, the one-way distance times the number of flights, multiplied before rounding, so it can differ by a few miles from the rounded One way times the flights; the first and last date; the number of flights; the hours; <strong>Fastest</strong>; <strong>Slowest</strong>; and the average. Local flights give the airport flown from and back to, the first and last date, the number of flights, the hours and the average. Each leg is one flight; prior experience has no legs, and simulator sessions are not trips.
+<ul>
+<li><strong>Fastest</strong> and <strong>Slowest</strong> are the shortest and longest total time logged for a single flight on the route, in either direction. Every flight the route counts is considered, training flights included, so they are not a measure of how quickly the route can be flown: a lesson with airwork or pattern work on the way can be the slowest. A flight with no time, or zero, is left out of both, and a route with no timed flight shows &quot;unknown&quot;. The average is the route&#x27;s hours divided by all its flights, those with no time included, so it can be less than the Fastest.</li>
+</ul>
+</li>
 </ul>
 <p>The <strong>Filter</strong> above the reports has <strong>From date</strong>, <strong>To date</strong> and <strong>Aircraft</strong>. The aircraft box is not shown on the Logbook report, which has no aircraft filter. The filter applies to all four reports, and is separate from the filters on the Flights and History pages. The heading says <strong>Filter (on)</strong> while one is set. Aircraft are chosen as described in <a href="flights.html#finding-an-aircraft-or-airport">Finding an aircraft or airport</a>.</p>
 <p><strong>Reset filters and sorting</strong>, beside the page heading, clears the Filter and the filters and sorting of every table on this page, all at once, and sends each table back to its own order. It shows only while something is set. The report you have chosen, and the names you have opened, stay as they are.</p>
@@ -72,7 +76,7 @@
 <tr><td>Hours</td><td><code>2.5-5.0</code></td><td>from 2.5 to 5.0</td></tr>
 <tr><td>Hours</td><td><code>&gt;4</code></td><td>over 4.0, so 4.1 and up</td></tr>
 <tr><td>Hours</td><td><code>&lt;2</code></td><td>under 2.0, so 1.9 and less</td></tr>
-<tr><td>Count (landings, flights, distance)</td><td><code>4</code></td><td>exactly 4</td></tr>
+<tr><td>Count (landings, flights, distances)</td><td><code>4</code></td><td>exactly 4</td></tr>
 <tr><td>Count</td><td><code>2-5</code></td><td>from 2 to 5</td></tr>
 <tr><td>Count</td><td><code>&gt;4</code> or <code>&lt;2</code></td><td>over 4, or under 2</td></tr>
 <tr><td>Date</td><td><code>2026</code></td><td>any date in 2026</td></tr>
@@ -87,11 +91,11 @@
 <p>How the boxes are read:</p>
 <ul>
 <li>Hours are compared as shown, to one tenth. A whole number takes in all its tenths, so <code>4</code> is 4.0 to 4.9, while <code>4.1</code> is exactly 4.1.</li>
-<li>Counts, such as landings, flights and distance, are whole numbers, and are exact.</li>
+<li>Counts, such as landings, flights and distances, are whole numbers, and are exact.</li>
 <li>Ranges include both ends. Hours and counts use <code>-</code> or <code>..</code> between the numbers. Dates use <code>..</code>: a hyphen does not work between dates.</li>
 <li>Dates may be partial, as in <code>2026</code> or <code>2026-06</code>. Months and days are typed with two figures, so <code>2026-06</code>, not <code>2026-6</code>.</li>
 <li>A blank hours or count cell counts as zero, so <code>0</code> finds it.</li>
-<li>Unknown values sort last in either direction, and no number or date filter finds them. They are the <code>?</code> cross-country figure of a leg with an unknown airport, a distance that is not known, and a flight with no date.</li>
+<li>Unknown values sort last in either direction, and no number or date filter finds them. They are the <code>?</code> cross-country figure of a leg with an unknown airport, a One way or Total dist distance that is not known, a Fastest or Slowest of a route with no timed flight, and a flight with no date.</li>
 <li>A box that cannot be read, such as <code>&gt;abc</code>, shows a message under it. That box does not narrow the table until its text reads.</li>
 <li>A route shows as <code>ANC – PAE</code>; type one airport code, or both with a space or hyphen between them (<code>ANC-PAE</code>), in the order shown. The Each way column is text, and sorts by the count in one direction and then the other.</li>
 </ul>

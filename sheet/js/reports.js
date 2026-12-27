@@ -281,6 +281,8 @@ export function tripReport(book, filter = {}) {
   }
   const all = [...groups.values()].map(({ list, ...route }) => {
     const sum = totals(book, list, { prior: false });
+    // A flight with no time, or zero, is neither the fastest nor the slowest.
+    const times = list.map(f => totals(book, [f], { prior: false }).total).filter(time => time > 0);
     return {
       ...route,
       ...span(list),
@@ -289,12 +291,23 @@ export function tripReport(book, filter = {}) {
       flights: sum.flights,
       hours: sum.total,
       average: sum.total / sum.flights,
+      fastest: times.length ? times.reduce((a, b) => Math.min(a, b)) : null,
+      slowest: times.length ? times.reduce((a, b) => Math.max(a, b)) : null,
     };
   }).sort(byCode);
   return { routes: all.filter(r => r.a !== r.b), locals: all.filter(r => r.a === r.b), skipped };
 }
 
 const nmOf = row => (row.distance === null ? null : Math.round(row.distance));
+// Worked from the unrounded distance.
+const totalNmOf = row => (row.distance === null ? null : Math.round(row.distance * row.flights));
+const distanceColumn = (key, label, value) => ({
+  ...countColumn(key, label, value), show: row => (value(row) === null ? 'unknown' : `${value(row)} nm`),
+});
+// Hours of a single flight, unknown where none has a time.
+const flightTimeColumn = (key, label) => ({
+  ...hoursColumn(key, label, row => row[key]), show: row => (row[key] === null ? 'unknown' : hours(row[key])),
+});
 const TRIP_FIGURES = [
   dateColumn('first', 'First', row => row.first),
   dateColumn('last', 'Last', row => row.last),
@@ -315,11 +328,12 @@ export const ROUTE_COLUMNS = [
     compare: (x, y) => x.there - y.there || x.back - y.back,
     orderAs: 'count',
   },
-  {
-    ...countColumn('distance', 'Distance', nmOf),
-    show: row => (row.distance === null ? 'unknown' : `${nmOf(row)} nm`),
-  },
-  ...TRIP_FIGURES,
+  distanceColumn('distance', 'One way', nmOf),
+  distanceColumn('totalDistance', 'Total dist', totalNmOf),
+  ...TRIP_FIGURES.slice(0, -1),
+  flightTimeColumn('fastest', 'Fastest'),
+  flightTimeColumn('slowest', 'Slowest'),
+  TRIP_FIGURES.at(-1),
 ];
 
 export const LOCAL_COLUMNS = [{ ...identity('airport', 'Airport', 'text', row => row.a), header: true }, ...TRIP_FIGURES];

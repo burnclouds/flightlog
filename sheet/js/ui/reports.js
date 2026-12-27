@@ -227,7 +227,9 @@ function trips(book, onChange) {
   const data = tripReport(book, filter);
   return [
     el('p', { class: 'note' },
-      'Distance is the great circle between the two airports. Each leg is one flight; prior experience has none.'),
+      'One way is the great circle between the two airports, and Total dist is that times the flights. '
+      + 'Fastest and Slowest are the shortest and longest logged time of a single flight, either way. '
+      + 'Each leg is one flight; prior experience has none.'),
     data.skipped > 0 && el('p', { class: 'warning' },
       `${plural(data.skipped, 'flight has', 'flights have')} no departure or destination, and `
       + `${data.skipped === 1 ? 'is' : 'are'} not listed.`),
