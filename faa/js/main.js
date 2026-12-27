@@ -2,9 +2,13 @@
 
 import { openStore } from './store.js';
 import { loadSample, isSample } from './sample.js';
-import { openBook, openBooks, saveBook, shareBook, canSaveOver, isPhoneCopy } from './files.js';
+import { openBooks, saveBook, canSaveOver, isPhoneCopy } from './files.js';
 import { emptyBook, localToday, isFlight } from './model.js';
 import { merge } from './merge.js';
+import {
+  place as placeFor, wantsDrive, choiceMemory, becomesTarget, targetText, deviceFileText, removalLines, planMerge,
+  joinOptions,
+} from './where.js';
 import { el, dialog } from './ui/dom.js';
 import { watchForUpdate } from './update.js';
 import { discardAllDrafts } from './draft.js';
@@ -18,6 +22,10 @@ import * as flights from './ui/flights.js';
 // Not "history": that is the browser's, used by go().
 import * as historyPage from './ui/history.js';
 import * as reports from './ui/reports.js';
+import * as unsavedList from './ui/unsaved.js';
+import { undoChange } from './undo.js';
+import { createNudge } from './nudge.js';
+import { overwritten } from './overwritten.js';
 import { chooseDriveFile, confirmNewFile } from './ui/drivefiles.js';
 
 const TABS = [['summary', 'Summary'], ['flights', 'Flights'], ['8710', '8710'], ['history', 'History'], ['reports', 'Reports'], ['entry', 'New flight']];
@@ -25,21 +33,48 @@ const TABS = [['summary', 'Summary'], ['flights', 'Flights'], ['8710', '8710'], 
 const state = {
   store: null, book: null, handle: null, view: 'summary', params: {}, notices: [], busy: false,
   failure: '', today: localToday(), update: null, broken: false,
-  // Google Drive: null while it is not set up. `newFile` is the first save's file, until it is made.
-  drive: null, waiting: false, newFile: {},
+  // Google Drive: null while it cannot be used. `driveSetUp` is as place() in where.js takes it, and `waitedFor`
+  // the action pressed before that was known. `newFile` is the first save's file, until it is made.
+  drive: null, driveSetUp: undefined, waitedFor: null, waiting: false, newFile: {},
+  // What the page was last drawn from: the book, and in the header where Save goes and what it says is saved.
+  drawnBook: null, shownWhere: '', shownSaved: '',
+  // For the Save button: whether a save is under way, and when one to Drive last came through, in ms.
+  saving: false, savedAt: 0,
 };
 
 const driveFile = driveMemory(() => window.localStorage);
 // The remembered Drive file, unless it was for another logbook than the one open.
 const lastDriveFile = () => driveFile.read(state.book?.bookId);
+// The answer to "Google Drive or this device?".
+const whereChoice = choiceMemory(() => window.localStorage);
+const remembered = () => ({ choice: whereChoice.read(), file: lastDriveFile() });
+// Where the header's Open and Save go now.
+const place = () => placeFor({ driveSetUp: state.driveSetUp, ...remembered() });
+const usesDrive = () => wantsDrive(remembered());
+// The remembered Drive file as the store takes a place.
+const inDrive = () => ({ drive: lastDriveFile()?.id ?? null });
+// Whether what counts as saved is what Drive holds, even while Drive cannot be used, or files on this device.
+const countsDrive = () => place() !== 'device' && usesDrive();
+const savePlace = () => (countsDrive() ? inDrive() : undefined);
+const unsaved = () => state.store.unsaved(state.book, savePlace()).count;
+// What the header's count is made of.
+const savedNow = () => {
+  const { lines, count, rest } = state.store.unsaved(state.book, savePlace());
+  return { exported: lines !== null, unshared: lines ? lines.length : count, drive: countsDrive(), rest };
+};
+// Where Open and Save go, to tell whether that is still what the header shows. Two files may have one name.
+const whereNow = () => JSON.stringify([place(), usesDrive(), lastDriveFile()?.id, lastDriveFile()?.name, state.handle?.name]);
 
 const root = document.getElementById('app');
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+// A message's body, and the label of a button in it, may be a function if what it says can change while it stands.
+const now = value => (typeof value === 'function' ? value() : value);
+
 // Messages stay until dismissed. `kind` is info, warning or error.
 function notify(kind, title, body = [], actions = []) {
-  const key = `${kind}|${title}|${el('div', {}, body).textContent}`;
+  const key = `${kind}|${title}|${el('div', {}, now(body)).textContent}`;
   state.notices = addNotice(state.notices, { key, kind, title, body, actions });
   render();
   // Messages sit at the top; the pilot may be far down the page.
@@ -51,9 +86,9 @@ const dismiss = notice => {
   render();
 };
 
-const noticeBox = notice => el('div', { class: `notice notice-${notice.kind}`, role: notice.kind === 'error' ? 'alert' : 'status' },
+const drawNotice = notice => el('div', { class: `notice notice-${notice.kind}`, role: notice.kind === 'error' ? 'alert' : 'status' },
   el('h2', {}, notice.title),
-  notice.body,
+  now(notice.body),
   el('div', { class: 'notice-actions' },
     notice.actions.map(([label, run]) => el('button', {
       type: 'button', class: 'button primary',
@@ -61,8 +96,13 @@ const noticeBox = notice => el('div', { class: `notice notice-${notice.kind}`, r
         dismiss(notice);
         run();
       },
-    }, label)),
+    }, now(label))),
     el('button', { type: 'button', class: 'button', onclick: () => dismiss(notice) }, 'Dismiss')));
+
+function noticeBox(notice) {
+  notice.box = drawNotice(notice);
+  return notice.box;
+}
 
 // Old and new values, for entries a merge changed.
 function changeList(changes, before, after) {
@@ -121,8 +161,80 @@ const SAVE_SIDES = {
   conflictNote: 'The saved file keeps its version; this device keeps its own. Edit the entry to settle it.',
 };
 
+// Entries of the file that a save wrote over though they were not as at the last save, as sections of a message.
+const LONG_LIST = 20;
+function overwrittenList(result, before, saved, sure = true) {
+  const { replaced, removed } = overwritten(result, before, saved);
+  if (!replaced.length && !removed.length) return [];
+  const long = (n, items) => (n > LONG_LIST ? el('details', {}, el('summary', {}, `Show all ${n}`), items) : items);
+  return [el('section', { 'data-list': 'overwritten' },
+    el('h3', {}, 'Written over in the file'),
+    el('p', {}, saved ? 'The file did not hold these as they were at your last save: another device changed them, or an earlier save '
+      + 'got there without an answer.' : 'Flightlog has no record of your last save there, so your own changes may be among these.',
+    ` This device’s change or undo is newer, so ${sure ? 'it went in' : 'it went in if this save got there'}. `
+      + 'If you want the other values, enter them again.'),
+    replaced.length > 0 && long(replaced.length, changeList(replaced, 'In the file before', 'Now')),
+    removed.length > 0 && el('p', {}, 'Taken out of the file:'),
+    removed.length > 0 && long(removed.length, el('ul', {}, removed.map(t => el('li', {}, t)))))];
+}
+
 const counts = ({ added, replaced, removed }) => (
   `${added} added, ${replaced.length} replaced, ${removed} removed.`);
+
+// Whether a save has waited too long, for the outline of Save and, on a phone, the bar at the foot of the page.
+const nudge = createNudge();
+let nudged = false;
+const CHECK_NUDGE = 30000;
+// How long Save takes to go from green back to blue after a save to Google Drive.
+const SAVED_MS = 18000;
+let savedTimer = null;
+
+const sinceSaved = () => Date.now() - state.savedAt;
+
+function flashSaved() {
+  state.savedAt = Date.now();
+  clearTimeout(savedTimer);
+  // With no animation it would else stay green.
+  savedTimer = setTimeout(() => root.querySelector('.save')?.classList.remove('saved'), SAVED_MS);
+}
+
+const nudgeText = el('span', {});
+const nudgeBar = el('div', { class: 'save-nudge', role: 'status', hidden: true }, nudgeText,
+  el('button', { type: 'button', class: 'button', 'data-action': 'nudge-later', onclick: () => {
+    nudge.later(Date.now());
+    showNudge();
+  } }, 'Later'),
+  // Just what the header's Save does.
+  el('button', { type: 'button', class: 'button primary', 'data-action': 'nudge-save', onclick: () => pressShown('save', state.shownWhere) }, 'Save'));
+document.body.append(nudgeBar);
+// It grows with its text, and the page keeps that much free.
+new ResizeObserver(() => document.documentElement.style.setProperty('--nudge', `${nudgeBar.offsetHeight}px`)).observe(nudgeBar);
+
+// A save to a file on this device leaves the wait for one to Drive as it was.
+const deviceSaved = () => {
+  if (!countsDrive()) nudge.reset();
+};
+
+// Changes nothing but the outline and the bar, so that whoever is typing keeps their place.
+function showNudge() {
+  const time = Date.now();
+  if (state.book && state.store) {
+    const { lines, count } = state.store.unsaved(state.book, savePlace());
+    // Those from before the page was opened are as old as the latest of them, at least.
+    const began = !nudged && lines?.length ? Date.parse(lines[0].updated) : time;
+    nudged = true;
+    nudge.update({ count: isSample(state.book) ? 0 : count, known: lines !== null }, time, began);
+  } else if (state.store) {
+    nudged = true;
+    nudge.reset();
+  }
+  const overdue = !state.busy && !state.failure && !state.broken && nudge.overdue(time);
+  root.querySelector('.save')?.classList.toggle('overdue', overdue);
+  const text = overdue ? nudge.text(time) : '';
+  if (nudgeText.textContent !== text) nudgeText.textContent = text;
+  nudgeBar.hidden = !overdue;
+  document.documentElement.classList.toggle('nudging', overdue);
+}
 
 function setBook(book) {
   state.book = book;
@@ -152,10 +264,11 @@ async function commit(edit) {
   return true;
 }
 
-const snapshot = () => JSON.stringify([
-  state.book, state.book && state.store.unsharedCount(state.book), state.store.hasExport(), localToday(),
-  state.drive && lastDriveFile(),
-]);
+// Whether the page still shows what is so. Compared with what was drawn, not with what was so a moment ago:
+// where Open and Save go is read afresh each time, and another tab may have changed it since.
+const isStale = () => localToday() !== state.today || whereNow() !== state.shownWhere
+  || (state.book && JSON.stringify(savedNow()) !== state.shownSaved)
+  || (state.book !== state.drawnBook && JSON.stringify(state.book) !== JSON.stringify(state.drawnBook));
 
 const UNREADABLE = 'The stored logbook could not be read again';
 
@@ -164,9 +277,10 @@ const UNREADABLE = 'The stored logbook could not be read again';
 // the page and the book it was drawn from stay alike.
 async function refresh() {
   if (!state.store || state.failure || document.hidden || document.querySelector('dialog')) return;
-  const before = snapshot();
   try {
-    state.book = await state.store.load() ?? state.book;
+    const stored = await state.store.load();
+    // The one in hand is kept if it is the same, and with it what was worked out from it.
+    if (stored && JSON.stringify(stored) !== JSON.stringify(state.book)) state.book = stored;
   } catch (error) {
     // Every return to the tab tries again: say it once.
     if (!state.notices.some(n => n.title === UNREADABLE)) notify('error', UNREADABLE, el('p', {}, error.message));
@@ -174,7 +288,7 @@ async function refresh() {
   }
   const failed = state.notices.some(n => n.title === UNREADABLE);
   state.notices = state.notices.filter(n => n.title !== UNREADABLE);
-  if (failed || snapshot() !== before || localToday() !== state.today) render();
+  if (failed || isStale()) render();
 }
 
 // After a file has been written, a failure here is this device's record, not the file.
@@ -192,9 +306,11 @@ async function record(work) {
 const persist = () => navigator.storage?.persist?.().catch(() => {});
 
 // Runs one file action at a time. `work` must call the file picker before its first await.
-async function run(failureTitle, work) {
+// `saving` is for what the Save button shows.
+async function run(failureTitle, work, { saving = false } = {}) {
   if (state.busy) return;
   state.busy = true;
+  state.saving = saving;
   const done = work();
   render();
   try {
@@ -203,6 +319,7 @@ async function run(failureTitle, work) {
     notify('error', failureTitle, el('p', {}, error.message));
   } finally {
     state.busy = false;
+    state.saving = false;
     render();
   }
 }
@@ -220,11 +337,37 @@ async function review(changes) {
 }
 
 // Says where Save will put the logbook.
-const target = () => (state.handle ? `Save writes to ${state.handle.name}.` : 'Save downloads logbook.json.');
+const targetNow = () => targetText({
+  where: place(), driveFile: lastDriveFile(), handle: state.handle, saveOver: canSaveOver(),
+  noDrive: state.driveSetUp === false && usesDrive(),
+});
 
-// Merges an opened file in, after showing what that would change. `keep` makes it the file to save to,
-// and `target` then says so.
-async function bringIn(opened, keep, target) {
+// For a message. Nothing while it is not yet known.
+const targetLine = () => {
+  const text = targetNow();
+  return text && el('p', { class: 'target' }, `${text}.`);
+};
+
+// How to get at the files on this device, which the header's buttons do only while they are what is used.
+const TOOLS = 'under Files and tools on the Summary page';
+const deviceOpenWords = () => (place() === 'device' ? 'press Open' : `use “Open a file from this device” ${TOOLS}`);
+const deviceSaveWords = () => (place() === 'device' ? 'press Save' : `use “Save to a file on this device” ${TOOLS}`);
+
+// The buttons that save to this device, naming the file. "Instead" downloads if no file was opened here.
+const deviceSaveLabel = () => (
+  `Save to a file on this device (${deviceFileText({ handle: state.handle, saveOver: canSaveOver() })})`);
+const insteadLabel = saveOver => () => (
+  `Save to this device instead (${deviceFileText({ handle: state.handle, saveOver })})`);
+
+// For a message about a file on this device, to a pilot who saves to Drive, whether or not it can be used now.
+const notInDrive = () => state.book && usesDrive() && state.store.unsaved(state.book, inDrive()).count > 0
+  && el('p', { class: 'warning' }, `This does not change Google Drive. ${place() === 'drive'
+    ? 'Press Save to put your changes there.'
+    : 'It cannot be used here now, so what is on this device may not be there yet.'}`);
+
+// Merges an opened file in, after showing what that would change. `keep` makes it the file to save to.
+// `from` is the place of a file in Drive, as the store takes it; without it the file is on this device.
+async function bringIn(opened, keep, from = undefined) {
   const before = state.book;
   let changes = null;
   let result = null;
@@ -239,73 +382,112 @@ async function bringIn(opened, keep, target) {
   setBook(saved.book);
   let failure = null;
   if (!phone) {
+    // First, so that another tab told of the file finds the record.
+    failure = await record(() => state.store.markExported(opened.book, from));
     keep();
-    failure = await record(() => state.store.markExported(opened.book));
   }
   persist();
-  const about = [
+  const loaded = saved.book.flights.filter(isFlight).length;
+  const about = () => [
     phone && el('p', {}, `${opened.name} is a copy shared from a phone, so it is not used as the save target. `
-      + 'To bring later phone entries in, use “Add phone changes”.'),
-    el('p', {}, before ? counts(result) : `${plural(saved.book.flights.filter(isFlight).length, 'flight')} loaded.`),
-    el('p', { class: 'target' }, target()),
+      + 'Press Save to write what it added to your logbook.'),
+    el('p', {}, before ? counts(result) : `${plural(loaded, 'flight')} loaded.`),
+    targetLine(),
+    !from && notInDrive(),
     failure,
   ];
   notify(phone || failure ? 'warning' : 'info',
     before ? `${opened.name} opened and merged` : `${opened.name} opened`,
-    [about, changes && changeReport(changes, MERGE_SIDES)]);
+    () => [about(), changes && changeReport(changes, MERGE_SIDES)]);
 }
 
-function open() {
-  run('The logbook was not opened', async () => {
-    const opened = await openBook();
-    if (opened) await bringIn(opened, () => { state.handle = opened.handle; }, target);
-  });
-}
+const NOT_OPENED = 'The logbook was not opened';
 
-function addPhoneChanges() {
-  run('The files were not merged', async () => {
-    const files = await openBooks();
-    if (!files.length) return;
-    const before = state.book;
-    let book = before;
-    const total = { added: 0, replaced: [], removed: 0 };
-    const changes = { replaced: [], removed: [], conflicts: [], clashes: [], doubled: [], stripped: [], dropped: [] };
-    const accepted = [];
-    const refused = [];
-    for (const file of files) {
+// One file or several from this device.
+function openDevice() {
+  run(NOT_OPENED, async () => {
+    // Several only into a logbook. The start screen takes one.
+    const files = await openBooks(globalThis, Boolean(state.book));
+    if (files.length > 1) await mergeSeveral(files);
+    else if (files.length) {
+      const [opened] = files;
       try {
-        if (file.error) throw new Error(file.error);
-        const result = merge(book, file.book);
-        const found = describeChanges(result, book, file.book);
-        for (const key of Object.keys(changes)) changes[key].push(...found[key]);
-        total.added += result.added;
-        total.removed += result.removed;
-        total.replaced.push(...result.replaced);
-        book = result.book;
-        accepted.push(file);
+        if (opened.error) throw new Error(opened.error);
+        await bringIn(opened, () => { if (becomesTarget(files)) state.handle = opened.handle; });
       } catch (error) {
-        refused.push(`${file.name}: ${error.message}`);
+        throw new Error(`${opened.name}: ${error.message}`);
       }
     }
-    if (accepted.length && !await review(changes)) return;
-    for (const file of accepted) setBook((await state.store.save(file.book)).book);
-    const duplicates = newDuplicates(before, state.book);
-    notify(refused.length ? 'warning' : 'info',
-      accepted.length ? `${plural(accepted.length, 'file')} merged` : 'Nothing was merged', [
-        accepted.length > 0 && el('p', {}, `${counts(total)} Press Save to write them to your logbook file.`),
-        refused.length > 0 && el('section', {},
-          el('h3', {}, 'Refused files'), el('ul', {}, refused.map(t => el('li', {}, t)))),
-        duplicates.length > 0 && el('section', {},
-          el('h3', {}, 'Possible duplicates'), el('ul', {}, duplicates.map(t => el('li', {}, t)))),
-        changeReport(changes, MERGE_SIDES),
-      ]);
   });
 }
 
-// A download cannot be confirmed from the page, so the pilot says whether the file is there.
+const refusedList = refused => refused.length > 0 && el('section', { 'data-list': 'refused' },
+  el('h3', {}, 'Refused files'), el('ul', {}, refused.map(t => el('li', {}, t))));
+
+// Merges all after one review. Which file Save writes to stays as it was.
+async function mergeSeveral(files) {
+  const before = state.book;
+  const { accepted, refused } = planMerge(before, files);
+  const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts', 'clashes', 'doubled', 'stripped', 'dropped']
+    .map(key => [key, list.flatMap(({ found }) => found[key])]));
+  if (accepted.length && !await review(changesOf(accepted))) {
+    if (refused.length) notify('warning', 'Nothing was merged', refusedList(refused));
+    return;
+  }
+  // Stops at the first that cannot be kept. Those before it are, so what they did must still be said.
+  const merged = [];
+  let after = before;
+  let failed = null;
+  for (const one of accepted) {
+    try {
+      after = (await state.store.save(one.file.book)).book;
+      setBook(after);
+      merged.push(one);
+    } catch (error) {
+      failed = error;
+      break;
+    }
+  }
+  const joined = joinOptions(after.options, merged.map(({ file }) => file));
+  const optionsFailure = JSON.stringify(joined.options) !== JSON.stringify(after.options) && await record(async () => {
+    after = (await state.store.save({ ...after, options: joined.options }, { fromFile: true })).book;
+    setBook(after);
+  });
+  const total = {
+    added: merged.reduce((sum, { result }) => sum + result.added, 0),
+    replaced: merged.flatMap(({ result }) => result.replaced),
+    removed: merged.reduce((sum, { result }) => sum + result.removed, 0),
+  };
+  const duplicates = newDuplicates(before, after);
+  if (merged.length) persist();
+  notify(failed ? 'error' : optionsFailure || refused.length || duplicates.length ? 'warning' : 'info',
+    merged.length ? `${plural(merged.length, 'file')} merged` : 'Nothing was merged', () => [
+      failed && el('section', {},
+        el('h3', {}, 'Not merged'),
+        el('p', {}, `This device could not keep the changes: ${failed.message} Open these files again:`),
+        el('ul', {}, accepted.slice(merged.length).map(({ file }) => el('li', {}, file.name)))),
+      merged.length > 0 && el('p', {}, `${counts(total)} Press Save to write them to your logbook.`),
+      merged.length > 0 && targetLine(),
+      merged.length > 0 && notInDrive(),
+      optionsFailure,
+      joined.differ.length > 0 && el('p', {}, 'The files do not all have the same options in them. This device now has '
+        + `${joined.differ.map(key => `${key}: ${JSON.stringify(joined.options[key])}`).join(', ')}. A save into a file `
+        + 'that is already there keeps that file’s options.'),
+      refusedList(refused),
+      duplicates.length > 0 && el('section', {},
+        el('h3', {}, 'Possible duplicates'), el('ul', {}, duplicates.map(t => el('li', {}, t)))),
+      changeReport(changesOf(merged), MERGE_SIDES),
+    ]);
+}
+
+// A download cannot be confirmed from the page, so the pilot says whether the file is there. It is on this
+// device, wherever Open and Save go by then.
 function askAboutDownload(written, explanation) {
-  notify('warning', 'Check the download', el('p', {}, explanation), [['Yes, the file is saved', async () => {
-    const failure = await record(() => state.store.markExported(written));
+  notify('warning', 'Check the download', () => [el('p', {}, explanation()), notInDrive()], [['Yes, the file is saved', async () => {
+    const failure = await record(async () => {
+      await state.store.markExported(written);
+      deviceSaved();
+    });
     if (failure) notify('warning', 'Saved, but not recorded here', failure);
     else render();
   }]]);
@@ -315,27 +497,32 @@ function writeFile() {
   run('The logbook was not saved', async () => {
     const before = state.book;
     const handle = state.handle;
+    const saved = state.store.lastSaved(before);
     const result = await saveBook(before, handle);
     if (result.how === 'downloaded') {
-      askAboutDownload(result.book, 'logbook.json was downloaded from this device’s copy. It does not include '
+      askAboutDownload(result.book, () => 'logbook.json was downloaded from this device’s copy. It does not include '
         + 'changes made to your logbook file since it was last opened here. If the file may have changed '
-        + 'elsewhere, press Open first, then Save again. To let the download replace your original, turn on '
-        + '“Ask where to save each file” in your browser’s download settings.');
+        + `elsewhere, ${deviceOpenWords()} first, then ${deviceSaveWords()} again. `
+        + 'To let the download replace your original, turn on “Ask where to save each file” in your browser’s download settings.');
       return;
     }
     const changes = describeChanges(result, before);
+    const over = overwrittenList(result, before, saved);
     const failure = await record(async () => {
       setBook((await state.store.save(result.book, { fromFile: true })).book);
       await state.store.markExported(result.book);
+      deviceSaved();
     });
     persist();
-    notify(failure || changes.conflicts.length || changes.stripped.length || changes.dropped.length ? 'warning' : 'info', `Saved to ${handle.name}`, [
+    notify(failure || over.length || changes.conflicts.length || changes.stripped.length || changes.dropped.length ? 'warning' : 'info', `Saved to ${handle.name}`, () => [
       failure,
+      notInDrive(),
       (result.added || result.replaced.length || result.removed) > 0
         && el('p', {}, `The file also held changes: ${counts(result)}`),
+      over,
       changeReport(changes, SAVE_SIDES),
     ]);
-  });
+  }, { saving: true });
 }
 
 const OPEN_FIRST = 'Open your logbook file first?';
@@ -347,27 +534,11 @@ function save() {
     return;
   }
   state.notices = state.notices.filter(n => n.title !== OPEN_FIRST);
-  notify('warning', OPEN_FIRST, el('p', {}, state.store.hasExport()
-    ? 'Open it, then press Save to write straight into it, keeping any changes made elsewhere. A downloaded '
-      + 'copy holds only what this device has.'
+  notify('warning', OPEN_FIRST, () => el('p', {}, state.store.hasExport()
+    ? `Open it, then ${deviceSaveWords()} to write straight into it, keeping any changes made elsewhere. `
+      + 'A downloaded copy holds only what this device has.'
     : 'If you already have a file for this logbook, open it first. If not, download one now.'),
-  [['Open my file', open], ['Download a copy', writeFile]]);
-}
-
-function share() {
-  run('The logbook was not shared', async () => {
-    const book = state.book;
-    const how = await shareBook(book);
-    if (how === 'downloaded') {
-      askAboutDownload(book,
-        'Sharing is not available here, so a copy was downloaded. Move it to the folder your computer reads.');
-    } else if (how === 'shared') {
-      const failure = await record(() => state.store.markExported(book));
-      persist();
-      notify(failure ? 'warning' : 'info', 'Shared',
-        [el('p', {}, 'Merge it on your computer with “Add phone changes”.'), failure]);
-    }
-  });
+  [['Open my file', openDevice], ['Download a copy', writeFile]]);
 }
 
 const KEPT_IN_DRIVE = 'It is kept in Google Drive: right-click the file, then Manage versions.';
@@ -382,7 +553,7 @@ const NOT_MERGED = {
 
 // Runs one Google Drive action: `ask` talks to Google and can be given up, `use` gets what it brings.
 // `ways` gives the buttons of the message shown if either fails.
-function runDrive(failureTitle, ask, use, ways) {
+function runDrive(failureTitle, ask, use, ways, options) {
   if (state.busy) return;
   state.waiting = true;
   run(failureTitle, async () => {
@@ -395,30 +566,27 @@ function runDrive(failureTitle, ask, use, ways) {
       notify(stopped ? 'warning' : 'error', failureTitle, [
         el('p', {}, error.message),
         error.detail && !stopped && el('p', { class: 'note' }, `Detail: ${error.detail}`),
-        state.book && state.store.unsharedCount(state.book) > 0
-          && el('p', {}, 'Your changes are kept on this device and still count as not saved. Trying again is safe.'),
+        state.book && unsaved() > 0
+          && el('p', {}, 'Your changes are kept on this device and still count as unsaved. Trying again is safe.'),
         error.replaced && el('p', { class: 'warning' }, 'Your save went over one that someone else had just made: '
-          + `${error.replaced.map(versionText).join('; ')}. ${KEPT_IN_DRIVE} The next Save to Drive merges it back in.`),
-        error.takenOut && strippedList(strippedLines(error.takenOut)),
-        error.takenOut && droppedList(droppedLines(error.takenOut)),
+          + `${error.replaced.map(versionText).join('; ')}. ${KEPT_IN_DRIVE} The next save to Google Drive merges it back in.`),
+        error.sent && strippedList(strippedLines(error.sent)),
+        error.sent && droppedList(droppedLines(error.sent)),
+        error.sent && overwrittenList(error.sent, state.book, state.store.lastSaved(state.book, inDrive()), false),
       ], ways(error));
     } finally {
       state.waiting = false;
     }
-  });
+  }, options);
 }
 
+const NOW_DRIVE = 'Open and Save now use Google Drive';
 const DRIVE_NOT_OPENED = 'The logbook was not opened from Google Drive';
 const DRIVE_NOT_SAVED = 'The logbook was not saved to Google Drive';
 
 // Questions and failures that a finished Drive action has settled. Their buttons must not linger.
 const clearDriveNotices = () => {
-  state.notices = state.notices.filter(n => ![DRIVE_NOT_OPENED, DRIVE_NOT_SAVED].includes(n.title));
-};
-
-const driveTarget = () => {
-  const file = lastDriveFile();
-  return file ? `“Save to Drive” writes to ${file.name}.` : '“Save to Drive” will look for this logbook’s file.';
+  state.notices = state.notices.filter(n => ![DRIVE_NOT_OPENED, DRIVE_NOT_SAVED, NOW_DRIVE].includes(n.title));
 };
 
 function openDrive(last = null) {
@@ -426,28 +594,34 @@ function openDrive(last = null) {
   runDrive(DRIVE_NOT_OPENED, () => openFromDrive(state.drive, last, { choose }), async opened => {
     if (opened) await bringIn(opened, () => {
       driveFile.write({ ...opened, bookId: opened.book.bookId });
+      whereChoice.write('drive');
       clearDriveNotices();
-    }, driveTarget);
-  }, () => [['Try again', () => openDrive(last)], last && ['Choose another file', () => openDrive()]].filter(Boolean));
+    }, { drive: opened.id });
+  }, () => [['Try again', () => openDrive(last)], last && ['Choose another file', () => openDrive()],
+    state.book && saveHere].filter(Boolean));
 }
 
 // What a save into Drive did, once Google has confirmed it.
 async function savedToDrive(before, result) {
+  flashSaved();
   const changes = describeChanges(result, before);
+  const over = overwrittenList(result, before, state.store.lastSaved(before, { drive: result.file.id }));
   const failure = await record(async () => {
     // Removed in another tab while Google was working: do not put it back.
     if ((await state.store.load())?.bookId !== result.book.bookId) {
       throw new Error('the logbook was removed from it meanwhile.');
     }
     setBook((await state.store.save(result.book, { fromFile: true })).book);
-    await state.store.markExported(result.book);
+    await state.store.markExported(result.book, { drive: result.file.id });
+    nudge.reset();
     // A file still remembered here is one that could not be used.
     if (result.unsettled) driveFile.forget();
     else driveFile.write({ ...result.file, bookId: result.book.bookId });
+    whereChoice.write('drive');
   });
   persist();
   clearDriveNotices();
-  const warn = failure || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
+  const warn = failure || over.length || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
     || changes.dropped.length
     || result.doubled || result.unsearched;
   notify(warn ? 'warning' : 'info', `Saved to ${result.file.name} in Google Drive`, [
@@ -460,11 +634,11 @@ async function savedToDrive(before, result) {
     result.doubled && el('p', { class: 'warning' }, 'Google Drive now holds more than one file for this logbook, '
       + 'perhaps because another device saved for the first time just now. Nothing was deleted. '
       + (result.unsettled
-        ? 'No file was chosen, so the next Save to Drive asks again. '
+        ? 'No file was chosen, so the next Save asks again. '
         : `This device now saves to ${result.file.name}. `)
-      + 'Use the same file on every device. If one holds entries the other lacks: open the one you do not want '
-      + 'to keep from Drive, then the one to keep, then press Save to Drive, which writes to the last one opened. '
-      + 'Only then move the other to the trash in Google Drive. Their times of last change tell them apart.'),
+      + 'Use the same file on every device. If one holds entries the other lacks: with “Choose another Drive '
+      + `file” ${TOOLS}, open the one you do not want to keep, then the one to keep, then press Save, which `
+      + 'writes to the last one opened. Only then move the other to the trash in Google Drive. Their times of last change tell them apart.'),
     result.unsearched && el('p', { class: 'warning' }, 'It could not be checked whether another device made a '
       + 'file for this logbook at the same moment. If one may have, look in Google Drive for a second logbook.json.'),
     failure,
@@ -473,11 +647,12 @@ async function savedToDrive(before, result) {
       && el('p', {}, `The file also held changes: ${counts(result)}`),
     !result.pinned && el('p', { class: 'note' },
       'Google was not told to keep this version for good. That is tried again at the next save.'),
+    over,
     changeReport(changes, SAVE_SIDES),
   ]);
 }
 
-const saveHere = ['Save to this device instead', writeFile];
+const saveHere = [insteadLabel(false), writeFile];
 
 // The save when no file is remembered. `insteadOf` is the ID of a remembered file that is gone: any
 // other remembered by now is the one to use.
@@ -503,7 +678,7 @@ function createDriveFile(insteadOf = null) {
   };
   runDrive(DRIVE_NOT_SAVED, () => saveFirstToDrive(state.drive, before, state.newFile, options),
     async result => { if (result) await savedToDrive(before, result); },
-    () => [['Try again', () => createDriveFile(insteadOf)], saveHere]);
+    () => [['Try again', () => createDriveFile(insteadOf)], saveHere], { saving: true });
 }
 
 function saveDrive() {
@@ -524,7 +699,7 @@ function saveDrive() {
     if (!error.kind) return [other, create, saveHere];
     if (error.kind === 'refused') return [other, saveHere];
     return [again, saveHere];
-  });
+  }, { saving: true });
 }
 
 function signOutOfDrive() {
@@ -532,6 +707,74 @@ function signOutOfDrive() {
   state.newFile = {};
   notify('info', 'Signed out of Google', el('p', {},
     'Google has been asked to withdraw Flightlog’s access on all your devices. Each asks again when next used.'));
+}
+
+const NOT_READY = 'Google Drive is not ready yet';
+const LOST = 'Google Drive cannot be used now';
+const READY = 'Google Drive can be used now';
+const MOVED = 'Nothing was opened or saved yet';
+// What says how things stand with Drive, and is over once Open or Save is pressed or changed.
+const clearWhereNotices = () => {
+  state.notices = state.notices.filter(n => ![NOT_READY, LOST, READY, MOVED, NOW_DRIVE].includes(n.title));
+};
+
+// The header's Open and Save: to Drive or to this device, asking if that has not been settled.
+function press(action) {
+  if (state.busy) return;
+  clearWhereNotices();
+  const where = place();
+  const saving = action === 'save';
+  const here = saving ? [insteadLabel(canSaveOver()), save] : ['Open a file from this device', openDevice];
+  if (where === 'device') (saving ? save : openDevice)();
+  else if (where === 'drive') {
+    if (saving) saveDrive();
+    else openDrive(lastDriveFile());
+  } else if (where === 'ask') askWhere(action);
+  else if (where === 'lost') {
+    notify('error', LOST, [
+      el('p', {}, `Nothing was ${saving ? 'saved' : 'opened'}. Flightlog could not read its Google Drive settings `
+        + 'from this site. Check that this device is online, then try again.'),
+      el('p', {}, 'Your logbook is kept on this device. You can use a file on this device meanwhile. That does not change Google Drive.'),
+    ], [['Try again', () => {
+      state.driveSetUp = undefined;
+      press(action);
+      setUpDrive();
+    }], here]);
+  } else {
+    state.waitedFor = action;
+    notify('warning', NOT_READY, el('p', {}, 'It is still being looked into. Try again in a moment.'),
+      [['Try again', () => press(action)], here]);
+  }
+}
+
+// For a button that goes where the page said it would: `shown` is whereNow() from then. Where Open and Save go is
+// shared by every tab and version, so it may have changed under the page.
+function pressShown(action, shown) {
+  if (state.busy) return;
+  if (shown === whereNow()) {
+    press(action);
+    return;
+  }
+  clearWhereNotices();
+  notify('warning', MOVED, () => [
+    el('p', {}, 'What Open and Save use was changed in another tab or version of Flightlog. If this is right, press the button again.'),
+    targetLine(),
+  ]);
+}
+
+function askWhere(action) {
+  dialog({
+    title: action === 'save' ? 'Save where?' : 'Open from where?',
+    body: el('p', {}, 'This device remembers your answer. It can be changed under Files and tools on the Summary page.'),
+    actions: [['Cancel', null], ['A file on this device', 'device'], ['Google Drive', 'drive', 'button primary']],
+    // Acted on within the click itself: a file picker or Google's window opens only while that counts.
+    check: where => {
+      whereChoice.write(where);
+      press(action);
+      render();
+      return true;
+    },
+  });
 }
 
 // Only this device's copy, its record of exports and the unfinished flight. Files are not touched.
@@ -543,34 +786,34 @@ async function removeBook() {
   // So that the count, and what is removed, are what is stored now.
   await refresh();
   const book = state.book;
-  const unshared = state.store.unsharedCount(book);
-  const canShare = typeof navigator.share === 'function';
-  const choice = await dialog({
+  const { text, warn } = removalLines({
+    lost: state.store.inNoFile(book), unsaved: unsaved(), drive: countsDrive(), name: lastDriveFile()?.name,
+  });
+  const shown = whereNow();
+  const answer = await dialog({
     title: 'Remove the logbook from this device?',
     body: [
-      el('p', { class: unshared ? 'warning' : 'note' }, unshared
-        ? `${plural(unshared, 'change is', 'changes are')} not in any saved or shared file and will be lost.`
-        : 'No change is waiting to be saved or shared.'),
+      text.map(line => el('p', { class: warn ? 'warning' : 'note' }, line)),
       el('p', {}, 'This removes the copy kept in this browser and any half-typed flight, for both versions: '
-        + 'modern and Strict share them. Files you have saved or shared are not touched.'),
+        + 'modern and Strict share them. Files you have saved are not touched.'),
       el('p', {}, 'Close other Flightlog tabs of every version first: saving in one of them can put the logbook back.'),
     ],
-    actions: [['Cancel', null], canShare && ['Share first', 'share'], ['Save first', 'save'],
-      ['Remove from this device', 'remove']].filter(Boolean),
+    actions: [['Cancel', null], ['Save first', 'save'], ['Remove from this device', 'remove']],
   });
-  if (choice === 'save') save();
-  else if (choice === 'share') share();
-  if (choice !== 'remove') return;
+  if (answer === 'save') pressShown('save', shown);
+  if (answer !== 'remove') return;
   run('The logbook was not removed', async () => {
     await state.store.remove(book);
     discardAllDrafts(() => window.localStorage);
     driveFile.forget();
+    whereChoice.forget();
     // Not signed out: that would reach the pilot's other devices.
     state.drive?.forget();
     entry.discardAll();
     flights.resetFilter();
     historyPage.resetFilter();
     reports.resetFilter();
+    unsavedList.resetList();
     Object.assign(state, { book: null, handle: null, view: 'summary', params: {}, notices: [], newFile: {} });
   });
 }
@@ -603,24 +846,84 @@ function trySample() {
 const action = (label, onclick, cls = 'button', name = label) => (
   el('button', { type: 'button', class: cls, 'data-action': name, disabled: state.busy, onclick }, label));
 
-// Nothing at all unless Drive is set up.
+const waitingLine = () => state.waiting && el('p', { class: 'drive-waiting', role: 'status' }, 'Waiting for Google Drive… ',
+  el('button', { type: 'button', class: 'button', 'data-action': 'drive-stop', onclick: state.drive.cancel }, 'Stop'));
+
+// For the start screen. Nothing at all unless Drive is set up.
 function driveActions() {
   if (!state.drive) return null;
   const last = lastDriveFile();
   return el('div', { class: 'drive', role: 'group', 'aria-label': 'Google Drive' },
-    state.waiting && el('p', { class: 'drive-waiting', role: 'status' }, 'Waiting for Google Drive… ',
-      el('button', { type: 'button', class: 'button', 'data-action': 'drive-stop', onclick: state.drive.cancel }, 'Stop')),
+    waitingLine(),
     last && action(`Open ${last.name} from Drive`, () => openDrive(last), 'button', 'drive-reopen'),
     action(last ? 'Open another Drive file' : 'Open from Drive', () => openDrive(), 'button', 'drive-open'),
-    state.book && action('Save to Drive', saveDrive, last ? 'button primary' : 'button', 'drive-save'),
     state.drive.signedIn() && action('Sign out of Google (all devices)', signOutOfDrive, 'button', 'drive-sign-out'));
 }
 
+const USES = {
+  drive: 'Open and Save use Google Drive.',
+  device: 'Open and Save use this device.',
+  ask: 'Open and Save will ask: Google Drive or this device.',
+  lost: 'Open and Save use Google Drive, which cannot be used now: its settings could not be read from this site.',
+};
+
+// On the Summary: what the header's Open and Save do not reach.
+function filesSection() {
+  const where = place();
+  const use = (to, label) => action(label, () => {
+    whereChoice.write(to);
+    clearWhereNotices();
+    if (to === 'drive' && unsaved() > 0) {
+      notify('warning', NOW_DRIVE, el('p', {}, 'The header now counts what is not known to be in Google Drive. Press '
+        + 'Save to put it there.'));
+    } else render();
+  }, 'button', `use-${to}`);
+  return el('section', { class: 'pilot files', 'aria-labelledby': 'files-title' },
+    el('h2', { id: 'files-title' }, 'Files and tools'),
+    (state.drive || where === 'lost') && el('p', {}, USES[where]),
+    state.driveSetUp === false && usesDrive()
+      && el('p', {}, 'Google Drive is not set up here, so Open and Save use this device.'),
+    el('div', { class: 'file-tools' },
+      action('Open a file from this device', openDevice, 'button', 'device-open'),
+      action(deviceSaveLabel(), save, 'button', 'device-save'),
+      state.drive && action('Choose another Drive file', () => openDrive(), 'button', 'drive-other'),
+      state.drive?.signedIn() && action('Sign out of Google (all devices)', signOutOfDrive, 'button', 'drive-sign-out'),
+      state.drive && where !== 'drive' && use('drive', 'Use Google Drive for Open and Save'),
+      (state.drive || where === 'lost') && where !== 'device' && use('device', 'Use this device for Open and Save')));
+}
+
+// Blue when nothing is unsaved, yellow when something is, green during a save and fading to blue after one to Drive.
+function saveButton(status) {
+  const elapsed = sinceSaved();
+  const looks = state.saving ? 'saving' : status.pending ? 'unsaved' : elapsed < SAVED_MS ? 'saved' : '';
+  const button = action('Save', () => pressShown('save', state.shownWhere), `button primary save ${looks}`.trim(), 'Save');
+  if (state.saving) {
+    button.setAttribute('aria-busy', 'true');
+    button.setAttribute('aria-label', 'Saving');
+  } else if (status.pending) {
+    button.setAttribute('aria-label', `Save, ${status.text}`);
+    button.title = `${status.text}: press to save`;
+  }
+  // The header is drawn anew each time, so the fade goes on from where it was.
+  if (looks === 'saved') button.style.animationDelay = `-${elapsed}ms`;
+  return button;
+}
+
+// The one thing that says there are unsaved changes, and opens the list of them.
+const unsavedChip = ({ pending, text }) => pending && el('button', {
+  type: 'button', class: 'unsaved-chip', 'data-action': 'unsaved', disabled: state.busy,
+  'aria-current': state.view === 'changes' ? 'page' : false, 'aria-label': `${text}: show the list`, onclick: () => go('changes'),
+}, text);
+
+const offlineChip = () => countsDrive() && navigator.onLine === false
+  && el('p', { class: 'offline-chip', role: 'status' }, 'Offline. Saving to Google Drive needs a connection.');
+
 function header() {
-  const canShare = typeof navigator.share === 'function';
-  const status = state.book && saveStatus({
-    exported: state.store.hasExport(), unshared: state.store.unsharedCount(state.book), canShare,
-  });
+  const saved = state.book && savedNow();
+  state.shownWhere = whereNow();
+  state.shownSaved = JSON.stringify(saved);
+  const status = saved && saveStatus(saved);
+  const target = state.book && targetNow();
   return el('header', { class: 'top' },
     el('div', { class: 'brand-row' },
       el('h1', {}, 'Flightlog Strict'),
@@ -629,14 +932,14 @@ function header() {
       state.update && el('button', {
         type: 'button', class: 'button update', 'data-action': 'update', onclick: applyUpdate,
       }, 'Update ready'),
-      status && el('p', { class: status.pending ? 'unshared pending' : 'unshared' }, status.text),
-      state.handle && el('p', { class: 'target' }, `Saves to ${state.handle.name}`)),
-    state.book && el('div', { class: canShare ? 'actions can-share' : 'actions' },
-      action('Open', open),
-      action('Add phone changes', addPhoneChanges),
-      action('Save', save, canShare || (state.drive && lastDriveFile()) ? 'button' : 'button primary'),
-      canShare && action('Share', share, 'button primary')),
-    state.book && driveActions(),
+      status && !status.pending && el('p', { class: 'unshared' }, status.text),
+      target && el('p', { class: 'target' }, target)),
+    state.book && el('div', { class: 'actions' },
+      action('Open', () => pressShown('open', state.shownWhere), 'button', 'Open'),
+      saveButton(status),
+      unsavedChip(status),
+      offlineChip()),
+    state.book && state.waiting && el('div', { class: 'drive' }, waitingLine()),
     state.book && el('nav', { 'aria-label': 'Pages' }, TABS.map(([view, label]) => el('button', {
       type: 'button', class: 'tab', 'data-tab': view,
       // Editing an old flight is part of the list, not a new flight.
@@ -656,11 +959,31 @@ function applyUpdate() {
     'Save or cancel the flight you are typing (see New flight), then press Update ready again.'));
 }
 
-// Only the header is drawn again, so that whoever is typing keeps their place.
+// Draws again only what depends on where Open and Save go, so that whoever is typing keeps their place.
+function redrawFiles() {
+  const drawn = root.querySelector('header');
+  if (!drawn || state.broken) return;
+  if (!state.book) {
+    render();
+    return;
+  }
+  if (state.view === 'changes') {
+    render();
+    return;
+  }
+  drawn.replaceWith(header());
+  showNudge();
+  root.querySelector('section.files')?.replaceWith(filesSection());
+  for (const notice of state.notices) {
+    if ([notice.body, ...notice.actions.map(([label]) => label)].some(part => typeof part === 'function')) {
+      notice.box?.replaceWith(noticeBox(notice));
+    }
+  }
+}
+
 function updateReady(update) {
   state.update = update;
-  const drawn = root.querySelector('header');
-  if (drawn) drawn.replaceWith(header());
+  redrawFiles();
 }
 
 function firstRun() {
@@ -668,7 +991,7 @@ function firstRun() {
     el('h2', {}, 'Where is your logbook?'),
     el('p', {}, 'Open the logbook file you already have, or start an empty one on this device.'),
     el('div', { class: 'first-actions' },
-      action('Open my logbook', open, 'button primary'),
+      action('Open my logbook', openDevice, 'button primary'),
       action('Start a new one', startNew),
       action('Try it with sample data', trySample, 'button', 'try-sample')),
     driveActions(),
@@ -678,8 +1001,45 @@ function firstRun() {
       + 'anywhere else, open that instead.'));
 }
 
+// Undoes one change of the list as the logbook is now stored, which another tab may have changed since the list was
+// drawn. Resolves to why it was not done, or to null.
+async function undoLine(line) {
+  if (state.busy) return 'Something is still being opened or saved. Nothing was undone. Try again when it is done.';
+  try {
+    // Another tab may have saved since, too, or changed where Save goes.
+    await state.store.readRecords();
+    if (whereNow() !== state.shownWhere) {
+      throw new Error('What Open and Save use was changed in another tab or version of Flightlog, and the list with it. Nothing was undone.');
+    }
+    const saved = state.store.lastSaved(state.book, savePlace());
+    setBook((await state.store.change(latest => undoChange(latest, saved, line))).book);
+    if (line.list === 'flights') entry.discardDraft(line.id);
+    return null;
+  } catch (error) {
+    // So that the list is drawn from what is stored.
+    try {
+      setBook(await state.store.load() ?? state.book);
+    } catch {
+      // The reason stands.
+    }
+    return error.message;
+  }
+}
+
+// Why something typed and not saved stands in the way of an undo, or null.
+function typingAt({ list, id }) {
+  return list === 'flights' && entry.isTyping(id)
+    ? 'You have begun to edit this flight and not saved that. Open it under Flights and save or cancel it, then undo this.'
+    : null;
+}
+
+const changesContext = () => ({
+  book: state.book, refreshView: render, undo: undoLine, typing: typingAt, renameHelp: '../sheet/help/airports.html#renamed-airports',
+  unsaved: { ...state.store.unsaved(state.book, savePlace()), saved: state.store.lastSaved(state.book, savePlace()), drive: countsDrive() },
+});
+
 const context = () => ({
-  book: state.book, today: state.today, commit, go, refresh, notify, refreshView: render, removeBook,
+  book: state.book, today: state.today, commit, go, refresh, notify, refreshView: render, removeBook, files: filesSection,
 });
 
 // Stays on every page while the sample is what is loaded, however it came to be.
@@ -695,6 +1055,7 @@ function sampleNotice() {
 
 function render() {
   state.today = localToday();
+  state.drawnBook = state.book;
   const main = el('main', {});
   if (state.failure) {
     main.append(el('div', { class: 'notice notice-error', role: 'alert' },
@@ -709,15 +1070,18 @@ function render() {
     else if (state.view === '8710') form8710.render(main, context());
     else if (state.view === 'history') historyPage.render(main, context());
     else if (state.view === 'reports') reports.render(main, context());
+    else if (state.view === 'changes') unsavedList.render(main, changesContext());
     else if (state.view === 'entry') entry.render(main, context(), state.params);
     else flights.render(main, context(), state.params);
   }
   root.replaceChildren(header(), main);
+  showNudge();
 }
 
 function go(view, params = {}) {
   // A figure from the Summary covers every flight, so the list must too.
   if (params.figure) flights.resetFilter();
+  if (view === 'changes') unsavedList.resetList();
   state.notices = state.notices.filter(n => n.title !== 'Flight saved');
   state.view = view;
   state.params = params;
@@ -735,6 +1099,20 @@ window.addEventListener('popstate', event => {
 // Coming back to the tab: another may have saved, or the day may have changed.
 document.addEventListener('visibilitychange', refresh);
 window.addEventListener('focus', refresh);
+// Another tab or version, perhaps beside this one, has changed where Open and Save go. No key: all was cleared.
+window.addEventListener('storage', async ({ key }) => {
+  if (!state.store || state.failure || ![null, driveFile.key, whereChoice.key].includes(key)) return;
+  // Unread, the records in hand only count more as not saved.
+  await state.store.readRecords().catch(() => {});
+  redrawFiles();
+});
+
+for (const change of ['online', 'offline']) {
+  window.addEventListener(change, () => {
+    if (state.store && !state.failure) redrawFiles();
+  });
+}
+setInterval(showNudge, CHECK_NUDGE);
 
 // If the page cannot be drawn, a new version is the way out, so it must still be offered.
 function renderFailure(error) {
@@ -748,14 +1126,25 @@ function renderFailure(error) {
     }, 'Reload'))));
 }
 
-// Drive's buttons, if it is set up. Not waited for, and only they are drawn, so nobody loses their place.
+// Whether Drive is set up. Not waited for, and only what depends on it is drawn, so nobody loses their place.
 async function setUpDrive() {
-  const config = await readConfig();
-  if (!config) return;
-  state.drive = createDrive(config);
+  try {
+    const config = await readConfig();
+    if (config) state.drive = createDrive(config);
+    state.driveSetUp = Boolean(config);
+  } catch {
+    // Not the same as not being set up: a pilot who saves to Drive must be told.
+    state.driveSetUp = null;
+  }
+  const waited = state.notices.some(n => n.title === NOT_READY) ? state.waitedFor : null;
+  state.waitedFor = null;
+  state.notices = state.notices.filter(n => n.title !== NOT_READY);
   if (state.failure || state.broken) return;
-  if (state.book) root.querySelector('header')?.replaceWith(header());
-  else render();
+  if (waited && place() === 'lost') press(waited);
+  else if (waited && place() === 'drive') {
+    notify('info', READY, el('p', {}, `Press ${waited === 'save' ? 'Save' : 'Open'} again.`));
+  } else if (waited) render();
+  else redrawFiles();
 }
 
 async function start() {
@@ -764,7 +1153,7 @@ async function start() {
     onReady: updateReady, canReload, reload: () => location.reload(),
   }).catch(() => {});
   try {
-    state.store = await openStore();
+    state.store = await openStore(undefined, { driveFile: lastDriveFile });
     state.book = await state.store.load();
     // A flight was being typed when the page went away: go back to it.
     if (state.book && entry.hasStoredDraft(state.book)) state.view = 'entry';

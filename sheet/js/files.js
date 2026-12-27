@@ -1,17 +1,10 @@
-// Opening, saving and sharing the logbook file. Everything the browser provides
+// Opening and saving the logbook file. Everything the browser provides
 // comes in through `env`, so this runs in Node.
 
 import { parseBook } from './model.js';
 import { merge, withOptions } from './merge.js';
 
-export function shareName(date) {
-  const two = n => String(n).padStart(2, '0');
-  const day = `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}`;
-  const time = `${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`;
-  return `logbook-phone-${day}-${time}.json.txt`;
-}
-
-// A file made by Share. It is for merging in, never for saving over.
+// A copy that an earlier version shared from a phone. It is for merging in, never for saving over.
 export const isPhoneCopy = name => /^logbook-phone-/i.test(name ?? '');
 
 // Throws rather than produce a file that could not be opened again.
@@ -63,14 +56,28 @@ export async function openBook(env = globalThis) {
   return { book: parseBook(await file.text()), handle, name: file.name };
 }
 
-// Several files at once. A refused file does not stop the others.
-export async function openBooks(env = globalThis) {
-  const files = await chooseFiles(env, true);
-  return Promise.all(files.map(async file => {
+// Several files at once, as [{name, handle, book}] or, for a refused one, [{name, handle, error}]. A refused
+// file does not stop the others. Empty if the user cancels. `handle` is null where files cannot be saved over.
+// Without `multiple`, only one can be chosen.
+export async function openBooks(env = globalThis, multiple = true) {
+  let chosen;
+  if (canSaveOver(env)) {
     try {
-      return { name: file.name, book: parseBook(await file.text()) };
+      chosen = (await env.showOpenFilePicker({ multiple }))
+        .map(handle => ({ name: handle.name, handle, get: () => handle.getFile() }));
     } catch (error) {
-      return { name: file.name, error: error.message };
+      if (error.name === 'AbortError') return [];
+      throw error;
+    }
+  } else {
+    chosen = (await chooseFiles(env, multiple)).map(file => ({ name: file.name, handle: null, get: async () => file }));
+  }
+  return Promise.all(chosen.map(async ({ name, handle, get }) => {
+    try {
+      const file = await get();
+      return { name: file.name, handle, book: parseBook(await file.text()) };
+    } catch (error) {
+      return { name, handle, error: error.message };
     }
   }));
 }
@@ -87,9 +94,10 @@ export function download(env, name, text, type) {
   env.setTimeout(() => env.URL.revokeObjectURL(url), 60000);
 }
 
-const unchanged = book => ({ book, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [], dropped: [] });
+const unchanged = book => ({ book, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [], dropped: [], seen: [] });
 
-// What to write over a file holding `text`, and what that file changes for the app.
+// What to write over a file holding `text`, and what that file changes for the app. `seen` is what the file held: see
+// overwritten.js.
 export function combine(book, text) {
   if (text === '') return unchanged(book);
   const fileBook = parseBook(text);
@@ -111,6 +119,7 @@ export function combine(book, text) {
     removed,
     stripped,
     dropped,
+    seen: [fileBook],
     conflicts: conflicts.map(({ id }) => ({ id, kept: find(written.book, id), dropped: find(book, id) })),
   };
 }
@@ -158,24 +167,4 @@ export function saveBook(book, handle, env = globalThis, name = 'logbook.json') 
   const result = saving.then(save);
   saving = result.catch(() => {});
   return result;
-}
-
-// 'shared', 'downloaded', or false if the user cancelled.
-export async function shareBook(book, env = globalThis) {
-  const name = shareName(new Date());
-  const text = serialize(book);
-  const file = new env.File([text], name, { type: 'text/plain' });
-  const { navigator } = env;
-  // Nothing may be awaited before share(), or the browser refuses it.
-  if (navigator?.share && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (error) {
-      if (error.name === 'AbortError') return false;
-      throw new Error('The logbook could not be shared. Use Save instead.');
-    }
-    return 'shared';
-  }
-  download(env, name, text, 'text/plain');
-  return 'downloaded';
 }

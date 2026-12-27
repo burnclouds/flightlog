@@ -108,11 +108,19 @@ export function leftOutWarning(book) {
     + 'the aircraft is not in the logbook or has no category.';
 }
 
-export function saveStatus({ exported, unshared, canShare }) {
-  const share = canShare ? 'shared or ' : '';
-  if (unshared) return { text: `${plural(unshared, 'change', 'changes')} not yet ${share}saved`, pending: true };
-  if (!exported) return { text: `Not yet ${share}saved to a file`, pending: true };
-  return { text: 'All changes saved', pending: false };
+// `drive` says that the counts are of what Google Drive holds. With no record of a save there, as after an update
+// from a version that kept none, what is counted may be there all the same. `rest` is as in store.js. `pending` says
+// that something is to be saved, and then `text` stands on the button that opens the list of it.
+export function saveStatus({ exported, unshared, drive = false, rest = false }) {
+  if (unshared) {
+    return {
+      text: drive && !exported ? `${plural(unshared, 'entry', 'entries')} not known to be in Google Drive`
+        : plural(unshared, 'unsaved change', 'unsaved changes'),
+      pending: true,
+    };
+  }
+  if (!exported) return { text: `Not yet saved to ${drive ? 'Google Drive' : 'a file'}`, pending: false };
+  return rest ? { text: 'Undone or removed, not saved yet', pending: true } : { text: 'All changes saved', pending: false };
 }
 
 export function report8710View(book) {
@@ -225,7 +233,8 @@ export function pairTexts(key, a, b, books = []) {
   return one === other ? [a, b].map(value => JSON.stringify(value) ?? '—') : texts;
 }
 
-function differences(before, after, books) {
+// What differs between two copies of a record, as [{label, before, after}].
+export function differences(before, after, books) {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   return [...keys].filter(key => !['id', 'updated', 'source'].includes(key))
     .filter(key => !alike(before[key], after[key]))

@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = '4f1ef40aace7';
+const VERSION = 'a5f2879465e2';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -72,6 +72,8 @@ const FILES = [
   'js/merge.js',
   'js/model.js',
   'js/notmine.js',
+  'js/nudge.js',
+  'js/overwritten.js',
   'js/rename.js',
   'js/reports.js',
   'js/rows.js',
@@ -80,8 +82,10 @@ const FILES = [
   'js/services.js',
   'js/store.js',
   'js/tablefilter.js',
+  'js/undo.js',
   'js/update.js',
   'js/view.js',
+  'js/where.js',
   'js/zones.js',
   'js/ui/airport.js',
   'js/ui/charts.js',
@@ -99,6 +103,7 @@ const FILES = [
   'js/ui/rowtable.js',
   'js/ui/searchbox.js',
   'js/ui/summary.js',
+  'js/ui/unsaved.js',
 ];
 
 // The web address is shared with other pages, so every cache is named for this folder.

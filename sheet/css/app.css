@@ -13,6 +13,7 @@
   --bad: #ff8d85;
   --dim: #b7c3d1;
   --figures: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', sans-serif-condensed, 'DejaVu Sans Condensed', sans-serif;
+  --savegreen: #1f8f4a;
   color-scheme: light;
 }
 
@@ -60,10 +61,52 @@ h1 { font-size: 1.6rem; letter-spacing: .01em; }
 .help { align-self: center; }
 .unshared { margin: 0; color: var(--ink-soft); font-size: .9rem; }
 .target { margin: 0; flex-basis: 100%; text-align: right; color: var(--ink-soft); font-size: .85rem; }
-.unshared.pending { color: var(--magenta); font-weight: 600; }
-.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
-[data-action='exchange'], [data-action='convert'] { grid-column: 1 / -1; }
-.actions.can-share [data-action='Share'] { order: -1; }
+.actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
+.actions .button { flex: 1 1 5rem; }
+/* The Save button shows how things stand: yellow with unsaved changes, green with a floppy disk while saving, green
+   fading to blue after a save to Google Drive, and outlined when a save is overdue. */
+.save { position: relative; }
+.save::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  background: #fff;
+  /* A shape and no picture: the page's rules allow none but its own files. */
+  clip-path: path(evenodd, 'M2 0h13l5 5v13a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2zM4 2v5h9V2zM4 11v7h12v-7z');
+  opacity: 0;
+}
+.button.save.unsaved { background: #f5b700; border-color: #c98a00; color: #1b1f24; }
+.button.save.saving { background: var(--savegreen); border-color: var(--savegreen); color: transparent; opacity: 1; }
+.save.saving::after { opacity: 1; }
+.save.overdue:not(:focus-visible) { outline: 3px solid #c98a00; outline-offset: 2px; }
+@keyframes savedfade {
+  0%, 12% { background: var(--savegreen); border-color: var(--savegreen); }
+  100% { background: var(--blue); border-color: var(--blue); }
+}
+.button.save.saved { animation: savedfade 18s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .button.save.saved { animation: none; background: var(--savegreen); border-color: var(--savegreen); }
+}
+.unsaved-chip { flex: 0 1 auto; min-height: 44px; max-width: 100%; padding: .2rem .6rem; border: 2px solid #d96a00; border-radius: 22px; background: #ffe3bf; color: #4e2c00; font-size: .85rem; font-weight: 700; line-height: 1.2; text-decoration: underline; }
+.offline-chip { flex: 0 1 auto; align-self: center; margin: 0; padding: .3rem .8rem; border: 1px solid var(--ink-soft); border-radius: 22px; color: var(--ink); font-size: .85rem; }
+/* A save that has waited too long, on a phone: held upright or on its side. Not over a window, and not on paper. */
+.save-nudge { display: none; }
+@media screen and (max-width: 760px), screen and (pointer: coarse) and (max-height: 600px) {
+  .save-nudge:not([hidden]) { display: flex; position: fixed; inset: auto 0 0; z-index: 5; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: flex-end; min-height: calc(60px + env(safe-area-inset-bottom)); max-height: 50vh; overflow-y: auto; padding: .25rem .5rem calc(.25rem + env(safe-area-inset-bottom)); background: #fff3e0; color: #4e2c00; border-top: 2px solid #d96a00; font-size: .9rem; font-weight: 600; line-height: 1.2; }
+  .save-nudge span { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
+  body:has(dialog[open]) .save-nudge { display: none; }
+  /* --nudge is its height, set by main.js. The page scrolls as html, so that is where the padding counts. */
+  html.nudging { scroll-padding-bottom: calc(var(--nudge, 60px) + .5rem); }
+  .nudging body { padding-bottom: var(--nudge, 60px); }
+  /* The flight form's own bar, with Save flight, stands above it. */
+  .nudging .entry-actions { bottom: var(--nudge, 60px); }
+  html.nudging:has(.entry-actions) { scroll-padding-bottom: calc(var(--nudge, 60px) + 6rem); }
+}
+.file-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+.file-tools .button { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .drive { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; }
 .drive .button { flex: 1 1 8rem; overflow-wrap: anywhere; }
 .drive-waiting { flex: 1 0 100%; display: flex; align-items: center; gap: .5rem; margin: 0; }
@@ -162,12 +205,26 @@ main { max-width: 72rem; margin: 0 auto; padding: 1rem; display: grid; grid-temp
 .facts dt { color: var(--ink-soft); }
 .facts dd { margin: 0; text-align: right; font-weight: 600; }
 
+/* The changes since the last save */
+.changes { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.changes > li { padding: .6rem 0; border-bottom: 1px solid var(--rule); }
+.change-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.change-head p { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.change-head .button { flex: none; }
+.changes .change { margin-top: .3rem; }
+.kind { display: inline-block; padding: 0 .5rem; border-radius: 4px; background: var(--ink); color: #fff; font-size: .8rem; font-weight: 700; }
+.kind-added { background: #17683a; }
+.kind-deleted { background: #a3271f; }
+.undone:empty { display: none; }
+.changes-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: .75rem; }
+
 /* Messages */
 .notice { background: var(--sheet); border: 1px solid var(--rule); border-left: 6px solid var(--blue); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
 .notice-warning { border-left-color: #a86400; }
 .notice-error { border-left-color: #b3261e; }
 .notice h2 { font-size: 1.15rem; }
 .notice .target { text-align: left; font-size: 1rem; color: var(--ink); }
+.notice-actions .button { overflow-wrap: anywhere; }
 .notice section, .dialog-body section { margin-top: .75rem; }
 .notice-actions, .dialog-actions, .first-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 
@@ -424,7 +481,6 @@ summary { cursor: pointer; }
 
 @media (min-width: 40rem) {
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
-  .actions.can-share [data-action='Share'] { order: 0; }
   .tab { flex: 0 0 auto; padding: 0 1.25rem; }
   .tab[data-tab='entry'] { flex: 0 0 auto; margin-left: auto; }
 }
@@ -555,10 +611,6 @@ th[aria-sort='descending'] .sort::after { content: ' ▼'; }
   .charts { display: block; }
   .chart-card { display: inline-block; width: 48%; margin: 0 1.5% 6mm 0; vertical-align: top; }
   .chart { max-height: 150mm; }
-}
-
-@media (max-width: 39.99rem) {
-  .actions:not(.can-share) [data-action='Save'] { grid-column: 1 / -1; }
 }
 
 /* The list of Drive files, in a dialog: one large button to a file. */

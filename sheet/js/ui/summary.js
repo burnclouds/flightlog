@@ -257,5 +257,5 @@ function settings(ctx) {
 }
 
 export function render(root, ctx) {
-  root.append(currencyPanel(ctx), totalsPage(ctx), pilotSection(ctx), settings(ctx));
+  root.append(currencyPanel(ctx), totalsPage(ctx), pilotSection(ctx), ctx.files(), settings(ctx));
 }

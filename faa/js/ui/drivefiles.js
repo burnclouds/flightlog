@@ -25,7 +25,7 @@ export async function chooseDriveFile(files, { title, intro }) {
       ? [intro && el('p', {}, intro), el('ul', { class: 'drive-files' }, files.map(choice)),
         el('p', { class: 'note' }, ONLY_OURS)]
       : [el('p', {}, `No logbook file was found. ${ONLY_OURS}`),
-        el('p', {}, 'To use a file you already have, get it onto this device, open it here, then press Save to Drive. '
+        el('p', {}, 'To use a file you already have, get it onto this device and open it here, then save to Google Drive. '
           + 'If you use more than one Google account, check that this is the right one.')],
     actions: [[files.length ? 'Cancel' : 'Close', null]],
   });
@@ -42,7 +42,8 @@ export async function confirmNewFile({ others, unreadable }) {
         + 'If you use more than one Google account, check that this is the right one.'),
       others.length > 0 && el('p', { class: 'warning' }, `Found, but holding a different logbook: ${others.join(', ')}. `
         + 'If one of those is your real logbook, cancel: this device holds a separate one. If nothing has been '
-        + 'entered here yet, Open from Drive then brings the real one in.'),
+        + 'entered here yet, “Choose another Drive file” under Files and tools on the Summary page then brings '
+        + 'the real one in.'),
       unreadable.length > 0 && el('p', { class: 'warning' },
         `Could not be read, so it is not known what is in: ${unreadable.join(', ')}.`),
     ],

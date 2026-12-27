@@ -83,8 +83,9 @@ const MOST_TO_MERGE = 10;
 //   pinned     false if Google would not keep the version
 //   unchecked  true if it could not be seen whether the save went over someone else's
 //   unmerged   revisions it went over that could not be merged: [{revision, date, why}]
-// An error has `replaced`, the revisions gone over that are still to be merged, if there are any, and `takenOut`, the
-// {book, stripped, dropped} of the last write that was made or may have been, if removals took anything out of it.
+//   seen       every logbook that it wrote over, for overwritten.js
+// An error has `replaced`, the revisions gone over that are still to be merged, if there are any, and `sent`, the
+// {book, stripped, dropped, seen} of the last write that was made or may have been.
 export async function saveToDrive(drive, id, book, { checks, wait = pause, now = Date.now }) {
   // A copy, so that edits made during the save do not slip into half of it.
   const copy = parseBook(serialize(book));
@@ -106,8 +107,9 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
     return result;
   };
   const takenOut = () => ({ stripped: [...stripped.values()], dropped: [...dropped.values()] });
-  // What was written, or may have been, as {book, stripped, dropped}.
+  // What was written, or may have been, as {book, stripped, dropped, seen}.
   let sent = null;
+  let seen = [];
   let neverChecked = false;
 
   // Earlier writes not yet checked. Returns whether one still cannot be.
@@ -116,12 +118,12 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
     let waiting = false;
     const gone = [];
     for (const check of await list(true)) {
-      const seen = await between(drive, id, check.revision, head.revision, 1, wait);
-      if (seen.found) {
-        await lose(seen.found.slice(0, MOST_TO_MERGE), false);
+      const since = await between(drive, id, check.revision, head.revision, 1, wait);
+      if (since.found) {
+        await lose(since.found.slice(0, MOST_TO_MERGE), false);
         await drop([check.key]);
       // A list without the current version is behind, and proves nothing.
-      } else if (seen.list?.some(r => r.id === head.revision)) {
+      } else if (since.list?.some(r => r.id === head.revision)) {
         neverChecked = true;
         gone.push(check.key);
       } else waiting = true;
@@ -142,8 +144,10 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
           why = error.kind === 'missing' ? 'missing' : 'unread';
           throw error;
         }));
-        if (other.bookId === copy.bookId) whole = note(merge(whole, other)).book;
-        else why = 'other';
+        if (other.bookId === copy.bookId) {
+          whole = note(merge(whole, other)).book;
+          seen.push(other);
+        } else why = 'other';
       } catch (error) {
         if (PASSING.includes(error.kind)) throw error;
         why ||= 'unusable';
@@ -165,13 +169,15 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
     } catch (error) {
       throw notChanged(error);
     }
+    // Of a try that wrote nothing, nothing was written over.
+    seen = sent ? [...seen, inFile] : [inFile];
     const before = serialize(inFile);
     const { waiting, gone } = await settleEarlier(head);
     const { whole, merged } = await bringBack(inFile);
     const result = note(combine(parseBook(text), serialize(whole)));
     const done = { ...result, how: 'drive', file: { id, name: head.name }, pinned: true };
     const finish = extra => ({
-      ...done, unchecked: waiting || neverChecked, unmerged: [...unmerged.values()], ...takenOut(), ...extra,
+      ...done, unchecked: waiting || neverChecked, unmerged: [...unmerged.values()], ...takenOut(), seen, ...extra,
     });
     const output = serialize(result.book);
     // Already as it should be, perhaps from a save whose answer was lost.
@@ -186,25 +192,25 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
       revision = await drive.update(head, output);
     } catch (error) {
       if (!MAYBE_WRITTEN.includes(error.kind)) await drop([own]);
-      else sent = { book: result.book, ...takenOut() };
+      else sent = { book: result.book, ...takenOut(), seen };
       throw error;
     }
-    sent = { book: result.book, ...takenOut() };
+    sent = { book: result.book, ...takenOut(), seen };
     await drop(merged);
-    const seen = await between(drive, id, head.revision, revision, 3, wait);
-    if (seen.list) await keepVersion(drive, id, revision, seen.list, now).catch(() => { done.pinned = false; });
+    const since = await between(drive, id, head.revision, revision, 3, wait);
+    if (since.list) await keepVersion(drive, id, revision, since.list, now).catch(() => { done.pinned = false; });
     else done.pinned = false;
-    if (!seen.found) {
+    if (!since.found) {
       // An older check still waiting covers this write too.
       if (waiting) await drop([own]);
       await drop(gone);
       return finish({ pinned: done.pinned, unchecked: true });
     }
-    await lose(seen.found, true);
+    await lose(since.found, true);
     await drop([own]);
-    if (seen.found.length) {
+    if (since.found.length) {
       // Pinned before anything else can fail.
-      for (const gone of seen.found) await drive.pin(id, gone.id).catch(() => {});
+      for (const gone of since.found) await drive.pin(id, gone.id).catch(() => {});
       throw new DriveError('changed');
     }
     await drop(gone);
@@ -217,7 +223,7 @@ export async function saveToDrive(drive, id, book, { checks, wait = pause, now =
   } catch (error) {
     const replaced = (await list(false).catch(() => [])).filter(c => c.sure);
     if (replaced.length) error.replaced = replaced;
-    if (sent?.stripped.length || sent?.dropped.length) error.takenOut = sent;
+    if (sent) error.sent = sent;
     throw error;
   }
 }
@@ -252,7 +258,7 @@ export async function createOnDrive(drive, book, attempt, options) {
   delete attempt.bookId;
   const pinned = await drive.pin(id, made.revision).then(() => true, () => false);
   return {
-    book: copy, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [], dropped: [], how: 'drive', file: { id, name: made.name }, pinned,
+    book: copy, added: 0, replaced: [], removed: 0, conflicts: [], stripped: [], dropped: [], seen: [], how: 'drive', file: { id, name: made.name }, pinned,
     unchecked: false, unmerged: [],
   };
 }
@@ -349,6 +355,7 @@ export function driveMemory(storage) {
     }
   };
   return {
+    key,
     read(bookId) {
       const file = stored();
       return file && bookId && file.bookId && file.bookId !== bookId ? null : file;

@@ -20,47 +20,103 @@
 <main>
 <h1 id="saving-opening-and-merging">Saving, opening and merging</h1>
 <p>Your logbook lives in this browser, and in the file you save. This chapter covers moving it between the two, and between devices.</p>
-<h2 id="save">Save</h2>
-<p><strong>Save</strong> writes your logbook to a file:</p>
+<h2 id="open-and-save">Open and Save</h2>
+<p>The header has two file buttons, <strong>Open</strong> and <strong>Save</strong>. Each works either with <strong>Google Drive</strong> or with <strong>a file on this device</strong>:</p>
+<ul>
+<li>Where Google Drive is not set up for the site, they always use this device.</li>
+<li>Where it is set up and this device has used a Drive file before, they use Google Drive.</li>
+<li>Where it is set up and nothing is remembered, the press asks <strong>Google Drive</strong> or <strong>A file on this device</strong> (or <strong>Cancel</strong>). The answer is remembered on this device, for both versions.</li>
+</ul>
+<p>The header says where <strong>Save</strong> will write, such as <strong>Saves to logbook.json in Google Drive</strong> or <strong>Save downloads logbook.json</strong>. If another tab or version changes this, the header follows. To change between Drive and this device, use <strong>Use Google Drive for Open and Save</strong> or <strong>Use this device for Open and Save</strong> under <strong>Files and tools</strong> on the Summary page.</p>
+<p>With Drive, <strong>Open</strong> opens the file you used last (or lists the files if there is none), and <strong>Save</strong> rereads that file, merges and writes it. See <a href="drive.html">Google Drive</a>.</p>
+<h2 id="files-and-tools">Files and tools</h2>
+<p>The <strong>Files and tools</strong> section on the Summary page has:</p>
+<ul>
+<li><strong>Open a file from this device</strong> and <strong>Save to a file on this device</strong>, whatever the header buttons use. The save button names the file it writes, or says that it downloads <code>logbook.json</code> or asks which file.</li>
+<li><strong>Choose another Drive file</strong>, and <strong>Sign out of Google (all devices)</strong> when signed in (only where Drive is set up). Once a Drive file has been opened or saved, <strong>Open</strong> and <strong>Save</strong> use Google Drive.</li>
+<li>The two buttons that change what <strong>Open</strong> and <strong>Save</strong> use (only where Drive is set up).</li>
+<li>In the modern version, <strong>Import, export and convert</strong> and <strong>Three-file converter</strong>.</li>
+</ul>
+<h2 id="saving-to-a-file-on-this-device">Saving to a file on this device</h2>
 <ul>
 <li><strong>In a browser that can save over a file</strong> (such as Chrome or Edge on a computer), choose the file once. After that, <strong>Save</strong> writes straight into it. The header says <strong>Saves to</strong> that file&#x27;s name.</li>
-<li><strong>Elsewhere</strong>, <strong>Save</strong> downloads <code>logbook.json</code>. The header then says <strong>Save downloads logbook.json</strong>. Your downloaded copy holds only what this device has. If the file may have changed elsewhere, press <strong>Open</strong> and choose the file first, then <strong>Save</strong>. To make a download replace your original, turn on <strong>Ask where to save each file</strong> in your browser&#x27;s download settings.</li>
+<li><strong>Elsewhere</strong>, <strong>Save</strong> downloads <code>logbook.json</code>. Your downloaded copy holds only what this device has. If the file may have changed elsewhere, open it first, then save. To make a download replace your original, turn on <strong>Ask where to save each file</strong> in your browser&#x27;s download settings.</li>
 <li>If the browser can save over files but you have not chosen one yet, Flightlog asks: <strong>Open my file</strong> (choose the file you already have, and merge it in) or <strong>Download a copy</strong>.</li>
 </ul>
 <p>After a download, Flightlog asks you to confirm <strong>Check the download</strong>. Press <strong>Yes, the file is saved</strong> once it is. Until you do, the logbook counts as not saved.</p>
-<p>The header shows how many changes are not yet saved or shared, and says <strong>All changes saved</strong> when none are waiting.</p>
-<h2 id="open">Open</h2>
-<p><strong>Open</strong> chooses a logbook file and merges it with what this device holds. Nothing is lost by opening a file:</p>
+<p>The header counts the changes that are not yet saved (see <a href="#unsaved-changes">Unsaved changes</a>). It counts for the place where <strong>Save</strong> writes:</p>
+<ul>
+<li><strong>With Google Drive</strong>, a change counts as saved once it is in the Drive file. Opening or saving a file on this device does not change the count, so press <strong>Save</strong> as well.</li>
+<li><strong>With a file on this device</strong>, a change counts as saved once it is in a file you opened or saved here. A save to Google Drive does not change that count.</li>
+</ul>
+<p>If Flightlog does not know what the Drive file holds, the header says how many entries are <strong>not known to be in Google Drive</strong>. This happens before the first save or open with Drive, and once after updating from an earlier version, which did not keep this record. Nothing is wrong: press <strong>Save</strong> once.</p>
+<p>The same can happen when you change to <strong>Use this device for Open and Save</strong> after an earlier version saved to Google Drive: every entry then counts as unsaved until you save or open a file on this device once.</p>
+<h2 id="unsaved-changes">Unsaved changes</h2>
+<p>The <strong>Save</strong> button shows how things stand:</p>
+<ul>
+<li><strong>Blue:</strong> nothing is unsaved. The header says <strong>All changes saved</strong>.</li>
+<li><strong>Yellow:</strong> something is not saved yet. An orange button beside it says how many changes, such as <strong>3 unsaved changes</strong>, or <strong>Undone or removed, not saved yet</strong> (see <a href="#undoing-a-change">below</a>).</li>
+<li><strong>Green with a floppy disk:</strong> a save is under way. After a save to Google Drive the button stays green and fades back to blue in 18 seconds.</li>
+<li><strong>With an outline:</strong> a save is overdue, after 20 unsaved changes or 15 minutes. On a phone a bar at the foot of the page says so too, with <strong>Save</strong> and <strong>Later</strong>. <strong>Later</strong> starts both counts again. When <strong>Save</strong> uses Google Drive, saving a file on this device does not end the wait.</li>
+</ul>
+<p>When <strong>Save</strong> uses Google Drive and the device is offline, the header says that saving to Drive needs a connection. Your changes stay on the device until then.</p>
+<p>Press the orange button to see <strong>Changes since your last save</strong>, the latest first. Each line says <strong>Added</strong>, <strong>Changed</strong> or <strong>Deleted</strong>, and what it is. A changed entry shows each field as it was at the last save and as it is now. Flights, aircraft, airports, people, prior experience and your pilot details are listed, whether you made the change, or it came from an import or from opening another copy. Entries marked or restored with <strong>Not mine</strong> on the import page share one line. A long list shows 50 at a time, and has a box to find a change by date, airport, tail number or words such as &quot;deleted&quot;.</p>
+<h3 id="undoing-a-change">Undoing a change</h3>
+<p>Press <strong>Undo</strong> on a line:</p>
+<ul>
+<li><strong>Added</strong> flight or prior experience: the entry is taken out of the logbook. A window first shows all that it holds. Press <strong>Take it out</strong>, or <strong>Keep it</strong>. It goes from your other copies too when you merge them.</li>
+<li><strong>Changed:</strong> the entry gets back all the values it had at the last save. A window first shows both. Press <strong>Put it back</strong>, or <strong>Keep it</strong>. The values under <strong>Now</strong> are then gone, also from your other copies when you merge them. If no pilot details were in your last save, undoing them leaves them blank.</li>
+<li><strong>Deleted:</strong> the entry comes back as it was at the last save.</li>
+</ul>
+<p>If the undo of a change or a deletion may leave a flight in the logbook twice, for example because you typed it again, a window says so first and names the other flight.</p>
+<p>A new aircraft, airport or person has no <strong>Undo</strong>, and its line says why. Another device may have added the same one and logged a flight with it, and taking it out here would take it from that flight too. One that nothing uses does no harm.</p>
+<p>An undo stays undone when you later open or save to a copy that still has the change. If the same entry was edited again in another copy after the change you undid, that later edit counts, as with any merge. An undo cannot itself be undone.</p>
+<p>An undo is refused, with the reason, when it cannot be done completely:</p>
+<ul>
+<li>An airport&#x27;s new other code that a new flight uses stays until that flight is undone. The message names the flight. If the flight was already in your last save, the code stays.</li>
+<li>A flight comes back only when its aircraft, people and airports are in the logbook. Undo their deletion first.</li>
+<li>An airport comes back only while no other airport has one of its codes.</li>
+<li>If the entry was changed or saved in another tab after the list was shown, nothing is undone, and the list is drawn again.</li>
+<li>If you have begun to edit the flight, save or cancel that first.</li>
+</ul>
+<p>A renamed airport is listed without <strong>Undo</strong>, since a rename changes two airports. It links to <a href="airports.html#renamed-airports">the steps that undo a rename</a>.</p>
+<p>If Flightlog has no record of your last save, the list says how many entries there are and offers no <strong>Undo</strong>: it cannot tell a new flight from one that is safely in your file.</p>
+<p>An undo has to be saved too. The file, or another copy, may still have what you undid, for example if a save got there but its answer was lost. So when nothing else is left to save, the header says <strong>Undone or removed, not saved yet</strong>, and the list says that there is nothing left to undo. The same goes for an entry you added and deleted again before saving. Press <strong>Save</strong>, and your other devices follow it.</p>
+<h2 id="opening-files">Opening files</h2>
+<p>Opening a file merges it with what this device holds. Nothing is lost by opening a file:</p>
 <ul>
 <li>If anything would change, a <strong>Review changes before merging</strong> list appears first. Press <strong>Cancel</strong> to leave everything as it was, or <strong>Merge</strong>.</li>
 <li>A record changed in both places is kept from the newer change. The merge report lists what was replaced, removed or changed.</li>
 <li>Where two changes were made at the same moment, this device keeps its own version, and the file is not changed. The report lists them so you can edit the entry.</li>
 </ul>
-<h2 id="add-phone-changes">Add phone changes</h2>
-<p>Use <strong>Add phone changes</strong> to bring in flights added on a phone. On the phone, press <strong>Share</strong>. Flightlog makes a copy named <code>logbook-phone-…</code>. Move it to the computer and choose it with <strong>Add phone changes</strong>. You can choose several at once.</p>
-<p>A phone copy is never the file to save over. Its changes are merged into this device, and you then press <strong>Save</strong> to write them to your logbook file.</p>
-<h2 id="share">Share</h2>
-<p>Where the browser can share files, <strong>Share</strong> sends a copy of the logbook to another app or device. Where it cannot, Flightlog downloads a copy instead, and asks you to move it to the folder your computer reads. Shared copies are recorded as shared, so the header stops counting them.</p>
+<p>With a logbook already on this device, you can choose several files at once:</p>
+<ul>
+<li><strong>One logbook file</strong> becomes the file that <strong>Save</strong> to this device writes to.</li>
+<li><strong>Several files</strong> are all merged after one review. The file that <strong>Save</strong> writes to stays as it was. A file that cannot be merged (not a logbook, or a different logbook) is named under <strong>Refused files</strong>; the others are merged. If the files do not have the same <a href="hours.html">options</a> in them, an option somebody has set is kept over one left as it comes, and the report says which.</li>
+</ul>
+<h2 id="moving-flights-between-devices">Moving flights between devices</h2>
+<p>The easiest way is Google Drive, where it is set up: press <strong>Save</strong> on one device and <strong>Open</strong> on the other.</p>
+<p>Without it, press <strong>Save</strong> on the phone and move the downloaded file to the computer. A file downloaded by a phone is usually named <code>logbook.json</code>, like your main file, so give it another name. On the computer, open your main file and the phone&#x27;s file <strong>together</strong> (select both at once), or open the phone&#x27;s file first and your main file last. Then press <strong>Save</strong>. Opening the phone&#x27;s file on its own makes it the file that <strong>Save</strong> writes to; open your main file afterwards to set that right.</p>
+<p>Copies that an earlier version made with <strong>Share</strong>, named <code>logbook-phone-…</code>, can still be opened. Such a copy is never the file to save over.</p>
 <h2 id="merge-reports">Merge reports</h2>
-<p>After <strong>Open</strong>, <strong>Add phone changes</strong>, a save over a file, or a Google Drive action, the app may show any of these sections:</p>
+<p>After opening files, a save over a file, or a Google Drive action, the app may show any of these sections:</p>
 <ul>
 <li><strong>Replaced by a newer change</strong>: a record was updated, with the old and new values side by side.</li>
 <li><strong>Removed</strong>: a record was deleted in the other copy and is gone now.</li>
+<li><strong>Written over in the file</strong> (after a save): the file held something else than at your last save, because another device changed it or an earlier save got there without an answer, and this device&#x27;s change or undo was newer. It shows what the file held and what it holds now, and what was taken out of it. If you want the other values, enter them again. If Flightlog has no record of your last save, your own changes may be listed too.</li>
 <li><strong>Changed differently in two places at the same moment</strong>: both copies changed the same record. This device keeps its version, or the file keeps its version after a save; the report names which.</li>
 <li><strong>Taken out again</strong>: a value you had taken out, and which a copy you merged still had, has been taken out again. Put it back if you want it.</li>
 <li><strong>Not kept from an airport</strong>: an airport was taken out because it was renamed, and these values of it are not on the airport it is now. It also names any code that flights use and no airport has any more, with the number of flights. Note what you still need and enter it again (see <a href="airports.html#renamed-airports">Airports</a>).</li>
 <li><strong>One code for two airports</strong>: two airports now hold the same code. Both are kept. To settle it, edit the first airport under <strong>Summary</strong> and take the code out of <strong>Other codes</strong> (see <a href="airports.html">Airports</a>).</li>
-<li><strong>Possible duplicates</strong>: flights that a merge may have made two of, so that every total counts them twice. Nothing is removed. If one is a duplicate, delete the extra copy under <strong>Flights</strong>. In the modern version the list appears after <strong>Open</strong>, <strong>Add phone changes</strong>, a save over a file, and a Google Drive save. The Strict version does not show this list.</li>
+<li><strong>Possible duplicates</strong>: flights that a merge may have made two of, so that every total counts them twice. Nothing is removed. If one is a duplicate, delete the extra copy under <strong>Flights</strong>. In the modern version the list appears after opening files, a save over a file, and a Google Drive save. The Strict version shows it only after opening several files at once.</li>
 <li><strong>One imported entry on two flights</strong>: two flights came from the same Garmin or ForeFlight entry. Both are kept. If they are one flight, delete the extra copy. If they are two, undo the wrong match on the import page (see <a href="import-export.html">Import and export</a>).</li>
 </ul>
 <p>Merging the same file twice changes nothing.</p>
 <h2 id="removing-the-logbook-from-this-device">Removing the logbook from this device</h2>
 <p><strong>Remove logbook from this device…</strong> is on the Summary page. It removes this device&#x27;s copy, any half-typed flight, and the record of the last Google Drive file. Both versions share that copy, so it goes for both.</p>
-<p>Before removing, the dialog says how many changes are not yet in any saved or shared file, and offers <strong>Share first</strong> and <strong>Save first</strong>. Close other Flightlog tabs of either version first: saving in one of them can put the logbook back. Files you have saved or shared are not touched. Google Drive sign-in is not signed out, so your other devices are not affected.</p>
+<p>Before removing, the dialog says how many changes are not in any saved file and will be lost. It also says how many are in another saved file but not where <strong>Save</strong> writes. It offers <strong>Save first</strong>. Close other Flightlog tabs of either version first: saving in one of them can put the logbook back. Files you have saved are not touched. Google Drive sign-in is not signed out, so your other devices are not affected.</p>
 <h2 id="other-tabs-and-windows">Other tabs and windows</h2>
 <p>Flightlog checks for changes when you come back to its tab. If another tab has saved or merged, the page is drawn again with the newer logbook. A flight form you are typing in is not replaced: it keeps what you typed, and the save tells you if the flight changed under it.</p>
-<h2 id="google-drive">Google Drive</h2>
-<p>When Google Drive is set up, the header also has <strong>Open from Drive</strong>, <strong>Save to Drive</strong> and related buttons. They work much like <strong>Open</strong> and <strong>Save</strong> with one file kept in your Drive. See <a href="drive.html">Google Drive</a>.</p>
 </main>
 <nav aria-label="Help, after the page">
 <a href="../">Back to the app (modern version)</a>

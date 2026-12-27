@@ -49,17 +49,25 @@ function kindOf(status, reason) {
   return { 403: 'refused', 404: 'missing', 409: 'exists', 412: 'changed' }[status] ?? 'other';
 }
 
-// The settings are typed by hand on the server, so anything unexpected means Drive is off.
-export async function readConfig(fetch = globalThis.fetch) {
-  try {
+// null means that Drive is not set up. Throws if that cannot be told: the settings are typed by hand on the server, so
+// they may be unusable, and the site may not answer within `limit` milliseconds.
+export async function readConfig(fetch = globalThis.fetch, limit = 10000) {
+  let timer;
+  const late = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('The site did not answer.')), limit);
+  });
+  const read = async () => {
     const response = await fetch('drive-config.json', { cache: 'no-cache' });
-    if (!response.ok) return null;
+    if (!response.ok) throw new Error('The site did not give out its Google Drive settings.');
     const found = await response.json();
     const setting = name => (['string', 'number'].includes(typeof found[name]) ? String(found[name]).trim() : '');
     const clientId = setting('clientId');
     return clientId ? { clientId } : null;
-  } catch {
-    return null;
+  };
+  try {
+    return await Promise.race([read(), late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

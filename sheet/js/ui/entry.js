@@ -53,6 +53,9 @@ window.addEventListener('beforeunload', event => {
 // Whether anything typed has not been saved, here or kept from before.
 export const hasUnsaved = book => [...drafts.values()].some(d => d.dirty()) || hasStoredDraft(book);
 
+// Whether the form of that flight holds an edit that is not saved.
+export const isTyping = id => drafts.get(id)?.dirty() === true;
+
 export const discardDraft = id => drafts.delete(id);
 export const discardAll = () => drafts.clear();
 

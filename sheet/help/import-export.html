@@ -19,7 +19,7 @@
 </nav>
 <main>
 <h1 id="import-and-export">Import and export</h1>
-<p>These pages are in the modern version only: press <strong>Import, export and convert</strong> in the header, which opens them in a new tab. The Strict version has no Garmin or ForeFlight pages.</p>
+<p>These pages are in the modern version only: press <strong>Import, export and convert</strong> under <strong>Files and tools</strong> on the Summary page, which opens them in a new tab. The Strict version has no Garmin or ForeFlight pages.</p>
 <p>This covers moving flights between your logbook and other services. You can import flights from Garmin and make files to upload to Garmin. ForeFlight is on the same page: see <a href="foreflight.html">ForeFlight (experimental)</a> for importing from it, making files to upload to it, and converting between Garmin and ForeFlight. Those ForeFlight features are experimental and not yet checked against ForeFlight. To type or correct the extra details of a flight, see <a href="forms.html">the flight form</a>.</p>
 <h2 id="import-flights-from-garmin">Import flights from Garmin</h2>
 <h3 id="1-get-the-file-from-garmin">1. Get the file from Garmin</h3>
@@ -27,7 +27,7 @@
 <h3 id="2-save-your-logbook">2. Save your logbook</h3>
 <p>In Flightlog, press <strong>Save</strong>, so that your logbook file holds everything. The import page reads only the file. It cannot see flights that are only in the app, so it cannot warn you about duplicates of them. If you keep your logbook in Google Drive, you need a copy of it on this device.</p>
 <h3 id="3-choose-the-two-files">3. Choose the two files</h3>
-<p>Press <strong>Import, export and convert</strong> beside Save. The page opens in a new tab, on <strong>Import from Garmin</strong>, and works offline once the app does. (For ForeFlight, which is experimental and not yet checked against ForeFlight, see <a href="foreflight.html">ForeFlight</a>.) Choose your logbook file, then Garmin&#x27;s log entries file. Nothing is sent to Garmin or anywhere else.</p>
+<p>Press <strong>Import, export and convert</strong> under <strong>Files and tools</strong> on the Summary page. The page opens in a new tab, on <strong>Import from Garmin</strong>, and works offline once the app does. (For ForeFlight, which is experimental and not yet checked against ForeFlight, see <a href="foreflight.html">ForeFlight</a>.) Choose your logbook file, then Garmin&#x27;s log entries file. Nothing is sent to Garmin or anywhere else.</p>
 <p>Choosing either file again makes the list again and clears your ticks, your typing and any <strong>Not mine</strong> marks you have not saved.</p>
 <h3 id="4-review-the-list">4. Review the list</h3>
 <ul>
@@ -84,18 +84,18 @@
 <li>Marks and restores are only kept once you save, as in the next step. You can save them without ticking any flight.</li>
 <li>A saved mark is part of your logbook file. The entry is not listed the next time you import, from the same Garmin file or a newer one, and the mark stays when copies of your logbook are merged. If one copy has the mark and another has it restored, the later of the two counts.</li>
 <li>Marking never removes or changes a flight, and no total, currency or 8710 figure changes. An entry you have already imported is not listed, so it cannot be marked. If it was another pilot&#x27;s flight, delete the flight in Flightlog; the entry is then listed again at the next import, where you can mark it.</li>
-<li>In Flightlog, saved marks count as changes until they are in a file, but are not shown as flights added or removed.</li>
+<li>In Flightlog, marks that are not in the file <strong>Save</strong> writes to count together as one unsaved change, and can be undone together (see <a href="saving.html#unsaved-changes">Unsaved changes</a>). They are not shown as flights added or removed.</li>
 </ul>
 <h3 id="5-save">5. Save</h3>
 <p>Press <strong>Save to logbook…</strong> and confirm what will be done, such as &quot;Add 3 flights, 5.0 hours; mark 30 as not yours&quot;. It also says how many differences you accepted. If anything is wrong with a ticked flight, the page says what and saves nothing, marks included.</p>
 <ul>
 <li><strong>Where the browser can save over a file</strong> (such as Chrome or Edge on a computer), the changes are written into your logbook file and the list is made again. If the file was saved from somewhere else in the meantime, nothing is saved: the list is made again with your typing and marks kept, and you tick the flights again.</li>
 <li><strong>Elsewhere</strong>, an updated logbook is downloaded. That file is now your logbook; the one you chose has not changed. To go on, choose the downloaded file first.</li>
-<li><strong>A copy shared from a phone</strong> is never saved over. The updated logbook is downloaded instead.</li>
+<li><strong>A copy that an earlier version shared from a phone</strong> is never saved over. The updated logbook is downloaded instead.</li>
 </ul>
 <h3 id="6-open-the-saved-logbook-in-the-app">6. Open the saved logbook in the app</h3>
-<p>In Flightlog, press <strong>Open</strong> and choose the updated file. The new flights and marks are merged in. If you use Google Drive, then press <strong>Save to Drive</strong>.</p>
-<p>If the message then lists <strong>Possible duplicates</strong>, look at each one. This happens, for example, if you imported the same Garmin entries twice from the same original logbook and opened both downloaded files: every flight is then there twice and its hours count twice. Two flights from the same Garmin entry are listed even if you changed the aircraft or the total of one. Nothing is removed for you. If a flight really is there twice, delete the extra copy under <strong>Flights</strong>. The list appears after every merge: <strong>Open</strong>, <strong>Add phone changes</strong>, saving over a file, and Google Drive. It names only what that merge brought in, so deal with it before you dismiss it.</p>
+<p>In Flightlog, open the updated file with <strong>Open a file from this device</strong>, under <strong>Files and tools</strong> on the Summary page (or with <strong>Open</strong>, where it uses this device). The new flights and marks are merged in. If you use Google Drive, then press <strong>Save</strong>.</p>
+<p>If the message then lists <strong>Possible duplicates</strong>, look at each one. This happens, for example, if you imported the same Garmin entries twice from the same original logbook and opened both downloaded files: every flight is then there twice and its hours count twice. Two flights from the same Garmin entry are listed even if you changed the aircraft or the total of one. Nothing is removed for you. If a flight really is there twice, delete the extra copy under <strong>Flights</strong>. The list appears after every merge: opening files, saving over a file, and Google Drive. It names only what that merge brought in, so deal with it before you dismiss it.</p>
 <h3 id="flights-you-uploaded-to-garmin">Flights you uploaded to Garmin</h3>
 <p>A flight you sent to Garmin from Flightlog is in Garmin&#x27;s file from then on. It did not come from Garmin, so later imports list it, usually as a likely duplicate of your own flight. Leave it unticked each time: adding it would give you the flight twice. Do not press <strong>Not mine</strong> for it. That is for another pilot&#x27;s flights, and this one is yours.</p>
 <h3 id="if-an-imported-flight-shows-up-again">If an imported flight shows up again</h3>

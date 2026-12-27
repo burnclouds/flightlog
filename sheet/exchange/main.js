@@ -1081,7 +1081,7 @@ async function writeOver(opened, book, done) {
   // The outcome first: making the list may wait for the airport list.
   if (whole) {
     report(lost.length ? 'warning' : 'info', `Saved in ${name}: ${done.text}`, el('p', {},
-      'To bring this into Flightlog, press Open there and choose this file.'), ...lostNote);
+      'To bring this into Flightlog, open this file there: Summary, Files and tools, “Open a file from this device”.'), ...lostNote);
   } else {
     report('error', 'The save could not be checked', el('p', {}, `${name} was written, but reading it back did not show `
       + 'everything that was saved. Choose the logbook file again to see what it holds before saving anything more.'), ...lostNote);
@@ -1103,8 +1103,8 @@ async function downloadCopy(book, done) {
   report('warning', 'Check the download',
     el('p', {}, `The downloaded file is your updated logbook: ${done.text}. `
       + 'The file you chose has not changed. Your browser may have named the new one something like logbook (1).json.'),
-    el('p', {}, 'To bring this into Flightlog, press Open there and choose the downloaded file. Use it from now on, '
-      + 'here too.'),
+    el('p', {}, 'To bring this into Flightlog, open the downloaded file there: Summary, Files and tools, “Open a '
+      + 'file from this device”. Use it from now on, here too.'),
     el('div', { class: 'notice-actions' }, el('button', {
       type: 'button', class: 'button', 'data-action': 'download-again',
       // The same records with the same IDs, so a second copy does no harm.
