@@ -19,11 +19,19 @@
 </nav>
 <main>
 <h1 id="history-and-map">History and map</h1>
-<p><strong>History</strong> shows your flying over time: graphs, the tables under them, and a map of the airports you have visited.</p>
+<p><strong>History</strong> shows your flying over time: graphs, the tables under them, a map of the airports you have visited, patterns and trends.</p>
 <h2 id="filter">Filter</h2>
-<p>The filter has <strong>From date</strong>, <strong>To date</strong> and <strong>Aircraft</strong>. It applies to the whole page: the graphs, the tables and the map. The heading says <strong>Filter (on)</strong> while one is set. <strong>Reset filters and sorting</strong>, beside the page heading, removes it. It shows only while something is set. It is separate from the filters on the Flights and Reports pages. The aircraft box works as on the Flights page (see <a href="flights.html#finding-an-aircraft-or-airport">Finding an aircraft or airport</a>): blank means all aircraft, and text that names no aircraft shows no figures, only a message saying so.</p>
-<p>The tables under the graphs are not sorted or filtered by column. Those tables are on the Reports page (see <a href="reports.html#sorting-and-filtering-the-tables">8710 and reports</a>).</p>
+<p>The filter has <strong>From date</strong>, <strong>To date</strong> and <strong>Aircraft</strong>. It applies to the whole page: the graphs, the tables, the map, the patterns, the trends and every pop-up. The heading says <strong>Filter (on)</strong> while one is set. <strong>Reset filters and sorting</strong>, beside the page heading, removes it. It shows only while something is set. It is separate from the filters on the Flights and Reports pages. The aircraft box works as on the Flights page (see <a href="flights.html#finding-an-aircraft-or-airport">Finding an aircraft or airport</a>): blank means all aircraft, and text that names no aircraft shows no figures, only a message saying so.</p>
+<p>The tables under the graphs open pop-ups but are not sorted or filtered by column. Those tables are on the Reports page (see <a href="reports.html#sorting-and-filtering-the-tables">8710 and reports</a>).</p>
 <p>Simulator sessions are not flights: they are left out of the hours, flight counts, airports, models, longest and busiest figures. Their time is shown by itself as <strong>Simulator time</strong>.</p>
+<h2 id="tap-for-details">Tap for details</h2>
+<p>Tap a figure, a bar, a point on a line or a table row to open a pop-up with what makes it up. A year opens to its months, a month to its flights, and a flight to all its details, with <strong>Edit</strong>. <strong>Airports visited</strong>, <strong>Aircraft flown</strong>, an airport, an aircraft model, <strong>Longest flight</strong> and <strong>Longest leg</strong> open the flights behind them. On the map, tap a marker and then <strong>Show flights</strong>, or tap a row of its table.</p>
+<p>The figures in a pop-up add up to the one you tapped. Where part of it belongs to no year or month (prior experience, or flights without a usable date), the pop-up says how much. <strong>Busiest year</strong> and <strong>Busiest month</strong> count flights only, so their pop-ups leave corrections out and say so. Totals are added before rounding, so the parts as shown may differ from the total by 0.1.</p>
+<p>A typical year&#x27;s pop-up is headed by the average, with each year and the total under it. A list of entries can hold corrections and simulator sessions beside flights, and is counted as entries.</p>
+<p>The flights in a pop-up can be sorted by a heading and filtered by the box under it (see <a href="reports.html#sorting-and-filtering-the-tables">Sorting and filtering the tables</a>).</p>
+<p><strong>Back</strong> goes up one step, and the names beside it jump further up. <strong>Close</strong> or Escape shuts the pop-up. Your browser&#x27;s Back also goes up one step.</p>
+<p>If the logbook changes while a pop-up is open, it shows the new figures; if the logbook is removed, it closes.</p>
+<p>With the keyboard, each graph is one Tab stop: use the arrow keys to move along it and Enter to open.</p>
 <h2 id="graphs-and-tables">Graphs and tables</h2>
 <p>Each graph has a table beside it, behind <strong>Show as table</strong>. The figures are the same in both.</p>
 <ul>
@@ -37,6 +45,23 @@
 <li>A set of figures: <strong>Total time</strong>, <strong>Flights</strong>, <strong>Airports visited</strong>, <strong>Aircraft flown</strong>, <strong>Busiest month</strong>, <strong>Busiest year</strong>, <strong>Longest flight</strong>, and <strong>Longest leg</strong> (its distance in nautical miles).</li>
 </ul>
 <p>A graph with nothing to show says so, for example <strong>No flying in these months.</strong>, <strong>No instruction given in these years.</strong> or <strong>None of these flights has a total time.</strong> Flights without a total time are not in the hours figures. <strong>Print</strong> prints the page.</p>
+<h2 id="patterns">Patterns</h2>
+<p>Choose <strong>Hours</strong>, <strong>Flights</strong> or <strong>Landings</strong> to measure by.</p>
+<ul>
+<li><strong>Busiest month and week</strong>: for each year. A tie shows the earliest.</li>
+<li><strong>A typical year</strong>: the average by month, by week of the year and by day of the week.</li>
+</ul>
+<p>Weeks run Sunday to Saturday. Week 1 of a year starts on its first Sunday; the days before it belong to the last week of the year before. Only flights in an aircraft with a date that exists are counted: not prior experience, corrections or simulator sessions.</p>
+<p>The averages leave out the first year with such a flight and the current year, which are not full years; the list of busiest months and weeks still shows them. A year with no flying counts as zero. With a date filter, years it covers only in part are left out too. Week 53 is averaged only over years that have one. With no full year, the page says there is not enough to average.</p>
+<h2 id="trends">Trends</h2>
+<p>Corrections that have a date count in the hours and landings of <strong>This year against last</strong>, in the twelve-month line and in the seasons. They are not flights: they are left out of flight counts, weeks and routes.</p>
+<ul>
+<li><strong>This year against last</strong>: 1 January to today, against the same dates last year (on 29 February, up to 28 February).</li>
+<li><strong>Hours in the last 12 months</strong>: a line of the twelve months ending with each month; the last point is the twelve months ending today.</li>
+<li><strong>Longest run with a flight</strong> and <strong>Longest gap without one</strong>, in weeks. The gap may be the one since your last flight.</li>
+<li><strong>Most-flown routes by year</strong>: up to three a year, either direction together, as on the Reports page. The three latest years are listed; the rest are under <strong>Earlier years</strong>.</li>
+<li><strong>Night hours</strong> and <strong>Instrument hours by season</strong>: Dec–Feb, Mar–May, Jun–Aug and Sep–Nov, all years together.</li>
+</ul>
 <h2 id="map">Map</h2>
 <p>The <strong>Map</strong> section shows the United States, with the airports you have visited marked. Each state with a visit is colored by how many visits it had, from the key <strong>Visits, by color</strong>.</p>
 <ul>

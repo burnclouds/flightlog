@@ -15,12 +15,12 @@ const monthNumber = date => Number(date.slice(0, 4)) * 12 + Number(date.slice(5,
 const monthKey = n => `${Math.floor(n / 12)}-${String(n % 12 + 1).padStart(2, '0')}`;
 
 // A date that can be placed on a time chart: written in full, possible, and not in the future.
-function datable(date, today) {
+export function datable(date, today) {
   const match = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(date ?? '');
   return !!match && Number(match[1]) >= FIRST_YEAR && date <= today;
 }
 
-function group(items, keyOf) {
+export function group(items, keyOf) {
   const groups = new Map();
   for (const item of items) {
     const key = keyOf(item);
@@ -30,13 +30,13 @@ function group(items, keyOf) {
   return groups;
 }
 
-// The first of the largest, or null if none is above zero.
-function largest(items, valueOf) {
+// The first of the largest, or null if none is above zero. Hours that differ only in binary residue tie.
+export function largest(items, valueOf) {
   let best = null;
   let most = 0;
   for (const item of items) {
     const value = valueOf(item);
-    if (value > most) {
+    if (value > most + 1e-9) {
       best = item;
       most = value;
     }
@@ -51,13 +51,17 @@ export function niceMax(value) {
 }
 
 // Grouped by model, whatever its capitals; prior experience has an aircraft too.
-function byModel(book, flights, prior) {
+export function modelOf(book) {
   const aircraft = new Map(book.aircraft.map(a => [a.id, a]));
-  const name = entry => {
+  return entry => {
     const found = aircraft.get(entry.aircraftId);
     if (!found) return 'Unknown aircraft';
     return String(found.model ?? '').trim() || 'Model not entered';
   };
+}
+
+function byModel(book, flights, prior) {
+  const name = modelOf(book);
   const key = entry => name(entry).toUpperCase();
   const flown = group(flights, key);
   const earlier = group(prior, key);
@@ -67,14 +71,16 @@ function byModel(book, flights, prior) {
   })).sort((a, b) => b.total - a.total || a.model.localeCompare(b.model));
 }
 
+// The airports a flight goes from or to, each once.
+export const touched = (book, flight) => new Set([flight.from, flight.to].map(code).filter(Boolean)
+  .map(c => findAirport(book.airports, c)?.code ?? c));
+
 // Flights to or from each airport, a flight counted once for each airport it touches, with the first
 // and last of the dates that can be trusted. Position and state are the book's, where it has them.
-function airportVisits(book, flights, today) {
+export function airportVisits(book, flights, today) {
   const visits = new Map();
   for (const flight of flights) {
-    const touched = [flight.from, flight.to].map(code).filter(Boolean)
-      .map(c => findAirport(book.airports, c)?.code ?? c);
-    for (const airport of new Set(touched)) {
+    for (const airport of touched(book, flight)) {
       const seen = visits.get(airport) ?? { flights: 0, first: '', last: '' };
       seen.flights += 1;
       if (datable(flight.date, today)) {
@@ -90,21 +96,27 @@ function airportVisits(book, flights, today) {
   }).sort((a, b) => b.flights - a.flights || a.code.localeCompare(b.code));
 }
 
-// `filter` is {from, to, aircraftId, airport}. Prior experience has no date, route or airport, so a
-// filtered page leaves it out, as the flight list does.
-export function historyData(book, { filter = {}, today }) {
+// The entries a page's filter leaves, oldest first, as every History figure starts from them. `filter` is
+// {from, to, aircraftId, airport}. Prior experience has no date, route or airport, so a filtered page leaves
+// it out, as the flight list does. `real` are flights in an aircraft: no correction or simulator session.
+export function selection(book, { filter = {}, today }) {
   const wanted = { from: filter.from, to: filter.to, aircraftId: filter.aircraftId, airport: code(filter.airport) };
   const filtered = Object.values(wanted).some(Boolean);
   const flights = [...filterFlights(book, wanted)].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const prior = filtered ? [] : book.prior;
   const add = list => totals(book, list, { prior: false });
-  const all = totals({ ...book, prior }, flights);
-  const logged = add(flights);
-
   const simulators = new Set(book.aircraft.filter(a => isSimulator(a)).map(a => a.id));
   const inAircraft = entry => !simulators.has(entry.aircraftId);
   const real = flights.filter(f => isFlight(f) && inAircraft(f));
   const dated = flights.filter(f => datable(f.date, today));
+  return { filtered, flights, prior, add, simulators, inAircraft, real, dated };
+}
+
+export function historyData(book, { filter = {}, today }) {
+  const { filtered, flights, prior, add, simulators, inAircraft, real, dated } = selection(book, { filter, today });
+  const all = totals({ ...book, prior }, flights);
+  const logged = add(flights);
+
   const inYear = group(dated, f => Number(f.date.slice(0, 4)));
   const inMonth = group(dated, f => f.date.slice(0, 7));
   const bucket = list => {

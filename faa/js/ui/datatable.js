@@ -31,7 +31,9 @@ const say = (node, words) => {
 // line of text each, above and below; `footer(shown)` gives rows for the foot; `onChange(shown)` is told of
 // every draw, the first too. A column with `header` heads its row. `detail` is {column, isOpen(row),
 // setOpen(row, open), build(row)}: that column's cell is a button, and what build gives is shown below the row.
-export function dataTable({ columns, rows, state, caption, note, footer, onChange, detail, label = 'Table' }) {
+// `open` is {column, key(row), run(row)}: that column's cell is a button, and a tap anywhere on the row
+// presses it; key is its data-drill.
+export function dataTable({ columns, rows, state, caption, note, footer, onChange, detail, open: opens, label = 'Table' }) {
   const id = `table-${count += 1}`;
   const numeric = column => column.type === 'hours' || column.type === 'count';
   const cellClass = column => (numeric(column) ? 'num' : false);
@@ -68,13 +70,27 @@ export function dataTable({ columns, rows, state, caption, note, footer, onChang
     return button;
   };
 
+  const link = (column, row) => el('button', {
+    type: 'button', class: 'row-link', 'data-drill': opens.key(row), onclick: () => opens.run(row),
+  }, text(column, row));
+  const content = (column, row) => {
+    if (column.key === detail?.column) return opener(column, row);
+    return column.key === opens?.column ? link(column, row) : text(column, row);
+  };
+  const rowAttrs = row => (opens ? {
+    class: 'opens',
+    onclick: event => {
+      if (!event.target.closest('button')) opens.run(row);
+    },
+  } : {});
+
   // Each row is built once, when first shown.
   const built = new Map();
   const rowNode = row => {
     if (!built.has(row)) {
-      built.set(row, el('tr', {}, columns.map(column => el(column.header ? 'th' : 'td',
+      built.set(row, el('tr', rowAttrs(row), columns.map(column => el(column.header ? 'th' : 'td',
         { class: cellClass(column), 'data-col': column.key, scope: column.header ? 'row' : false },
-        column.key === detail?.column ? opener(column, row) : text(column, row)))));
+        content(column, row)))));
     }
     return built.get(row);
   };

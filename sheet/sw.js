@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = '5428304fbcef';
+const VERSION = '00555c864cce';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -71,6 +71,9 @@ const FILES = [
   'js/customform.js',
   'js/detailform.js',
   'js/draft.js',
+  'js/drill.js',
+  'js/drillbase.js',
+  'js/drillentity.js',
   'js/drive.js',
   'js/drivebook.js',
   'js/exchange.js',
@@ -93,6 +96,7 @@ const FILES = [
   'js/notmine.js',
   'js/nudge.js',
   'js/overwritten.js',
+  'js/patterns.js',
   'js/rename.js',
   'js/reports.js',
   'js/rows.js',
@@ -101,21 +105,29 @@ const FILES = [
   'js/services.js',
   'js/store.js',
   'js/tablefilter.js',
+  'js/trends.js',
   'js/undo.js',
   'js/update.js',
   'js/view.js',
+  'js/weeks.js',
   'js/where.js',
   'js/zones.js',
   'js/ui/airport.js',
+  'js/ui/cards.js',
   'js/ui/charts.js',
   'js/ui/datatable.js',
   'js/ui/dom.js',
+  'js/ui/drill.js',
+  'js/ui/drillview.js',
   'js/ui/drivefiles.js',
   'js/ui/entry.js',
+  'js/ui/facts.js',
   'js/ui/flights.js',
   'js/ui/form8710.js',
   'js/ui/history.js',
   'js/ui/map.js',
+  'js/ui/open.js',
+  'js/ui/patterns.js',
   'js/ui/records.js',
   'js/ui/rename.js',
   'js/ui/reports.js',

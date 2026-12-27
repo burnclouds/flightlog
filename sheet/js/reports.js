@@ -255,24 +255,32 @@ export function peopleReport(book, kind, filter = {}) {
 }
 
 const byCode = (x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b);
-// Routes between two airports, either direction, and local flights from one airport back to it.
-// Both lists are in order of airport code, which ties keep in the tables.
-export function tripReport(book, filter = {}) {
+// The two ends of a flight's route, in order of code so that either direction is one route; null if an end
+// is not entered.
+export function routeOf(book, flight) {
   const airport = text => {
     const entered = code(text);
     return entered && (findAirport(book.airports, entered)?.code ?? entered);
   };
+  const ends = [airport(flight.from), airport(flight.to)];
+  if (!ends[0] || !ends[1]) return null;
+  return ends[0].localeCompare(ends[1]) <= 0 ? ends : [ends[1], ends[0]];
+}
+
+// Routes between two airports, either direction, and local flights from one airport back to it.
+// Both lists are in order of airport code, which ties keep in the tables.
+export function tripReport(book, filter = {}) {
   const groups = new Map();
   let skipped = 0;
   const sim = inSimulator(book);
   for (const flight of filterFlights(book, filter).filter(f => isFlight(f) && !sim(f))) {
-    const from = airport(flight.from);
-    const to = airport(flight.to);
-    if (!from || !to) {
+    const ends = routeOf(book, flight);
+    if (!ends) {
       skipped += 1;
       continue;
     }
-    const [a, b] = from.localeCompare(to) <= 0 ? [from, to] : [to, from];
+    const [a, b] = ends;
+    const from = findAirport(book.airports, code(flight.from))?.code ?? code(flight.from);
     const key = JSON.stringify([a, b]);
     if (!groups.has(key)) groups.set(key, { a, b, there: 0, back: 0, list: [] });
     const group = groups.get(key);

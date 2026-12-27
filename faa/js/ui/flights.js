@@ -1,6 +1,7 @@
 // The flight list: filter, filtered totals, and editing or deleting a row.
 
 import { el, dialog, hours } from './dom.js';
+import { factGroup } from './facts.js';
 import { dateText, FIGURES, figures, detailFacts } from '../view.js';
 import { listFlights, isFiltered } from '../flightlist.js';
 import { readZone } from '../zones.js';
@@ -37,12 +38,6 @@ async function deleteFlight(ctx, flight, title) {
 
 // Read at each use: reading the property itself can throw.
 const storage = () => window.localStorage;
-
-const factList = facts => el('dl', { class: 'facts' }, facts.map(([label, value]) => el('div', {},
-  el('dt', {}, label), el('dd', {}, value))));
-const factGroup = ({ title, facts, closed }) => (closed
-  ? el('details', { class: 'fact-group' }, el('summary', {}, title), factList(facts))
-  : el('section', { class: 'fact-group' }, el('h3', {}, title), factList(facts)));
 
 function row(ctx, flight, { unknown, figure, tails, sims }) {
   const tail = tails.get(flight.aircraftId) ?? 'Unknown aircraft';

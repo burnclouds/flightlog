@@ -21,6 +21,7 @@ import * as entry from './ui/entry.js';
 import * as flights from './ui/flights.js';
 // Not "history": that is the browser's, used by go().
 import * as historyPage from './ui/history.js';
+import { drillPopped, dropDrill, bindDrill, redrawDrill } from './ui/drill.js';
 import * as reports from './ui/reports.js';
 import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
@@ -1110,6 +1111,8 @@ function sampleNotice() {
 function render() {
   state.today = localToday();
   state.drawnBook = state.book;
+  // Bound again by History, if that is what is drawn.
+  bindDrill(null);
   const main = el('main', {});
   if (state.failure) {
     main.append(el('div', { class: 'notice notice-error', role: 'alert' },
@@ -1129,6 +1132,7 @@ function render() {
     else flights.render(main, context(), state.params);
   }
   root.replaceChildren(header(), main);
+  redrawDrill();
   showNudge();
 }
 
@@ -1145,9 +1149,14 @@ function go(view, params = {}) {
 }
 
 window.addEventListener('popstate', event => {
-  state.view = event.state?.view ?? 'summary';
+  const view = event.state?.view ?? 'summary';
+  // A step within a History pop-up, or out of it, leaves the page under it as it is.
+  if (view === 'history' && state.view === 'history' && drillPopped()) return;
+  if (view !== 'history') dropDrill();
+  state.view = view;
   state.params = event.state?.params ?? {};
   render();
+  if (view === 'history') drillPopped();
 });
 
 // Coming back to the tab: another may have saved, or the day may have changed.

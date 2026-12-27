@@ -3,6 +3,7 @@
 
 import { el } from './dom.js';
 import { svg, swatch } from './charts.js';
+import { opener } from './open.js';
 import {
   decodeStates, layout, mapData, nearest, pathOf, sizeOf, SIZE_LABELS, rampPosition, rampColor, rampTicks, RAMP, OUTLINE,
   stateLayout, stateData, stateChoices, zoomView, busiestCentre, placeLabels, MAX_ZOOM,
@@ -179,7 +180,7 @@ function labeller(picture, layer, drawn, data) {
 
 // The drawing and the details of the marker chosen on it. In a state view, `drawn.code` is the
 // state's; `open(code)` shows a state large.
-function chart(drawn, data, most, { visited, name, names, open }) {
+function chart(drawn, data, most, { visited, name, names, open, flights }) {
   const single = drawn.code;
   const detail = el('div', { class: 'map-detail', 'aria-live': 'polite' });
   const shapeClass = code => [
@@ -262,6 +263,8 @@ function chart(drawn, data, most, { visited, name, names, open }) {
             nodes.get(other.code).focus();
           },
         }, other.code))),
+      opener('Show flights', { kind: 'airport', code: airport.code }, () => flights(airport.code),
+        { class: 'button screen-only' }),
       !single && airport.state && el('button', {
         type: 'button', class: 'button screen-only', 'data-open': airport.state, onclick: () => open(airport.state),
       }, `Show ${names.get(airport.state)} only`),
@@ -323,13 +326,17 @@ function chart(drawn, data, most, { visited, name, names, open }) {
   return [controls?.node, picture, detail];
 }
 
-const listed = (heading, key, airports) => airports.length > 0 && el('details', { class: 'map-list', 'data-list': key },
+// The airport's code as a button to its flights.
+const flightsOf = (a, open) => opener(a.code, { kind: 'airport', code: a.code }, () => open(a.code),
+  { class: 'row-link visited-code' });
+
+const listed = (heading, key, airports, open) => airports.length > 0 && el('details', { class: 'map-list', 'data-list': key },
   el('summary', {}, `${heading} (${airports.length})`),
   el('ul', {}, airports.map(a => el('li', {},
-    el('span', { class: 'visited-code' }, a.code), a.name && ` ${a.name}`,
+    flightsOf(a, open), a.name && ` ${a.name}`,
     ` — ${plural(a.flights, 'visit')}, first ${day(a.first)}, last ${day(a.last)}`))));
 
-function table(visited, data, caption = 'Airports visited') {
+function table(visited, open, data, caption = 'Airports visited') {
   const where = new Map([
     ...(data?.plotted ?? []).map(a => [a.code, 'Marked']),
     ...(data?.outside ?? []).map(a => [a.code, 'Outside the map']),
@@ -343,8 +350,13 @@ function table(visited, data, caption = 'Airports visited') {
         el('caption', {}, caption),
         el('thead', {}, el('tr', {}, ['Code', 'Name', 'State', 'Visits', 'First visit', 'Last visit', 'On the map']
           .map(h => el('th', { scope: 'col' }, h)))),
-        el('tbody', {}, visited.map(a => el('tr', {},
-          el('th', { scope: 'row' }, a.code),
+        el('tbody', {}, visited.map(a => el('tr', {
+          class: 'opens',
+          onclick: event => {
+            if (!event.target.closest('button')) open(a.code);
+          },
+        },
+          el('th', { scope: 'row' }, flightsOf(a, open)),
           [a.name, inState.get(a.code) ?? a.state, String(a.flights), day(a.first), day(a.last), where.get(a.code) ?? '']
             .map(cell => el('td', {}, cell))))))));
 }
@@ -363,14 +375,14 @@ function picker(choices, choose) {
 }
 
 // `redraw(focus)` draws the card again and puts the focus on what `focus` selects.
-function content(outlines, visited, failed, redraw) {
+function content(outlines, visited, failed, redraw, flights) {
   if (!outlines) {
     return [
       el('p', { class: failed ? 'warning' : 'note' },
         failed ? 'The state outlines could not be loaded, so there is no map. The airports are in the table below.'
           : 'Loading the map…'),
       el('p', { class: 'map-count' }, `${plural(visited.length, 'airport')} visited.`),
-      table(visited),
+      table(visited, flights),
     ].filter(Boolean);
   }
   const country = layout(outlines);
@@ -387,7 +399,7 @@ function content(outlines, visited, failed, redraw) {
   };
   const select = picker(stateChoices(outlines, visited), open);
   const drawn = shown ? stateLayout(outlines, shown) : null;
-  const shared = { visited: national.states, names, open };
+  const shared = { visited: national.states, names, open, flights };
 
   if (!drawn) {
     return [
@@ -397,9 +409,9 @@ function content(outlines, visited, failed, redraw) {
         + (national.states.has('DC') ? ' The District of Columbia too.' : '')),
       legend(most),
       chart(country, national, most, { ...shared, name: 'the United States' }),
-      listed('Outside the map', 'outside', national.outside),
-      listed('Position not known', 'unknown', national.unknown),
-      table(visited, national),
+      listed('Outside the map', 'outside', national.outside, flights),
+      listed('Position not known', 'unknown', national.unknown, flights),
+      table(visited, flights, national),
     ].flat().filter(Boolean);
   }
 
@@ -416,20 +428,21 @@ function content(outlines, visited, failed, redraw) {
     data.plotted.some(a => a.state !== shown) && el('p', { class: 'note' },
       `Airports nearby, outside ${name}, are marked too but not counted.`),
     chart(drawn, data, most, { ...shared, name }),
-    listed('Outside the map', 'outside', data.outside),
-    listed('Position not known', 'unknown', data.unknown),
-    table(data.airports, data, `Airports visited in ${name}`),
+    listed('Outside the map', 'outside', data.outside, flights),
+    listed('Position not known', 'unknown', data.unknown, flights),
+    table(data.airports, flights, data, `Airports visited in ${name}`),
   ].flat().filter(Boolean);
 }
 
-export function mapCard(visited) {
+// `open(code)` shows the flights of an airport.
+export function mapCard(visited, open) {
   const body = el('div', {});
   const heading = el('h3', {}, 'Map');
   const fill = (failed = false) => {
     body.replaceChildren(...content(states, visited, failed, focus => {
       fill();
       body.querySelector(focus)?.focus();
-    }));
+    }, open));
     const name = states?.find(s => s.code === shown)?.name;
     heading.textContent = name ? `Map: ${name}` : 'Map';
   };

@@ -3,7 +3,12 @@
 import { el, field, hours } from './dom.js';
 import { rowBars, namedBars, columns, line, swatch } from './charts.js';
 import { mapCard, resetMap } from './map.js';
+import { card, none, table, opens } from './cards.js';
+import { opener } from './open.js';
+import { openDrill, bindDrill } from './drill.js';
+import { patternsSection, trendsSection, resetPatterns } from './patterns.js';
 import { historyData } from '../history.js';
+import { monthText } from '../drill.js';
 import { dateText } from '../view.js';
 import { aircraftFilter, aircraftProblem } from './searchbox.js';
 
@@ -13,30 +18,17 @@ let filter = {};
 export function resetFilter() {
   filter = {};
   resetMap();
+  resetPatterns();
 }
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-// "Mar 2019", from "2019-03".
-const monthText = month => dateText(`${month}-01`).slice(2);
-
-const table = (caption, heads, rows) => el('details', { class: 'data' },
-  el('summary', {}, 'Show as table'),
-  el('table', {},
-    el('caption', {}, caption),
-    el('thead', {}, el('tr', {}, heads.map(h => el('th', { scope: 'col' }, h)))),
-    el('tbody', {}, rows.map(([first, ...rest]) => el('tr', {},
-      el('th', { scope: 'row' }, first), rest.map(cell => el('td', {}, cell)))))));
-
-const card = (title, name, ...content) => el('section', { class: 'chart-card', 'data-chart': name },
-  el('h3', {}, title), content);
-
-const none = message => el('p', { class: 'note' }, message);
-
 const YEAR_SERIES = [
   ['total', 'Total hours per year', 's-total', 'None of these flights has a total time.'],
   ['pic', 'PIC hours per year', 's-pic', 'No PIC time in these years.'],
   ['given', 'Instruction given per year', 's-given', 'No instruction given in these years.'],
 ];
+
+const yearNode = (year, measure) => ({ kind: 'year', year: Number(year), measure });
 
 function yearCard({ years }, [key, title, cls, empty]) {
   return card(title, key,
@@ -44,8 +36,10 @@ function yearCard({ years }, [key, title, cls, empty]) {
       rowBars(`${title}, ${years[0].year} to ${years.at(-1).year}. The figures are in the table below.`,
         years.map(y => ({
           label: y.year, parts: [[y[key], cls]], value: hours(y[key]), tip: `${y.year}: ${hours(y[key])} h`,
+          open: opens(yearNode(y.year, key)),
         })), Math.max(...years.map(y => y.total))),
-      table(title, ['Year', 'Hours'], years.map(y => [y.year, hours(y[key])])),
+      table(title, ['Year', 'Hours'],
+        years.map(y => ({ cells: [y.year, hours(y[key])], node: yearNode(y.year, key) }))),
     ] : none(empty));
 }
 
@@ -61,9 +55,11 @@ function landingsCard({ years }) {
     rowBars(`Day and night landings per year, ${years[0].year} to ${years.at(-1).year}. `
       + 'The figures are in the table below.', years.map(y => ({
       label: y.year, parts: [[y.dayLdg, 's-day'], [y.nightLdg, 's-night']], value: `${y.dayLdg} / ${y.nightLdg}`,
-      tip: `${y.year}: ${y.dayLdg} day, ${y.nightLdg} night`,
+      tip: `${y.year}: ${y.dayLdg} day, ${y.nightLdg} night`, open: opens(yearNode(y.year, 'landings')),
     }))),
-    table(title, ['Year', 'Day', 'Night'], years.map(y => [y.year, String(y.dayLdg), String(y.nightLdg)])));
+    table(title, ['Year', 'Day', 'Night'], years.map(y => ({
+      cells: [y.year, String(y.dayLdg), String(y.nightLdg)], node: yearNode(y.year, 'landings'),
+    }))));
 }
 
 // Says what the running total begins with, or '' if it begins at zero.
@@ -87,6 +83,7 @@ function cumulativeCard(data) {
   const points = cumulative.map(({ month, total }) => ({
     value: total,
     tip: `${monthText(month)}: ${hours(total)} h`,
+    open: opens({ kind: 'running', month }),
     tick: month.endsWith('-01') && (Number(month.slice(0, 4)) - firstYear) % every === 0 ? month.slice(0, 4) : '',
   }));
   if (!points.some(p => p.tick)) points[0].tick = monthText(first.month);
@@ -99,7 +96,9 @@ function cumulativeCard(data) {
       + 'Year-end figures are in the table below.', points,
     `${hours(last.total)} h`),
     table(`Total hours by the end of each year${start ? `. ${start}` : ''}`, ['Year', 'Hours'],
-      ends.map(([year, p]) => [year, hours(p.total)])));
+      ends.map(([year, p]) => ({
+        cells: [year, hours(p.total)], node: { kind: 'runningYear', year: Number(year) },
+      }))));
 }
 
 function monthsCard({ months }) {
@@ -111,29 +110,34 @@ function monthsCard({ months }) {
       columns(`Hours per month, ${range}. The figures are in the table below.`, months.map(m => ({
         value: m.total,
         tip: `${monthText(m.month)}: ${hours(m.total)} h`,
+        open: opens({ kind: 'month', month: m.month, measure: 'total' }),
         tick: /-(01|07)$/.test(m.month) ? `${monthText(m.month).slice(0, 3)} ${m.month.slice(2, 4)}` : '',
       }))),
-      table(title, ['Month', 'Hours'], months.map(m => [monthText(m.month), hours(m.total)])),
+      table(title, ['Month', 'Hours'], months.map(m => ({
+        cells: [monthText(m.month), hours(m.total)], node: { kind: 'month', month: m.month, measure: 'total' },
+      }))),
     ] : none('No flying in these months.'));
 }
 
 function modelsCard({ models }) {
   const title = 'Hours by aircraft model';
+  const node = m => ({ kind: 'model', model: m.model.toUpperCase() });
   return card(title, 'models',
     namedBars(`${title}. The figures are in the table below.`, models.map(m => ({
       label: m.model, value: m.total, text: `${hours(m.total)} h`, tip: `${m.model}: ${hours(m.total)} h`,
+      open: opens(node(m)),
     }))),
-    table(title, ['Model', 'Hours'], models.map(m => [m.model, hours(m.total)])));
+    table(title, ['Model', 'Hours'], models.map(m => ({ cells: [m.model, hours(m.total)], node: node(m) }))));
 }
 
 function airportsCard({ airports }) {
   return card('Most visited airports', 'airports',
     el('p', { class: 'note' }, 'Flights to or from each.'),
-    el('ol', { class: 'visited' }, airports.map(a => el('li', {},
-      el('div', { class: 'visited-row' },
-        el('span', { class: 'visited-code' }, a.code),
-        el('span', { class: 'visited-name' }, a.name),
-        el('span', { class: 'visited-count' }, plural(a.flights, 'flight')))))));
+    el('ol', { class: 'visited' }, airports.map(a => el('li', {}, opener([
+      el('span', { class: 'visited-code' }, a.code),
+      el('span', { class: 'visited-name' }, a.name),
+      el('span', { class: 'visited-count' }, plural(a.flights, 'flight')),
+    ], { kind: 'airport', code: a.code }, openDrill, { class: 'visited-row' })))));
 }
 
 function tiles(data, book) {
@@ -141,24 +145,33 @@ function tiles(data, book) {
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
   const about = ({ date, aircraftId, from, to }) => (
     `${dateText(date) || 'No date'}, ${tails.get(aircraftId) ?? 'Unknown aircraft'}, ${from || '?'} to ${to || '?'}`);
-  const tile = (key, label, value, detail) => el('div', { 'data-tile': key },
-    el('dt', {}, label), el('dd', {}, value), detail && el('dd', { class: 'tile-detail' }, detail));
+  // The button in the figure covers the whole tile.
+  const tile = (key, label, value, node, detail) => el('div', { 'data-tile': key },
+    el('dt', {}, label),
+    el('dd', {}, node ? opener(value, node, openDrill, { class: 'tile-open', 'aria-label': `${label}: ${value}. Details` })
+      : value),
+    detail && el('dd', { class: 'tile-detail' }, detail));
+  const flightNode = found => found && { kind: 'flight', id: found.flight.id };
   return el('dl', { class: 'tiles' },
-    tile('total', 'Total time', `${hours(data.hours.total)} h`),
-    data.hours.sim > 0 && tile('sim', 'Simulator time', `${hours(data.hours.sim)} h`, 'Not flight time'),
-    tile('flights', 'Flights', String(data.tiles.flights)),
-    tile('airports', 'Airports visited', String(data.tiles.airports)),
-    tile('aircraft', 'Aircraft flown', String(data.tiles.aircraft), 'Simulators not counted'),
-    tile('busiest-year', 'Busiest year', busiestYear?.key ?? '—', busiestYear && `${hours(busiestYear.hours)} h`),
+    tile('total', 'Total time', `${hours(data.hours.total)} h`, { kind: 'all', measure: 'total' }),
+    data.hours.sim > 0 && tile('sim', 'Simulator time', `${hours(data.hours.sim)} h`, { kind: 'sim' }, 'Not flight time'),
+    tile('flights', 'Flights', String(data.tiles.flights), { kind: 'all', measure: 'flights' }),
+    tile('airports', 'Airports visited', String(data.tiles.airports), { kind: 'airports' }),
+    tile('aircraft', 'Aircraft flown', String(data.tiles.aircraft), { kind: 'fleet' }, 'Simulators not counted'),
+    tile('busiest-year', 'Busiest year', busiestYear?.key ?? '—',
+      busiestYear && { kind: 'year', year: Number(busiestYear.key), measure: 'total', only: 'flights' },
+      busiestYear && `${hours(busiestYear.hours)} h`),
     tile('busiest-month', 'Busiest month', busiestMonth ? monthText(busiestMonth.key) : '—',
+      busiestMonth && { kind: 'month', month: busiestMonth.key, measure: 'total', only: 'flights' },
       busiestMonth && `${hours(busiestMonth.hours)} h`),
     tile('longest-flight', 'Longest flight', longestFlight ? `${hours(longestFlight.hours)} h` : '—',
-      longestFlight && about(longestFlight.flight)),
-    tile('longest-leg', 'Longest leg', longestLeg ? `${Math.round(longestLeg.distance)} nm` : '—', [
-      longestLeg && about(longestLeg.flight),
-      unknownLegs > 0 && el('span', { class: 'tile-note' },
-        `${plural(unknownLegs, 'leg')} with an unknown airport not measured`),
-    ].filter(Boolean)));
+      flightNode(longestFlight), longestFlight && about(longestFlight.flight)),
+    tile('longest-leg', 'Longest leg', longestLeg ? `${Math.round(longestLeg.distance)} nm` : '—',
+      flightNode(longestLeg), [
+        longestLeg && about(longestLeg.flight),
+        unknownLegs > 0 && el('span', { class: 'tile-note' },
+          `${plural(unknownLegs, 'leg')} with an unknown airport not measured`),
+      ].filter(Boolean)));
 }
 
 function notes(data, book) {
@@ -197,6 +210,8 @@ export function render(root, ctx) {
   }, 'Reset filters and sorting');
 
   const draw = () => {
+    // No pop-up while the aircraft box names no aircraft: its figures would be of every aircraft.
+    bindDrill(filter.aircraftText ? null : { ctx, filter: () => ({ ...filter }) });
     reset.hidden = !Object.values(filter).some(Boolean);
     // Aircraft text that names none shows no flights, rather than all of them.
     if (filter.aircraftText) {
@@ -212,7 +227,7 @@ export function render(root, ctx) {
       tiles(data, book),
       data.tiles.flights === 0 && data.hours.logged === 0 && el('p', {},
         data.filtered ? 'No flight matches this filter.' : 'No flights yet. Use New flight to add one.'),
-      mapCard(data.visited),
+      mapCard(data.visited, code => openDrill({ kind: 'airport', code })),
       el('div', { class: 'charts' },
         dated && [
           YEAR_SERIES.map(series => yearCard(data, series)),
@@ -222,6 +237,10 @@ export function render(root, ctx) {
         data.models.length > 0 && modelsCard(data),
         dated && landingsCard(data),
         data.airports.length > 0 && airportsCard(data)),
+      (data.tiles.flights > 0 || dated) && [
+        patternsSection(book, { filter, today }),
+        trendsSection(book, { filter, today }),
+      ],
     ].flat().filter(Boolean));
   };
 
