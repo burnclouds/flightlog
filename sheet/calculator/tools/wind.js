@@ -1,11 +1,11 @@
-// Runway wind, heading and ground speed, and finding the wind.
+// Runway wind, heading and ground speed, finding the wind, ground track and required airspeed.
 
 import {
-  parseRunway, runwayWind, headingGroundSpeed, findWind, convertDirection,
+  parseRunway, runwayWind, headingGroundSpeed, findWind, convertDirection, groundTrack, requiredAirspeed,
 } from '../math/wind.js';
 import {
   read, readWind, readVariation, result, headAndCross, knots, degrees, whole, referenceName,
-  REFERENCES, WIND_FIELDS, VARIATION_FIELDS, windUsed,
+  REFERENCES, WIND_FIELDS, VARIATION_FIELDS, windUsed, offer,
 } from './common.js';
 
 const WIND_NOTE = 'METAR and forecasts are true; ATIS, AWOS or ASOS by radio, and tower are magnetic. '
@@ -48,6 +48,23 @@ const runway = {
   },
 };
 
+// The course, speed and wind, and the answer or what is wanting.
+function headed(values) {
+  const problems = [];
+  const ref = values.courseRef.text === 'T' ? 'T' : 'M';
+  const course = read(values.course, 'course', problems, { min: 0, max: 360 });
+  const tas = read(values.tas, 'true airspeed', problems, { min: 0 });
+  const wind = readWind(values, ref, problems);
+  const found = problems.length ? null : headingGroundSpeed({ course, tas, dir: wind.dir, speed: wind.speed });
+  if (found?.error) problems.push(found.error);
+  return { problems, ref, wind, found };
+}
+
+const groundSpeedOffer = ({ problems, found }) => (
+  problems.length ? {} : { gsPlan: { groundSpeed: offer(found.groundSpeed) } });
+
+const TAS_FIELD = { name: 'tas', label: 'True airspeed (kt)', share: 'tasPlan' };
+
 const heading = {
   id: 'heading',
   group: 'Wind',
@@ -57,18 +74,12 @@ const heading = {
   fields: [
     { name: 'course', label: 'Course (°)' },
     { name: 'courseRef', label: 'Course is', options: REFERENCES, def: 'M' },
-    { name: 'tas', label: 'True airspeed (kt)' },
+    TAS_FIELD,
     ...WIND_FIELDS,
     ...VARIATION_FIELDS,
   ],
   compute(values) {
-    const problems = [];
-    const ref = values.courseRef.text === 'T' ? 'T' : 'M';
-    const course = read(values.course, 'course', problems, { min: 0, max: 360 });
-    const tas = read(values.tas, 'true airspeed', problems, { min: 0 });
-    const wind = readWind(values, ref, problems);
-    const found = problems.length ? null : headingGroundSpeed({ course, tas, dir: wind.dir, speed: wind.speed });
-    if (found?.error) problems.push(found.error);
+    const { problems, ref, wind, found } = headed(values);
     return result(problems, () => {
       const correction = whole(found.correction);
       return [
@@ -79,6 +90,98 @@ const heading = {
         ...headAndCross(found),
       ];
     });
+  },
+  gives: ['gsPlan'],
+  provides: values => groundSpeedOffer(headed(values)),
+};
+
+function tracked(values) {
+  const problems = [];
+  const ref = values.headingRef.text === 'T' ? 'T' : 'M';
+  const flownHeading = read(values.heading, 'heading', problems, { min: 0, max: 360 });
+  const tas = read(values.tas, 'true airspeed', problems, { min: 0 });
+  const wind = readWind(values, ref, problems);
+  const found = problems.length ? null
+    : groundTrack({ heading: flownHeading, tas, dir: wind.dir, speed: wind.speed });
+  if (found?.error) problems.push(found.error);
+  else if (Math.abs(found?.drift ?? 0) > 90) {
+    problems.push('The wind is faster than the airplane along this heading: it is carried backwards.');
+  }
+  return { problems, ref, wind, found };
+}
+
+const track = {
+  id: 'track',
+  group: 'Wind',
+  short: 'Track',
+  title: 'Ground track',
+  note: WIND_NOTE,
+  fields: [
+    { name: 'heading', label: 'Heading (°)' },
+    { name: 'headingRef', label: 'Heading is', options: REFERENCES, def: 'M' },
+    TAS_FIELD,
+    ...WIND_FIELDS,
+    ...VARIATION_FIELDS,
+  ],
+  compute(values) {
+    const { problems, ref, wind, found } = tracked(values);
+    return result(problems, () => {
+      const drift = found.drift === null ? 0 : whole(found.drift);
+      return [
+        windUsed(wind.dir, ref, wind.speed),
+        [`Track (${referenceName(ref)})`, found.track === null ? 'none' : `${degrees(found.track)}°`],
+        ['Ground speed', knots(found.groundSpeed)],
+        ['Drift', drift ? `${Math.abs(drift)}° ${drift > 0 ? 'right' : 'left'}` : 'none'],
+      ];
+    });
+  },
+  gives: ['gsPlan'],
+  // Standing still is no ground speed to plan with.
+  provides(values) {
+    const worked = tracked(values);
+    return worked.found?.track === null ? {} : groundSpeedOffer(worked);
+  },
+};
+
+function wanted(values) {
+  const problems = [];
+  const ref = values.courseRef.text === 'T' ? 'T' : 'M';
+  const course = read(values.course, 'course', problems, { min: 0, max: 360 });
+  const groundSpeed = read(values.wantedGs, 'wanted ground speed', problems, { min: 0 });
+  const wind = readWind(values, ref, problems);
+  const found = problems.length ? null
+    : requiredAirspeed({ course, groundSpeed, dir: wind.dir, speed: wind.speed });
+  if (found?.error) problems.push(found.error);
+  else if (found && found.tas < 1) problems.push('No airspeed is needed: the wind alone gives that ground speed.');
+  return { problems, ref, wind, found };
+}
+
+const required = {
+  id: 'required',
+  group: 'Wind',
+  short: 'Req. TAS',
+  title: 'Required airspeed',
+  note: WIND_NOTE,
+  fields: [
+    { name: 'course', label: 'Course (°)' },
+    { name: 'courseRef', label: 'Course is', options: REFERENCES, def: 'M' },
+    { name: 'wantedGs', label: 'Wanted ground speed (kt)' },
+    ...WIND_FIELDS,
+    ...VARIATION_FIELDS,
+  ],
+  compute(values) {
+    const { problems, ref, wind, found } = wanted(values);
+    return result(problems, () => [
+      windUsed(wind.dir, ref, wind.speed),
+      ['True airspeed', knots(found.tas)],
+      [`Heading (${referenceName(ref)})`, `${degrees(found.heading)}°`],
+      ...headAndCross(found),
+    ]);
+  },
+  gives: ['tasPlan'],
+  provides(values) {
+    const { problems, found } = wanted(values);
+    return problems.length ? {} : { tasPlan: { tas: offer(found.tas) } };
   },
 };
 
@@ -106,7 +209,7 @@ const find = {
     { name: 'course', label: 'Course made good (°)' },
     { name: 'courseRef', label: 'Heading and course are', options: REFERENCES, def: 'M' },
     { name: 'groundSpeed', label: 'Ground speed (kt)' },
-    { name: 'tas', label: 'True airspeed (kt)' },
+    { name: 'tas', label: 'True airspeed (kt)', share: 'tasActual' },
     ...VARIATION_FIELDS,
   ],
   compute(values) {
@@ -123,6 +226,7 @@ const find = {
     });
   },
   // Offered to the tools that take a wind, in the reference it was flown in.
+  gives: ['wind'],
   provides(values) {
     const { problems, wind, ref } = flown(values);
     if (problems.length) return {};
@@ -132,4 +236,4 @@ const find = {
   },
 };
 
-export const WIND_TOOLS = [runway, heading, find];
+export const WIND_TOOLS = [runway, heading, find, track, required];

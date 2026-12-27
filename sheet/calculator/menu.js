@@ -8,6 +8,24 @@ export const hashFor = id => `#tool-${id}`;
 
 export const toolFor = (hash, tools) => tools.find(tool => hashFor(tool.id) === hash) ?? null;
 
+// The tools kept a button in the pop-up: `row` holds their places, `order` when they were used, latest first.
+// A tool not in the row takes the place of the one used longest ago, so that the others do not move.
+export function used(recent, id, tools, count = 3) {
+  const known = list => (Array.isArray(list)
+    ? [...new Set(list)].filter(x => tools.some(tool => tool.id === x)) : []);
+  let row = known(recent?.row).slice(0, count);
+  const before = known(recent?.order).filter(x => row.includes(x));
+  const order = [id, ...before.filter(x => x !== id), ...row.filter(x => x !== id && !before.includes(x))];
+  if (!row.includes(id)) {
+    if (row.length < count) row = [...row, id];
+    else {
+      const out = order[order.length - 1];
+      row = row.map(x => (x === out ? id : x));
+    }
+  }
+  return { row, order: order.filter(x => row.includes(x)) };
+}
+
 // [heading, its tools], in the order of the list.
 export function groups(tools) {
   const found = new Map();

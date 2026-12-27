@@ -1,7 +1,10 @@
-// Descent, or climb, to pattern altitude or to another altitude.
+// Descent, or climb, to pattern altitude or to another altitude; and climb gradients.
 
-import { descent } from '../math/nav.js';
-import { read, result, grouped } from './common.js';
+import { descent, climbGradient } from '../math/nav.js';
+import { read, result, grouped, tenths } from './common.js';
+
+const GROUP = 'Altitude, climb and descent';
+const GROUND_SPEED = { name: 'groundSpeed', label: 'Ground speed (kt)', share: 'gsPlan' };
 
 const toPattern = values => values.target.text !== 'altitude';
 const forRate = values => values.solve.text !== 'distance';
@@ -13,7 +16,7 @@ const miles = distance => (Math.max(1, Math.ceil(distance * 10 - 1e-9)) / 10).to
 
 export const NAV_TOOLS = [{
   id: 'descent',
-  group: 'Altitude and descent',
+  group: GROUP,
   short: 'Descent',
   title: 'Descent',
   fields: [
@@ -29,7 +32,7 @@ export const NAV_TOOLS = [{
       name: 'solve', label: 'Work out', def: 'rate',
       options: [['rate', 'The rate'], ['distance', 'Where to start']],
     },
-    { name: 'groundSpeed', label: 'Ground speed (kt)' },
+    GROUND_SPEED,
     { name: 'distance', label: 'Distance (NM)', showIf: forRate },
     { name: 'rate', label: 'Rate (fpm)', showIf: values => !forRate(values) },
   ],
@@ -53,6 +56,27 @@ export const NAV_TOOLS = [{
       forRate(values)
         ? [found.climb ? 'Climb rate' : 'Descent rate', feetPerMinute(found.rate)]
         : [found.climb ? 'Start up' : 'Start down', `${miles(found.distance)} NM before the target`],
+    ]);
+  },
+}, {
+  id: 'climb',
+  group: GROUP,
+  short: 'Climb',
+  title: 'Climb gradient',
+  fields: [
+    { name: 'gradient', label: 'Climb gradient (ft per NM)' },
+    // A climb's speed over the ground is no cruise speed.
+    { ...GROUND_SPEED, takes: true },
+  ],
+  compute(values) {
+    const problems = [];
+    const gradient = read(values.gradient, 'climb gradient', problems, { min: 0 });
+    const groundSpeed = read(values.groundSpeed, 'ground speed', problems, { min: 0 });
+    const found = problems.length ? null : climbGradient({ gradient, groundSpeed });
+    if (found?.error) problems.push(found.error);
+    return result(problems, () => [
+      ['Climb rate', feetPerMinute(found.rate)],
+      ['Climb gradient', `${tenths(found.percent)}%`],
     ]);
   },
 }];

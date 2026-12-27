@@ -1,6 +1,7 @@
 // What the tools share: reading a box, the fields that appear in several, and how figures are written.
 
 import { convertDirection } from '../math/wind.js';
+import { parseSixty, sixty } from '../math/convert.js';
 
 // Commas are taken only where they mark thousands.
 const NUMBER = /^-?((\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d*)?|\.\d+)$/;
@@ -29,7 +30,7 @@ export const referenceName = ref => (ref === 'T' ? 'true' : 'magnetic');
 export const WIND_FIELDS = [
   { name: 'windDir', label: 'Wind from (°)', share: 'wind' },
   { name: 'windRef', label: 'Wind direction is', options: REFERENCES, def: 'M', share: 'wind' },
-  { name: 'windSpeed', label: 'Wind speed (kt)', share: 'wind' },
+  { name: 'windSpeed', label: 'Wind speed (kt)', share: 'wind', needed: true },
 ];
 
 export const VARIATION_FIELDS = [
@@ -63,6 +64,34 @@ export function readWind(values, wanted, problems) {
   const dir = given === null || variation === null ? null : convertDirection(given, from, wanted, variation);
   return { dir, speed };
 }
+
+// A flight, or its fuel, is not longer than this: more is a figure mistyped.
+export const MAX_HOURS = 100;
+export const TOO_LONG = `That is more than ${MAX_HOURS} hours. Check the figures.`;
+
+// Hours from a box written as 1:15, 1:14:38 or 1.25; never less than nothing.
+export function readTime(box, label, problems, max = MAX_HOURS) {
+  const text = box.text.trim();
+  const value = text ? parseSixty(text) : null;
+  const named = label[0].toUpperCase() + label.slice(1);
+  if (!text) problems.push(`Enter the ${label}.`);
+  else if (value === null) problems.push(`${named} needs a time such as 1:15, 1:14:38 or 1.25.`);
+  else if (value < 0) problems.push(`${named} cannot be less than zero.`);
+  else if (value > max) problems.push(`${named} cannot be more than ${max.toLocaleString('en-US')} hours.`);
+  else return value;
+  return null;
+}
+
+export const timeUsed = hours => ['Time used', sixty(hours)];
+
+// A value offered to other tools: in full, shown whole.
+export const offer = (value, text = String(whole(value))) => ({ exact: value, text });
+
+export const celsius = value => `${whole(value)} °C`;
+export const tenths = value => value.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// Fuel needed is shown rounded up, and how far it goes rounded down.
+export const tenthsUp = value => tenths((Math.ceil(value * 10 - 1e-9) || 0) / 10);
+export const tenthsDown = value => tenths(Math.floor(value * 10 + 1e-9) / 10);
 
 export const whole = value => Math.round(value) || 0;
 export const grouped = value => whole(value).toLocaleString('en-US');

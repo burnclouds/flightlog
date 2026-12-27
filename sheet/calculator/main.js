@@ -2,7 +2,7 @@
 
 import { TOOLS } from './tools/index.js';
 import { createState, KEY } from './state.js';
-import { MARK, hashFor, toolFor, groups, onClosed } from './menu.js';
+import { MARK, hashFor, toolFor, groups, onClosed, used } from './menu.js';
 import { fits, nudge } from './layout.js';
 import { el } from '../js/ui/dom.js';
 import { watchForUpdate } from '../js/update.js';
@@ -25,11 +25,31 @@ function control(tool, field) {
   return node;
 }
 
+// The line under a box saying that a newer value is to be had, with a button to take it.
+function hint(tool, field, input) {
+  const words = el('span', { id: `${input.id}-newer` });
+  const button = el('button', {
+    type: 'button', class: 'button', 'data-use': input.id,
+    onclick: event => {
+      state.use(tool.id, field.name);
+      update();
+      // The button has gone. A keyboard goes on to the box; a tap must not bring up the phone's keyboard.
+      if (event.detail === 0) input.focus();
+      else title.focus({ preventScroll: true });
+    },
+  }, 'Use');
+  return { words, button, node: el('p', { class: 'calc-newer', hidden: true }, words, button) };
+}
+
 const forms = TOOLS.map(tool => {
   const boxes = tool.fields.map(field => {
     const input = control(tool, field);
     const label = el('span', {}, field.label);
-    return { field, input, label, node: el('label', { class: 'field' }, label, input) };
+    const row = el('label', { class: 'field' }, label, input);
+    const aside = field.after ? el('p', { class: 'calc-for', id: `${input.id}-for`, hidden: true }) : null;
+    const newer = field.share ? hint(tool, field, input) : null;
+    // Beside the label and not in it, so that the line is no part of the box's name.
+    return { field, input, label, row, newer, aside, node: el('div', { class: 'calc-box' }, row, aside, newer?.node) };
   });
   const problems = el('div', {});
   const lines = el('dl', { class: 'facts' });
@@ -51,9 +71,11 @@ const forms = TOOLS.map(tool => {
   return { tool, section, results, boxes, problems, lines };
 });
 
-// A button for each tool on the front, under its heading, and a short one in the pop-up to switch to it.
+// A button for each tool on the front, under its heading. In the pop-up, one to each of the tools used last,
+// and All tools, which lists every tool there in place of the form.
 const openers = {};
 const switches = {};
+const listed = {};
 document.getElementById('menu').append(...groups(TOOLS).map(([name, tools]) => el('section', {},
   el('h2', {}, name),
   el('div', { class: 'calc-buttons' }, tools.map(tool => {
@@ -66,23 +88,82 @@ document.getElementById('menu').append(...groups(TOOLS).map(([name, tools]) => e
     }, tool.title);
     return openers[tool.id];
   })))));
+// In place of the entry for the tool before, so that one Back closes.
+function goTo(tool) {
+  history.replaceState(history.state, '', hashFor(tool.id));
+  render();
+}
+
+const list = el('div', { id: 'tool-list', class: 'calc-menu', hidden: true }, groups(TOOLS).map(([name, tools]) => (
+  el('section', {},
+    el('h3', {}, name),
+    el('div', { class: 'calc-list' }, tools.map(tool => {
+      listed[tool.id] = el('button', { type: 'button', class: 'button', 'data-switch': tool.id, onclick: () => goTo(tool) },
+        tool.title);
+      return listed[tool.id];
+    }))))));
+body.append(list);
+
+const allTools = el('button', {
+  type: 'button', class: 'button', id: 'all-tools', 'aria-expanded': 'false', 'aria-controls': 'tool-list',
+  onclick: () => {
+    showList(list.hidden);
+    title.focus({ preventScroll: true });
+  },
+}, 'All tools');
 for (const tool of TOOLS) {
   switches[tool.id] = el('button', {
-    type: 'button', class: 'button', 'data-switch': tool.id, 'aria-label': tool.title,
-    // In place of the entry for the tool before, so that one Back closes.
-    onclick: () => {
-      history.replaceState(history.state, '', hashFor(tool.id));
-      render();
-    },
+    type: 'button', class: 'button', 'data-recent': tool.id, 'aria-label': tool.title, onclick: () => goTo(tool),
   }, tool.short);
-  switcher.append(switches[tool.id]);
+}
+
+const RECENT = `${KEY}:recent`;
+let recent;
+try {
+  recent = JSON.parse(window.localStorage.getItem(RECENT));
+} catch {
+  // Blocked or unreadable: the row starts empty.
+}
+function remember(id) {
+  recent = used(recent, id, TOOLS);
+  try {
+    window.localStorage.setItem(RECENT, JSON.stringify(recent));
+  } catch {
+    // The row lasts while the page does.
+  }
+}
+
+// One row: where the names will not go in it, the tool used longest ago is left out until there is room.
+function fitRow() {
+  if (!popup.open) return;
+  const buttons = recent.row.map(id => switches[id]);
+  switcher.replaceChildren(...buttons, allTools);
+  for (const button of buttons) button.hidden = false;
+  const wraps = () => allTools.offsetTop > switcher.firstElementChild.offsetTop
+    || buttons.some(b => !b.hidden && b.offsetTop !== allTools.offsetTop);
+  for (const id of [...recent.order].reverse()) {
+    if (!wraps()) return;
+    if (id !== shown) switches[id].hidden = true;
+  }
 }
 
 let shown = null;
 
 // The part of the pop-up that scrolls: all of it on a screen too short to hold the top still.
 const scroller = () => (getComputedStyle(body).overflowY === 'visible' ? popup : body);
+// Undefined while All tools is up.
 const current = () => forms.find(form => !form.section.hidden);
+
+function showList(on) {
+  list.hidden = !on;
+  allTools.setAttribute('aria-expanded', String(on));
+  const tool = toolFor(location.hash, TOOLS);
+  title.textContent = on ? 'All tools' : tool.title;
+  for (const form of forms) form.section.hidden = on || form.tool !== tool;
+  body.scrollTop = 0;
+  popup.scrollTop = 0;
+  pin();
+}
 
 // What can be seen of the scrolling part; a phone's keyboard may lie over the foot of it.
 function viewport() {
@@ -97,9 +178,10 @@ function pin() {
   if (!popup.open) return;
   // With large text the top can take much of the screen: then it scrolls away with the rest.
   popup.classList.toggle('calc-flow', popup.querySelector('.calc-head').offsetHeight > popup.clientHeight * 0.4);
+  if (!current()) return;
   const { results, boxes } = current();
   const { top, bottom } = viewport();
-  const tallest = Math.max(0, ...boxes.map(box => box.node.offsetHeight));
+  const tallest = Math.max(0, ...boxes.map(box => box.row.offsetHeight));
   const pinned = fits(results.offsetHeight, tallest + 16, bottom - top);
   results.classList.toggle('calc-pinned', pinned);
   // So that a box the browser scrolls to does not end up under them.
@@ -113,7 +195,7 @@ const typing = () => (popup.open && document.activeElement?.matches('.calc-body 
 // Brings the box being typed in, with its label, clear of pinned results and the foot of the screen.
 function reveal() {
   const input = typing();
-  if (!input) return;
+  if (!input || !current()) return;
   const { results } = current();
   const view = viewport();
   if (results.classList.contains('calc-pinned')) view.top += results.offsetHeight;
@@ -123,6 +205,7 @@ function reveal() {
 }
 
 function settle() {
+  fitRow();
   pin();
   reveal();
 }
@@ -134,13 +217,13 @@ function render() {
     if (popup.open) popup.close();
     return;
   }
-  const changed = !popup.open || shown !== tool.id;
+  const changed = !popup.open || shown !== tool.id || !list.hidden;
   shown = tool.id;
-  title.textContent = tool.title;
-  for (const form of forms) form.section.hidden = form.tool !== tool;
-  for (const [id, button] of Object.entries(switches)) {
-    if (id === tool.id) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
+  for (const buttons of [switches, listed]) {
+    for (const [id, button] of Object.entries(buttons)) {
+      if (id === tool.id) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    }
   }
   document.getElementById('cleared').hidden = true;
   if (!popup.open) popup.showModal();
@@ -148,10 +231,9 @@ function render() {
     pin();
     return;
   }
-  body.scrollTop = 0;
-  popup.scrollTop = 0;
-  pin();
-  switches[tool.id].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  remember(tool.id);
+  fitRow();
+  showList(false);
   // The title and not a box, which would bring up a phone's keyboard.
   title.focus({ preventScroll: true });
 }
@@ -196,12 +278,28 @@ function update() {
   for (const node of document.querySelectorAll('[data-notice="unkept"]')) node.hidden = state.kept();
   for (const { tool, boxes, problems, lines } of forms) {
     const found = view[tool.id];
-    for (const { field, input, label, node } of boxes) {
+    for (const { field, input, label, node, newer, aside } of boxes) {
       const { text, from } = found.fields[field.name];
       if (input.value !== text) input.value = text;
       const named = from ? `${field.label} · from ${from}` : field.label;
       if (label.textContent !== named) label.textContent = named;
       node.hidden = Boolean(field.showIf && !field.showIf(found.fields));
+      if (aside) {
+        const line = found.asides[field.name] ?? '';
+        aside.hidden = !line;
+        if (aside.textContent !== line) aside.textContent = line;
+      }
+      if (!newer) continue;
+      const note = found.notes[field.name];
+      newer.node.hidden = !note;
+      const words = note?.text ?? '';
+      if (newer.words.textContent !== words) newer.words.textContent = words;
+      if (note) {
+        newer.button.setAttribute('aria-label', `Use: ${words}`);
+      }
+      const described = [aside?.hidden === false && aside.id, note && newer.words.id].filter(Boolean).join(' ');
+      if (described) input.setAttribute('aria-describedby', described);
+      else input.removeAttribute('aria-describedby');
     }
     fill(problems, found.problems.join('\n'), () => found.problems.map(text => (
       // A box not yet filled is a request, not a warning.

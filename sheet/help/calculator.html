@@ -25,7 +25,7 @@
 <p>The first screen has a button for each tool, under its heading, and <strong>Clear all</strong>.</p>
 <ul>
 <li>A button opens its tool in a window over the page: the whole screen on a phone.</li>
-<li>The short buttons at the top of the window go straight to another tool.</li>
+<li>The buttons at the top of the window go straight to the last three tools you used; <strong>All tools</strong> lists every one. On a narrow screen or with large text, fewer are shown.</li>
 <li><strong>Close</strong>, the Escape key or your phone&#x27;s Back button returns to the first screen.</li>
 <li>Nothing you enter is removed by closing, switching, reloading or leaving the page.</li>
 </ul>
@@ -40,8 +40,33 @@
 <li>If the page says the browser is not keeping what you enter (private browsing, blocked or full storage), it lasts only while the page stays open.</li>
 </ul>
 <h2 id="values-offered-between-tools">Values offered between tools</h2>
-<p>A wind or a variation entered in one tool is offered in the others, with <strong>from</strong> and the tool&#x27;s name beside the box&#x27;s label. A wind is offered whole (direction, magnetic or true, speed and gust), and so is a variation with its East or West. Type over any part and the whole of it becomes that tool&#x27;s own, so that two winds are never mixed. A box you empty stays empty until you press that tool&#x27;s <strong>Clear</strong> button. With the page open in two tabs, what you type in one appears in the other.</p>
-<p>A wind from <strong>Find the wind</strong> is offered in the same way, but never takes the place of a wind you typed.</p>
+<p>A value you enter, or one a tool works out, is offered in other tools that need the same thing, with <strong>from</strong> and the tool&#x27;s name beside the box&#x27;s label. A value typed somewhere is offered ahead of a worked-out one. Where two tools work out the same value, the one from the tool you typed in most recently is used.</p>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Value</th><th>From</th><th>Offered to</th></tr>
+</thead>
+<tbody>
+<tr><td>Wind</td><td>any wind you enter, or <strong>Find the wind</strong></td><td>the tools with a wind</td></tr>
+<tr><td>Variation</td><td>any tool</td><td>the tools with a variation</td></tr>
+<tr><td>Planned true airspeed</td><td>Planned true airspeed, Planned Mach number, Required airspeed, or typed</td><td>Heading and ground speed, Ground track, Required calibrated airspeed</td></tr>
+<tr><td>Actual true airspeed</td><td>Actual true airspeed, Actual Mach number</td><td>Find the wind</td></tr>
+<tr><td>Planned ground speed</td><td>Heading and ground speed, Ground track, or typed (not in Climb gradient)</td><td>Descent, Climb gradient, Time, speed and distance, Fuel</td></tr>
+<tr><td>Pressure altitude and outside temperature</td><td>Pressure and density altitude, or typed</td><td>Planned true airspeed, Required calibrated airspeed</td></tr>
+<tr><td>Pressure altitude</td><td>Pressure and density altitude</td><td>Actual true airspeed</td></tr>
+<tr><td>Cruise outside temperature</td><td>typed beside an altitude in Planned true airspeed or Required calibrated airspeed</td><td>Planned Mach number, with the altitude it was for</td></tr>
+<tr><td>Indicated temperature</td><td>the actual airspeed tools</td><td>each other</td></tr>
+</tbody>
+</table>
+</div>
+<p>Things that are not the same are not offered: a planned ground speed is not put in <strong>Find the wind</strong>, which needs the speed you flew; an outside temperature is not put where an indicated one is wanted; a wanted ground speed stays in <strong>Required airspeed</strong>; the ground speed of a climb stays in <strong>Climb gradient</strong>; the temperature on the ground is not put in <strong>Planned Mach number</strong>; and the surface temperature in <strong>Cloud base</strong> stays there. A temperature a tool refuses is not offered.</p>
+<h3 id="typing-your-own">Typing your own</h3>
+<p>What you type in a box is never replaced. Type over an offered value and it becomes that tool&#x27;s own. A wind, or a variation with its East or West, is taken over whole, so that two winds are never mixed. A box you empty stays empty.</p>
+<p>The pressure altitude and outside temperature are two separate boxes. Type only the temperature and the altitude still follows <strong>Pressure and density altitude</strong>. Type your own altitude and the temperature box is left blank rather than filled from somewhere else.</p>
+<h3 id="a-newer-value-and-use">A newer value, and Use</h3>
+<p>When a newer value turns up elsewhere for a box you typed, one that follows something you typed, or a blank one, a line under the box says so, such as <strong>Heading and ground speed now gives 116 kt</strong>, with a <strong>Use</strong> button. A temperature is given with its altitude. A wind is taken whole: where your box holds a gust the newer wind has not got, the line says the gust will be removed. Nothing changes unless you press it. After <strong>Use</strong> the box follows that tool, as <strong>from</strong> shows, until you type in it or press <strong>Clear</strong>. If that tool can no longer give the value, the box goes blank.</p>
+<p>A temperature you typed stays when the altitude beside it changes. A line under it, such as <strong>Temperature typed for 4,501 ft</strong>, then says which altitude it was for, and Planned Mach number names that altitude. Type the temperature again for the new one.</p>
+<p>With the page open in two tabs, what you type in one appears in the other. Check a box marked <strong>from</strong> before you rely on it: what you typed on an earlier flight is kept until you clear it.</p>
 <h2 id="magnetic-and-true">Magnetic and true</h2>
 <p>Each wind has <strong>Wind direction is</strong>: <strong>Magnetic</strong> (the start) or <strong>True</strong>. METAR and forecasts are true; ATIS, AWOS or ASOS by radio, and tower are magnetic. Check this each time: a METAR wind left as Magnetic is wrong by the variation.</p>
 <p>Runways are magnetic. A course or heading can be either. The <strong>Variation</strong> and <strong>East</strong> or <strong>West</strong> are needed only to change from one to the other.</p>
@@ -56,6 +81,38 @@
 <p>Give the indicated altitude (on the ground, the field elevation), the altimeter setting and the temperature. Temperatures above 57 °C are refused, as they are likely °F. The dewpoint is optional. Without it the result is marked <strong>dry air</strong>, and on a warm, humid day it can be about 300 ft low, or more.</p>
 <h3 id="descent">Descent</h3>
 <p>Give your altitude and where you are going: pattern altitude (field elevation and a pattern height, 1000 ft to start) or an altitude. Then either a distance, for the rate needed (rounded up to the next 10 fpm), or a rate, for how far before the target to start (rounded up to 0.1 NM). A target above you is shown as a climb.</p>
+<h3 id="ground-track">Ground track</h3>
+<p>Give the heading, true airspeed and wind. It shows the track over the ground, the ground speed, and the drift with its side.</p>
+<h3 id="required-airspeed">Required airspeed</h3>
+<p>Give the course, the ground speed you want and the wind. It shows the true airspeed and heading that give it. It says so when the tailwind alone is faster than the speed wanted.</p>
+<h2 id="airspeed">Airspeed</h2>
+<p>These are for speeds below the speed of sound, and say so when you go past it. Temperatures are in °C. The <strong>outside air temperature</strong> is the air&#x27;s own, as forecast. The <strong>indicated temperature</strong> is what the airplane&#x27;s probe shows, which is warmer at speed; the whole of that warming is assumed to reach the probe. Density altitude here is for dry air, and is not given above 36,089 ft.</p>
+<ul>
+<li><strong>Planned true airspeed:</strong> from calibrated airspeed, pressure altitude and outside temperature; with Mach, density altitude and the indicated temperature to expect.</li>
+<li><strong>Actual true airspeed:</strong> from calibrated airspeed, pressure altitude and indicated temperature; with Mach, density altitude and the outside temperature.</li>
+<li><strong>Required calibrated airspeed:</strong> what to fly for a true airspeed, with Mach and density altitude.</li>
+<li><strong>Planned Mach number:</strong> true airspeed from Mach and outside temperature.</li>
+<li><strong>Actual Mach number:</strong> true airspeed from Mach and indicated temperature, with the outside temperature.</li>
+</ul>
+<h2 id="more-on-altitude-and-climb">More on altitude and climb</h2>
+<ul>
+<li><strong>Cloud base:</strong> the height of cumulus cloud above the ground, from the surface temperature and dewpoint. It is a rule of thumb.</li>
+<li><strong>Standard atmosphere:</strong> temperature and pressure at an altitude up to 65,000 ft.</li>
+<li><strong>Climb gradient:</strong> the rate, rounded up to the next 10 fpm, and the percentage for a gradient in feet per nautical mile at your ground speed.</li>
+</ul>
+<h2 id="time-and-fuel">Time and fuel</h2>
+<p>A time is typed as hours and minutes (<code>1:15</code>), with seconds (<code>1:14:38</code>), or as decimal hours (<code>1.25</code>). <code>2:32</code> is 2 hours 32 minutes; for 2 minutes 32 seconds type <code>0:02:32</code>.</p>
+<ul>
+<li><strong>Time, speed and distance:</strong> choose what to work out and give the other two. With a departure time (<code>14:30</code>) it shows the arrival time, in the same time zone.</li>
+<li><strong>Fuel:</strong> choose the fuel used, the flow or the endurance, and give the other two, in US gallons or pounds. With a ground speed it also shows the distance per gallon or pound, and the range on the fuel where you gave it or are working out the endurance. <strong>No reserve is added or taken off.</strong></li>
+<li><strong>Add and subtract time:</strong> the total as hours, minutes and seconds, and as decimal hours.</li>
+</ul>
+<h2 id="unit-conversions">Unit conversions</h2>
+<p>Choose what to convert, the figure and its unit; every other unit is shown. Each kind keeps its own figure. Fuel and oil by weight use 6 lb a gallon for avgas, 6.7 or 6.84 for Jet A and 7.5 for oil. Degrees and hours may be typed as decimals or with colons.</p>
+<h2 id="figures-and-rounding">Figures and rounding</h2>
+<p>Fuel used is rounded up to 0.1 and range down. A flight time over 100 hours is taken to be a mistyped figure.</p>
+<h2 id="comparing-with-a-handheld">Comparing with a handheld</h2>
+<p>A handheld E6B, Sporty&#x27;s especially, can differ from this page by some tens of feet of density altitude and by under 1 kt for actual Mach number.</p>
 </main>
 <nav aria-label="Help, after the page">
 <a href="../">Back to the app (modern version)</a>

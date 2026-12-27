@@ -618,7 +618,7 @@ th[aria-sort='descending'] .sort::after { content: ' ▼'; }
 .drive-file { display: grid; gap: .15rem; width: 100%; text-align: left; justify-items: start; overflow-wrap: anywhere; padding-block: .5rem; }
 
 /* The flight calculator: large buttons on the front, and a pop-up to a tool. */
-.calc-menu h2 { margin-top: 1rem; font-size: 1.15rem; }
+.calc-menu h2, .calc-menu h3 { margin-top: 1rem; font-size: 1.15rem; }
 .calc-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .6rem; margin-top: .5rem; }
 .calc-buttons .button { min-height: 64px; font-size: 1.15rem; }
 /* Apart from the tool buttons, so that it is not pressed for one of them. */
@@ -631,9 +631,20 @@ html:has(.calc-dialog[open]) { overflow: hidden; }
 .calc-head h2 { flex: 1 1 8rem; font-size: 1.2rem; min-width: 0; }
 .calc-head .button { flex: none; }
 /* Wrapped, so that none is out of sight; with many tools it scrolls within itself. */
-.calc-switch { display: flex; flex-wrap: wrap; gap: .35rem; max-height: min(10rem, max(7rem, 24vh)); overflow-y: auto; margin-top: .5rem; padding: 4px; }
-.calc-switch .button { flex: 1 0 auto; padding-inline: .35rem; font-size: .9rem; white-space: nowrap; }
-.calc-switch .button[aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+/* One row: the names take two lines before the row does. */
+.calc-switch { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.calc-switch .button { flex: 1 1 0; min-width: min-content; min-height: 48px; padding-inline: .3rem; font-size: .9rem; line-height: 1.2; }
+.calc-switch .button[hidden] { display: none; }
+.calc-switch .button[aria-current], .calc-list .button[aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.calc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .5rem; margin-top: .5rem; }
+.calc-list .button { min-height: 48px; }
+.calc-box { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.calc-box[hidden] { display: none; }
+.calc-newer { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: .35rem 0 0; font-size: .9rem; }
+.calc-newer[hidden] { display: none; }
+.calc-for { margin: .35rem 0 0; font-size: .9rem; }
+.calc-newer span { flex: 1 1 10rem; }
+.calc-newer .button { min-height: 48px; min-width: 4.5rem; }
 .calc-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1rem 1rem; }
 .calc-clear { margin-top: 1.5rem; }
 .calc-dialog.calc-flow { overflow-y: auto; }
@@ -644,6 +655,8 @@ html:has(.calc-dialog[open]) { overflow: hidden; }
 .calc-results.calc-pinned { position: sticky; top: 0; z-index: 1; }
 .calc-results p { margin: .25rem 0; }
 .calc-results .facts { margin-top: 0; }
+/* A long figure wraps rather than widening the pop-up. */
+.calc-results .facts dd { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 39.99rem), (max-height: 500px) {
   .calc-dialog { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
 }

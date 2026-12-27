@@ -57,3 +57,27 @@ export function findWind({ heading, course, groundSpeed, tas }) {
   if (speed < 0.5) return { dir: null, speed: 0 };
   return { dir: norm(Math.atan2(x, y) / RAD), speed };
 }
+
+// Where a heading takes the airplane: its movement through the air less where the wind comes from.
+export function groundTrack({ heading, tas, dir, speed }) {
+  if (!finite(heading, tas) || !usableWind(dir, speed)) return null;
+  if (tas <= 0) return { error: 'True airspeed must be more than zero.' };
+  if (speed === 0) return { track: norm(heading), groundSpeed: tas, drift: 0 };
+  const x = tas * Math.sin(heading * RAD) - speed * Math.sin(dir * RAD);
+  const y = tas * Math.cos(heading * RAD) - speed * Math.cos(dir * RAD);
+  const groundSpeed = Math.hypot(x, y);
+  if (groundSpeed < 0.5) return { track: null, groundSpeed: 0, drift: null };
+  const track = norm(Math.atan2(x, y) / RAD);
+  return { track, groundSpeed, drift: norm(track - heading + 180) - 180 };
+}
+
+// The true airspeed and heading that give a ground speed along a course.
+export function requiredAirspeed({ course, groundSpeed, dir, speed }) {
+  if (!finite(course, groundSpeed) || !usableWind(dir, speed)) return null;
+  if (groundSpeed <= 0) return { error: 'The wanted ground speed must be more than zero.' };
+  const { head, cross } = components(course, dir, speed);
+  const along = groundSpeed + head;
+  if (along <= 1e-9) return { error: 'The tailwind alone is as fast as the ground speed wanted, or faster.' };
+  const correction = Math.atan2(cross, along) / RAD;
+  return { tas: Math.hypot(along, cross), heading: norm(course + correction), correction, head, cross };
+}

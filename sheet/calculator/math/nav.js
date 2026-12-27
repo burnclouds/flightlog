@@ -1,4 +1,4 @@
-// Descent (or climb) to an altitude. Feet, NM, knots and feet per minute.
+// Descent (or climb) to an altitude, and climb gradients. Feet, NM, knots and feet per minute.
 
 // Give a distance to find the rate, or a rate to find the distance. A target above is a climb.
 export function descent({ from, to, groundSpeed, distance, rate }) {
@@ -15,4 +15,13 @@ export function descent({ from, to, groundSpeed, distance, rate }) {
     : { distance, rate: feet / (distance / groundSpeed * 60) };
   if (!Number.isFinite(result.distance) || !Number.isFinite(result.rate)) return null;
   return { ...result, feet, climb };
+}
+
+const FEET_PER_NM = 1852 / 0.3048;
+
+// A gradient in feet per NM, as a rate at a ground speed and as a percentage.
+export function climbGradient({ gradient, groundSpeed }) {
+  if (!Number.isFinite(gradient) || !Number.isFinite(groundSpeed) || gradient < 0) return null;
+  if (groundSpeed <= 0) return { error: 'The ground speed must be more than zero.' };
+  return { rate: gradient * groundSpeed / 60, percent: gradient / FEET_PER_NM * 100 };
 }
