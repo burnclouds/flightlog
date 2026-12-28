@@ -11,7 +11,7 @@ import { airportWarnings, findAirport, correctionOffered, parseHours, ROLES } fr
 import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
-  hasAdditions, nightWithoutTime, nightRaisedFrom, notStored, rolesOverTotal, soloWarning,
+  hasAdditions, nightWithoutTime, nightRaisedFrom, notStored, rolesOverTotal, unreadableSolo,
   holdingTicked, holdingPressed, fullStopsShown,
 } from '../flightform.js';
 import { matcher } from '../people.js';
@@ -332,6 +332,8 @@ function build(ctx, id, original) {
   // unticked box records nothing. Tracking has no control: what the flight or draft holds goes through as it is.
   let holdingValue = initial.holding;
   let heldTracking = initial.tracking;
+  // Solo is worked out, so it has no box either. A typed one goes through as it is.
+  let heldSolo = initial.solo;
   const holdingBox = el('input', { type: 'checkbox', name: 'holding' });
   const showHolding = () => { holdingBox.checked = holdingTicked(holdingValue); };
   // On `click`, which the form hears too, after this and before `change`.
@@ -341,7 +343,6 @@ function build(ctx, id, original) {
   const hoursField = key => copyField(HOURS[key], input(key, hoursInput(key)), total);
   const cfi = hoursField('cfi');
   controls.cfi.addEventListener('input', assumeDay);
-  const solo = hoursField('solo');
 
   // Instructors, students and safety pilots
   const chosen = Object.fromEntries(Object.keys(ROLES).map(key => [key, [...initial[key]]]));
@@ -588,6 +589,7 @@ function build(ctx, id, original) {
     correction: correction.checked ? 'yes' : '',
     holding: holdingValue,
     tracking: heldTracking,
+    solo: heldSolo,
     ...Object.fromEntries(Object.entries(tables).map(([key, table]) => [key, writeRows(table.read(), TABLES[key])])),
     ...stillExact(exact, original, exactFor, datedNow()),
   });
@@ -631,7 +633,6 @@ function build(ctx, id, original) {
     showWarnings();
     showFullStops();
     showRoleTimes();
-    showSoloTime();
     showNightTime();
     showNightStops();
     showTimes();
@@ -703,17 +704,6 @@ function build(ctx, id, original) {
     const text = rolesOverTotal({ total: total.value, dual: dual.value, sic: sic.value, safety: safety.value });
     if (text === roleTimes.textContent) return;
     roleTimes.replaceChildren(...text ? [el('p', {}, text)] : []);
-  };
-
-  // The same for a solo that is not counted as typed.
-  const soloTime = el('div', { class: 'warning solo-time wide', role: 'status' });
-  const showSoloTime = () => {
-    const { solo: typed, total, dual, cfi, sic, safety } = controls;
-    const text = soloWarning({ solo: typed.value, total: total.value, dual: dual.value, cfi: cfi.value,
-      sic: sic.value, safety: safety.value, correction: correction.checked,
-      simulator: known('aircraft').find(a => a.id === controls.aircraftId.value)?.category === 'SIM' });
-    if (text === soloTime.textContent) return;
-    soloTime.replaceChildren(...text ? [el('p', {}, text)] : []);
   };
 
   // Once shown it stays, so that a box being cleared does not go from under the pilot.
@@ -802,12 +792,15 @@ function build(ctx, id, original) {
         await draft.ctx.refresh();
         return;
       }
+      // Read before the draft goes.
+      const unsaved = unreadableSolo(values.solo);
       forget();
       // A filter left on could hide the flight just saved.
       resetFilter();
       draft.ctx.go('flights');
       draft.ctx.notify('info', changed ? 'Flight saved' : 'No changes to the flight', el('p', {},
         `${dateText(flight.date)}, ${flight.from} to ${flight.to}, ${hours(flight.total)} h.`));
+      if (unsaved) draft.ctx.notify('warning', 'Solo not saved', el('p', {}, unsaved));
       if (lost.length) {
         draft.ctx.notify('warning', 'Not everything typed was stored', lost.map(({ name, held, fields }) => el('p', {},
           held ? `${name} was already in your logbook and was kept as it is. `
@@ -850,6 +843,8 @@ function build(ctx, id, original) {
       el('p', {}, 'Restored unsaved entry. It is not in your logbook until you save it.'),
       el('button', { type: 'button', class: 'button', 'data-action': 'discard-draft', onclick: discardRestored },
         'Discard')),
+    restored && unreadableSolo(restored.values.solo)
+      && el('div', { class: 'warning old-solo' }, el('p', {}, unreadableSolo(restored.values.solo))),
     existing,
     stale,
     el('form', {
@@ -870,7 +865,6 @@ function build(ctx, id, original) {
     el('div', { class: 'pair' }, field('Total hours', total, 'big'), copyField('PIC hours', pic, total, 'big')),
     picHint,
     roleTimes,
-    soloTime,
     el('div', { class: 'pair steps' }, day.node, nightLdg.node),
     fullStops, nightTime, nightStops,
     el('div', { class: 'pair steps ends' }, approaches.node, el('label', { class: 'check' }, holdingBox, 'Holding done')),
@@ -885,8 +879,7 @@ function build(ctx, id, original) {
       hoursField('actInst'), simInst, safetyPilot, rowsNote, tables.approachList.node, detailFields('instrument')),
     group('Instruction received', ['dual', 'instructorIds', ...detailKeys('received')],
       hoursField('dual'), peopleField('instructorIds', 'Instructors'), detailFields('received')),
-    group('Instructing', ['cfi', 'solo', 'studentIds', ...detailKeys('instructing')], cfi, solo,
-      el('p', { class: 'note wide' }, 'Only for instruction you gave: enter the time that counts as solo.'),
+    group('Instructing', ['cfi', 'studentIds', ...detailKeys('instructing')], cfi,
       peopleField('studentIds', 'Students'), detailFields('instructing')),
     group('SIC and safety pilot', ['sic', 'safety', ...detailKeys('sic')], hoursField('sic'), hoursField('safety'),
       detailFields('sic')),
@@ -930,6 +923,7 @@ function build(ctx, id, original) {
     correction.checked = !!restored.values.correction;
     holdingValue = restored.values.holding ?? '';
     heldTracking = restored.values.tracking ?? '';
+    heldSolo = restored.values.solo ?? heldSolo;
     for (const key of Object.keys(chosen)) chosen[key] = [...restored.values[key] ?? []];
     for (const draw of draws) draw();
     showSafety();
@@ -946,7 +940,6 @@ function build(ctx, id, original) {
   showFullStops();
   showWarnings();
   showRoleTimes();
-  showSoloTime();
   showNightTime();
   showNightStops();
   showTimes();

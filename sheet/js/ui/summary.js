@@ -7,7 +7,8 @@ import { searchBox, aircraftBox } from './searchbox.js';
 import { matchAirports } from '../search.js';
 import { findAirport } from '../model.js';
 import {
-  STATUS, FIGURE_GROUPS, figures, shownFigure, leftOutWarning, untilText, dateText, formatList, parseList, applyEdits,
+  STATUS, FIGURE_GROUPS, figures, shownFigure, leftOutWarning, untilText, dateText, formatList, parseList, applyEdits, soloNote,
+  untypedSoloNote,
 } from '../view.js';
 
 const LISTS = [['certificates', 'Certificates'], ['ratings', 'Ratings'], ['endorsements', 'Endorsements']];
@@ -57,12 +58,17 @@ function totalsPage(ctx) {
   const byKey = new Map(figures(ctx.book).map(f => [f.key, f]));
   const total = byKey.get('total');
   const waiting = byKey.get('xcUnknownLegs');
+  const solo = soloNote(ctx.book);
+  const untyped = untypedSoloNote(ctx.book);
   return el('section', { class: 'ledger', 'aria-labelledby': 'totals-title' },
     el('h2', { id: 'totals-title' }, 'Totals'),
     figureButton(total, ctx, 'grand-total'),
     leftOut(ctx.book, 'They still count in total time, but this affects currency and the aircraft totals.'),
     total.prior && el('p', { class: 'note' },
       `Includes ${total.prior} h of prior experience, which has no flights to list.`),
+    solo && el('p', { class: 'warning solo-note' }, `${solo} `,
+      el('button', { type: 'button', class: 'link', onclick: () => editProfile(ctx) }, 'Edit profile and dates')),
+    untyped && el('p', { class: 'note untyped-solo' }, untyped),
     waiting.value > 0 && el('p', { class: 'warning' },
       `${waiting.text} ${waiting.value === 1 ? 'leg is' : 'legs are'} waiting on an unknown airport, `
       + 'so cross-country time may be short. ',

@@ -428,7 +428,7 @@ function unlikeCells({ row }, flight, book) {
     else if (column === 'TotalTime') figure(column, flight.total);
     else if (column === 'AllLandings') figure(column, (flight.dayLdg ?? 0) + (flight.nightLdg ?? 0));
     else if (column === 'Solo') {
-      figure(column, soloHours(flight, findAircraft(book, flight.aircraftId)), { kind: 'calculated' });
+      figure(column, soloHours(flight, findAircraft(book, flight.aircraftId), book), { kind: 'calculated' });
     } else if (column === 'CrossCountry') figure(column, xcUnknown ? undefined : xc, { kind: 'calculated' });
     else if (column === 'Date') see.text(column, flight.date, { isSame: (a, b) => a.trim() === b });
     else if (column === 'AircraftID') see.tail(column, written(book.aircraft.find(a => a.id === flight.aircraftId)?.tail));
@@ -914,7 +914,7 @@ function flightRow(book, record, names, tail) {
   const worked = (column, value) => put(column, value ? hoursCell(value) : blank(was(column)) ? '' : '0.00',
     old => isNumber(old) && Math.abs(Number(old) - value) <= 1e-9);
   const plane = findAircraft(book, flight.aircraftId);
-  const solo = soloHours(flight, plane);
+  const solo = soloHours(flight, plane, book);
   worked('Solo', solo);
   if (flight.solo > 0 && Math.abs(flight.solo - solo) > 1e-9) {
     leave(labelOf('solo'), plain(flight.solo), plane?.category === 'SIM' ? 'A simulator counts no solo time.'

@@ -2,7 +2,7 @@
 
 import { el, dialog, hours } from './dom.js';
 import { factGroup } from './facts.js';
-import { dateText, FIGURES, figures, detailFacts } from '../view.js';
+import { dateText, FIGURES, figures, detailFacts, soloNote } from '../view.js';
 import { listFlights, isFiltered } from '../flightlist.js';
 import { readZone } from '../zones.js';
 import { remove } from '../merge.js';
@@ -115,7 +115,9 @@ export function render(root, ctx, params) {
       : figures(book).find(f => f.key === 'total').prior;
     const n = list.flights.length;
     const counted = list.totals.flights;
+    const solo = figure?.key === 'solo' && soloNote(book);
     results.replaceChildren(...[
+      solo && el('p', { class: 'warning solo-note' }, solo),
       el('p', { class: 'count', role: 'status' },
         `${counted} ${counted === 1 ? 'flight' : 'flights'}${filtered ? ' matching the filter' : ''}, `
         + `${hours(list.totals.total)} h total time`

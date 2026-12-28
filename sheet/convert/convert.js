@@ -2,7 +2,7 @@
 // The files are comma separated with no quoting, so only the Comments column of the logbook may hold commas.
 // logbook.csv may also have a Solo column, which the old program did not write.
 
-import { soloCap, soloHours } from '../js/calc.js';
+import { soloHours } from '../js/calc.js';
 import {
   emptyBook, findAirport, localToday, oddPosition, parseHours, problemList,
 } from '../js/model.js';
@@ -206,7 +206,7 @@ function airportWarning(airports) {
 
 // {book, counts, doubtful, blockers, warnings}. The book may be saved only if there are no blockers.
 export function convert({ logbook, airports: airportText, planes: planeText }, now = new Date()) {
-  const { rows, hasSolo } = logRows(logbook);
+  const { rows } = logRows(logbook);
   const blockers = [];
   const repeatedAirports = new Set();
   const blankCodes = [];
@@ -311,18 +311,16 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     for (const { message } of problemList(checked)) note(message);
     const { total = 0, night = 0, dual = 0, sic = 0, safety = 0 } = hours;
     if (!unreadable.has('Total') && dual + sic + safety > total + TOLERANCE) {
-      // With instruction received or given, solo does not come from these times.
-      // Nor on a simulator, which counts none anyway.
-      const noSoloFromThis = !(hours.cfi > 0) && planes.get(tail)?.category !== 'SIM';
       note(dual > 0 ? 'Instruction received, SIC and safety pilot time add up to more than total.'
-        : `SIC and safety pilot time add up to more than total${noSoloFromThis ? ', so no solo time is counted.' : '.'}`);
+        : 'SIC and safety pilot time add up to more than total.');
     }
     if (flight.solo !== undefined && !unreadable.has('Total')) {
       const plane = planes.get(tail);
-      const counted = soloHours(flight, plane);
+      // The files say nothing of certificates, so every flight alone counts here.
+      const counted = soloHours(flight, plane, { pilot: {} });
       if (Math.abs(counted - flight.solo) > TOLERANCE) {
         note(plane?.category === 'SIM' ? `Solo ${flight.solo} is kept but not counted: a simulator counts no solo time.`
-          : `Solo ${flight.solo} is kept but not counted as typed: this flight counts ${counted} hours of solo.`);
+          : `Solo ${flight.solo} is kept but not used: this flight counts ${counted} hours of solo.`);
       }
     }
     if (counts.nightLdg > 0 && night === 0 && !unreadable.has('Night')) note('Night landings with no night time.');
@@ -342,12 +340,6 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
     ...emptyBook(), aircraft: stamped([...planes.values()]), airports: stamped(airports),
     people: stamped([...people.values()]), flights,
   };
-  // A flight giving instruction has only the solo typed on it, here or later in the app.
-  const simulators = new Set([...planes.values()].filter(p => p.category === 'SIM').map(p => p.id));
-  const noSolo = flights.filter(f => f.cfi > 0 && !(f.dual > 0) && f.solo === undefined && soloCap(f) > 0
-    && !simulators.has(f.aircraftId));
-  const noSoloHours = noSolo.reduce((sum, f) => sum + f.total, 0).toFixed(1);
-
   return {
     book,
     counts: {
@@ -363,11 +355,9 @@ export function convert({ logbook, airports: airportText, planes: planeText }, n
       ...blankWarning('input_airports.csv', 'the airport code', blankCodes),
       ...blankWarning('input_planes.csv', 'the tail number', blankTails),
       ...airportWarning(airports),
-      ...noSolo.length ? [`${noSolo.length} ${plural(noSolo.length, 'flight has', 'flights have')} instruction given `
-        + `(${noSoloHours} hours of total time). ${hasSolo ? `${plural(noSolo.length, 'It has', 'They have')} no Solo value`
-          : 'The files have no solo column'}, so no solo time is counted on ${plural(noSolo.length, 'it', 'them')}. `
-        + `Where some should be, ${hasSolo ? 'put it in the Solo column of logbook.csv' : 'add a Solo column to logbook.csv'} `
-        + 'and convert again, or open the flight and type it under Solo (with a student).'] : [],
+      ...flights.some(f => f.solo !== undefined) ? ['The Solo values are kept in the logbook file but not counted. '
+        + 'Solo is worked out: flights you flew alone, before your first pilot certificate. Add the certificate and '
+        + 'its date in Flightlog.'] : [],
     ],
   };
 }

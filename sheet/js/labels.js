@@ -4,7 +4,7 @@ const LABELS = {
   date: 'Date', aircraftId: 'Aircraft', from: 'From', to: 'To', dayLdg: 'Day landings', nightLdg: 'Night landings',
   nightFullStop: 'Night full stops', approaches: 'Approaches', holding: 'Holding', tracking: 'Tracking',
   total: 'Total', night: 'Night', pic: 'PIC', sic: 'SIC', safety: 'Safety pilot', actInst: 'Actual instrument',
-  simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', solo: 'Solo (with a student)',
+  simInst: 'Simulated instrument', dual: 'Instruction received', cfi: 'Instruction given', solo: 'Solo as typed',
   instructorIds: 'Instructors',
   studentIds: 'Students', safetyPilotIds: 'Safety pilot name',
   student: 'Student', instructor: 'Instructor', safetyPilot: 'Safety pilot', passengers: 'Passengers', notes: 'Notes', correction: 'Correction', note: 'Note', tail: 'Tail number',

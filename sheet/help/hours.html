@@ -26,32 +26,31 @@
 <li><strong>Day</strong> is the total less night.</li>
 <li><strong>PIC</strong> follows the total on a new flight until you type a PIC figure.</li>
 <li><strong>Role time warning.</strong> If instruction received, SIC and safety pilot time together are more than the total, the form warns: &quot;Instruction received, SIC and safety pilot time add up to …, which is more than the total of …. Check these times.&quot; It does not stop you saving. The same check runs in the converter and on imported flights.</li>
-<li><strong>Night landings with no night time</strong> (modern version): if a flight has night landings and its night time is blank or 0, the form says so. Night landings count in your totals and in night currency either way.</li>
+<li><strong>Night landings with no night time</strong>: if a flight has night landings and its night time is blank or 0, the form says so. Night landings count in your totals and in night currency either way.</li>
 </ul>
 <h2 id="instrument">Instrument</h2>
 <p><strong>Instrument</strong> in the totals is <strong>actual plus simulated</strong> instrument time, for every flight and for prior experience. The Summary shows the instrument total, and the two parts separately.</p>
-<p>When you enter simulated instrument time, the form asks who was safety pilot. Approaches are counted separately from instrument time. Instrument currency reads the approaches, holding and course tracking; see <a href="currency.html">Currency</a>. How holding and tracking are recorded differs by version:</p>
-<ul>
-<li><strong>Modern version:</strong> <strong>Holding done</strong> is a box. It is never ticked for you. Course tracking is counted for any flight with an approach or a hold; see <a href="forms.html#holding-and-course-tracking">Holding and course tracking</a>.</li>
-<li><strong>Strict version:</strong> both are yes-or-no answers on the flight form.</li>
-</ul>
+<p>When you enter simulated instrument time, the form asks who was safety pilot. Approaches are counted separately from instrument time. Instrument currency reads the approaches, holding and course tracking; see <a href="currency.html">Currency</a>. <strong>Holding done</strong> is a box. It is never ticked for you. Course tracking is counted for any flight with an approach or a hold; see <a href="forms.html#holding-and-course-tracking">Holding and course tracking</a>.</p>
+<p><strong>Night instruction received and night PIC.</strong> Each counts the night time on a flight, but never more than the instruction received or PIC time on it.</p>
 <h2 id="solo">Solo</h2>
-<p>Solo is worked out from the rest of the flight. It is not typed, except where the rules below say so.</p>
-<p><strong>Modern version</strong></p>
+<p>Solo is a whole flight or none of it. It is not typed. A flight is solo when both of these are true:</p>
 <ul>
-<li><strong>A simulator</strong> (an aircraft of category SIM) has no solo, whatever is typed. A typed solo is kept, and the form says &quot;The solo typed is not counted, because a simulator counts no solo time.&quot; A simulator session is not flight time at all: see <a href="#simulator-sessions">Simulator sessions</a>.</li>
-<li><strong>A flight with instruction received</strong> has no solo, whatever is typed.</li>
-<li><strong>A flight with instruction given</strong> counts only the time you type in <strong>Solo (with a student)</strong>, under <strong>Instructing</strong>. The logbook cannot tell whether your student was licensed, so that figure is your call. Blank means none. It never counts for more than total time less SIC and safety pilot time.
+<li><strong>You were the only one aboard.</strong> It is not solo if any of these is on the flight: a name listed as a passenger, student, instructor or safety pilot; a student or instructor name; a named person under People on board, other than one whose role is PIC; instruction received or given; SIC or safety pilot time; or simulated instrument time.</li>
+<li><strong>It was before your first pilot certificate.</strong> That is the earliest date of a Sport, Recreational, Private, Commercial or ATP certificate. A student certificate and a remote pilot certificate do not count. A flight on the day of the certificate, or after it, is not solo.</li>
+</ul>
+<p><strong>Recording the date.</strong> On the Summary, press <strong>Edit profile and dates</strong> and add a line under <strong>Certificates</strong>, such as <code>Private: 2019-05-01</code>. The date is best written YYYY-MM-DD.</p>
+<p>Name each line for what it is. <code>Private</code>, <code>Sport</code>, <code>Commercial</code>, <code>ATP</code> and short forms such as <code>PPL</code>, <code>PP-ASEL</code> or <code>CP-AMEL</code> are understood.</p>
 <ul>
-<li>If you type a solo that is not counted as typed, the form says why: &quot;Solo is not counted on a flight with instruction received&quot;, &quot;The solo typed is not counted, because there is no instruction given&quot;, or &quot;Solo of … is more than the total less SIC and safety pilot time … Only … is counted.&quot;</li>
+<li>With no certificate date recorded, every flight you flew alone counts as solo, and the screens that show solo say so.</li>
+<li>The screens also warn, naming the line, when a certificate line is not recognised (a rating listed under Certificates is one), mixes pilot and instructor or student words, has no date that can be read, has more than one date, or is dated in the future. They warn too when Commercial or ATP is listed with no Sport, Recreational or Private certificate before it. Check the date solo is counted to, and correct the lines. Ratings belong under <strong>Ratings</strong>.</li>
 </ul>
-</li>
-<li><strong>Any other flight</strong> counts total time less SIC and safety pilot time. A typed solo on such a flight is not used. Passengers make no difference.</li>
-<li><strong>Prior experience and correction entries</strong> are not single flights. Instruction received is taken off them as well. With instruction given, the typed solo is used, never more than what is left. Without it, instruction given is taken off too.</li>
-<li>Solo is never below zero.</li>
+<p><strong>Other entries</strong></p>
+<ul>
+<li><strong>A simulator</strong> (an aircraft of category SIM) is never solo. A simulator session is not flight time at all: see <a href="#simulator-sessions">Simulator sessions</a>.</li>
+<li><strong>Prior experience and correction entries</strong> are not single flights. Each counts only a solo figure already typed on it, never more than its total less instruction received, SIC and safety pilot time. Without a typed figure it counts none, and the Summary and 8710 say how many hours that is. No screen types one.</li>
 </ul>
-<p><strong>Strict version</strong></p>
-<p>Solo counts the whole flight, or none of it. It is none if any of these is on the flight: a name listed as a passenger, student, instructor or safety pilot; instruction received or given; SIC or safety pilot time; or simulated instrument time. A simulator is never solo. There is no solo box in this version.</p>
+<p><strong>A half-typed flight from before</strong> may hold solo text that is not a number. The form says so; it does not stop you saving, and the text is not saved, so copy it into Notes to keep it.</p>
+<p><strong>Solo typed earlier.</strong> Flights can hold a solo figure typed before this rule, or brought in from another program. It is kept through every save, merge and export of your logbook, but no longer counted on a flight. The flight&#x27;s details show it as <strong>Solo as typed</strong> where it differs from what is counted, and the Garmin and ForeFlight pages list every solo figure they send differently.</p>
 <h2 id="cross-country">Cross-country</h2>
 <p>A flight is cross-country when the straight-line distance between its departure and destination airports is <strong>more than 50 nautical miles</strong>. The distance comes from the airports&#x27; positions in your logbook.</p>
 <ul>
@@ -66,7 +65,7 @@
 <li><strong>Approaches</strong> count toward the totals. The number on a flight is the figure instrument currency uses. If you list the approaches in detail, the count cannot be less than the rows add up to; see <a href="forms.html#approaches">the flight form</a>.</li>
 </ul>
 <h2 id="simulator-sessions">Simulator sessions</h2>
-<p>Both versions. A flight in an aircraft of category <strong>SIM</strong> is not flight time (14 CFR 1.1). Everything you recorded on it is kept, and shown when you open it in the flight list, where it is marked <strong>Simulator</strong>.</p>
+<p>A flight in an aircraft of category <strong>SIM</strong> is not flight time (14 CFR 1.1). Everything you recorded on it is kept, and shown when you open it in the flight list, where it is marked <strong>Simulator</strong>.</p>
 <p><strong>It counts in:</strong></p>
 <ul>
 <li><strong>Simulator time</strong>, shown by itself on the Summary under <strong>Simulator (not flight time)</strong> and never added to total time. It is the session&#x27;s total time, or its recorded simulator time if it has no total.</li>

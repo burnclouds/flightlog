@@ -6,7 +6,7 @@ import {
   newFlight, defaultsFor, parseHours, problemList, findAirport, isUS, oddPosition, isFlight, effectiveRoles, ROLES,
 } from './model.js';
 import { asWritten } from './people.js';
-import { distanceNm, soloCap } from './calc.js';
+import { distanceNm } from './calc.js';
 import { typedText } from './labels.js';
 import { findListed } from './airports.js';
 import { nextUpdated, possibleDuplicates, withCodeMarks } from './merge.js';
@@ -14,7 +14,7 @@ import { IMPORT_SOURCES } from './fields.js';
 
 export const HOURS = {
   total: 'Total', pic: 'PIC', night: 'Night', actInst: 'Actual instrument', simInst: 'Simulated instrument',
-  dual: 'Instruction received', cfi: 'Instruction given', solo: 'Solo (with a student)', sic: 'SIC', safety: 'Hours as safety pilot',
+  dual: 'Instruction received', cfi: 'Instruction given', solo: 'Solo as typed', sic: 'SIC', safety: 'Hours as safety pilot',
 };
 export const COUNTS = {
   dayLdg: 'Day landings', nightLdg: 'Night landings', nightFullStop: 'Night full stops', approaches: 'Approaches',
@@ -64,19 +64,11 @@ export function rolesOverTotal({ total, dual, sic, safety }) {
     + `which is more than the total of ${clear(all)}. Check these times.` : '';
 }
 
-// The warning where a typed solo is not counted as typed, else ''.
-export function soloWarning({ solo, total, dual, cfi, sic, safety, correction, simulator }) {
-  const hours = [solo, total, dual, cfi, sic, safety].map(text => (text.trim() === '' ? 0 : parseHours(text)));
-  if (hours.includes(null)) return '';
-  const [typed, all, received, given, second, safe] = hours;
-  if (!(typed > 0)) return '';
-  if (simulator) return 'The solo typed is not counted, because a simulator counts no solo time.';
-  if (received > 0 && !correction) return 'Solo is not counted on a flight with instruction received.';
-  if (!(given > 0)) return 'The solo typed is not counted, because there is no instruction given.';
-  const cap = soloCap({ total: all, dual: received, sic: second, safety: safe });
-  return typed > cap ? `Solo of ${typed} is more than the total less SIC and safety pilot time`
-    + `${received > 0 ? ' and instruction received' : ''}, which is ${cap}. Only ${cap} is counted.` : '';
-}
+// The form has no solo box, but a draft stored before may hold text in it that is no number. It does not stop
+// the save; the pilot is told of it instead.
+export const unreadableSolo = text => (text && text.trim() !== '' && parseHours(text) === null
+  ? `An earlier entry had “${text}” typed as solo. It is not a number of hours, so it is not saved. `
+    + 'Copy it into Notes to keep it.' : '');
 
 // Whether the form asks for night full stops: night landings entered, a value in the box, or a tailwheel airplane,
 // whose night currency counts them.
@@ -142,6 +134,7 @@ export function readForm(values, start, original) {
       continue;
     }
     const n = parseHours(text);
+    if (key === 'solo' && n === null) continue;
     if (n === null || !Number.isFinite(n)) problems.push(`${label}: “${text}” is not a number of hours.`);
     else patch[key] = n;
   }

@@ -7,7 +7,7 @@ import { acceptedText, exportChangeText, exportRows, exportText, notSentText, to
 import { download } from '../js/files.js';
 import { localToday } from '../js/model.js';
 import { dialog, el, field, hours } from '../js/ui/dom.js';
-import { dateText } from '../js/view.js';
+import { dateText, soloNote } from '../js/view.js';
 import { acceptance, alertText, differenceView, filePicker, plural, refusalBox } from './parts.js';
 
 const flightText = ({ date, route, total, aircraft }) => `${dateText(date) || 'No date'}, ${route}, ${hours(total)} h, ${aircraft}`;
@@ -19,6 +19,11 @@ export function makeExport(service) {
   const hasTypes = !!service.writeTypes;
   const theirFile = service.text.file ?? 'log entries';
   const fileTitle = hasTypes ? 'log entries' : 'logbook';
+  // The files carry solo as counted, so say so where the date that ends it is missing.
+  const soloWarning = () => {
+    const text = soloNote(book);
+    return text && el('p', { class: 'warning solo-note' }, text);
+  };
   const unverified = () => service.text.unverified && el('p', { class: 'warning' }, `${service.text.unverified}.`);
   let book = null;
   let entries = null; // the service's, or null with no usable file
@@ -337,6 +342,7 @@ export function makeExport(service) {
       title: `${text}?`,
       body: [
         unverified(),
+        soloWarning(),
         doubtful > 0 && el('p', { class: 'warning' }, `${plural(doubtful, 'ticked flight')} may already be in ${theirs}, or `
           + `${doubtful === 1 ? 'looks' : 'look'} like another. If so, ${theirs} ${service.text.twice} `
           + `${doubtful === 1 ? 'it' : 'them'} twice.`),
@@ -380,6 +386,7 @@ export function makeExport(service) {
       el('h2', {}, `${several ? 'Files' : 'File'} made for ${plural(made.count, 'flight')}, `
         + `${made.names ? 'with' : 'without'} names and notes`),
       unverified(),
+      soloWarning(),
       made.names !== names.checked && el('p', { class: 'warning', 'data-outdated': true }, 'You have changed “Include names and '
         + `notes” since. ${several ? 'These files were' : 'This file was'} made ${made.names ? 'with' : 'without'} them.`),
       el('div', { class: 'notice-actions' }, made.parts.map(part => {

@@ -2,19 +2,40 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14283c">
   <meta name="referrer" content="no-referrer">
-  <title>Flightlog Strict</title>
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/app.css">
+  <noscript><meta http-equiv="refresh" content="10; url=../sheet/"></noscript>
+  <title>Flightlog Strict has moved</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
 </head>
 <body>
-  <div id="app"></div>
-  <noscript>Flightlog Strict needs JavaScript.</noscript>
-  <script type="module" src="js/main.js"></script>
+  <header>
+    <h1>Flightlog Strict has moved</h1>
+  </header>
+  <main>
+    <p>There is now one version of Flightlog, and Strict is retired. It counts solo only when you were alone, as
+      Strict did, and only before your first pilot certificate.</p>
+    <p>Strict and Flightlog keep one logbook in this browser, so yours is already there. Nothing has been deleted.</p>
+    <p>If Strict is on your home screen, remove that icon and add Flightlog instead. <strong>On an iPhone or iPad,
+      first open Strict from its icon and save a copy of your logbook there:</strong> the icon may hold the only
+      copy of flights you have not saved.</p>
+    <section id="own-copy" hidden>
+      <p><strong>Before you remove the icon:</strong> this home screen app keeps its own copy of
+        your logbook, which Flightlog may not see. Save a copy here, then open Flightlog and press Open to choose it.
+        A half-typed flight is not part of the copy.</p>
+      <p><button type="button" id="save">Save a copy of the logbook</button></p>
+      <p id="said" role="status"></p>
+    </section>
+    <ul>
+      <li>
+        <a href="../sheet/">Open Flightlog</a>
+        <p id="soon">This page takes you there in a few seconds.</p>
+      </li>
+    </ul>
+  </main>
+  <script src="leave.js"></script>
 </body>
 </html>

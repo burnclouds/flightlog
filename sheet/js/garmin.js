@@ -195,7 +195,7 @@ export function readEntries(text) {
 function calculated(flight, book) {
   const { distance, xc, xcUnknown } = derive(flight, book);
   const figures = {
-    'Solo Duration': soloHours(flight, findAircraft(book, flight.aircraftId)), 'Cross Country Duration': xcUnknown ? null : xc,
+    'Solo Duration': soloHours(flight, findAircraft(book, flight.aircraftId), book), 'Cross Country Duration': xcUnknown ? null : xc,
     'Flight Duration': airborne(flight),
   };
   return { distance, figures };
@@ -476,14 +476,6 @@ function originalOf(flight) {
 const sameAircraft = (book, flight, original) => (
   !!original && !blank(written(original.row['Aircraft ID']))
   && aircraftFor(original.row['Aircraft ID'].trim(), book.aircraft) === flight.aircraftId);
-
-// Whether the flight is on a simulator where the aircraft Garmin's cell names is not, or the other way round.
-// An aircraft that cannot be told counts as no simulator.
-const movedSimulator = (book, flight, original) => {
-  const theirs = written(original?.row['Aircraft ID']).trim();
-  const isSim = id => findAircraft(book, id)?.category === 'SIM';
-  return isSim(flight.aircraftId) !== isSim(theirs && aircraftFor(theirs, book.aircraft));
-};
 
 // Garmin ties an entry to its type by this text, so both files must write it alike.
 const typeOf = (book, flight, original) => {
@@ -820,10 +812,9 @@ function entryRow(book, { flight, bad }, names) {
 
   const { distance, figures } = calculated(flight, book);
   const sameInputs = beside ? {} : {
-    'Solo Duration': sameTotal && untouched('dual', 'cfi', 'sic') && !(flight.safety > 0)
-      && !movedSimulator(book, flight, original)
-      // A typed solo that was changed. A flight brought in before it could be typed has none.
-      && (!(flight.cfi > 0) || flight.solo === undefined || flight.solo === Number(cell('Solo Duration'))),
+    // A figure of Garmin's is sent back only where the logbook counts the same. A blank stays until the flight changes.
+    'Solo Duration': blank(cell('Solo Duration')) ? sameTotal && untouched('dual', 'cfi', 'sic') && !(flight.safety > 0)
+      : !differs('Solo Duration', cell('Solo Duration'), figures['Solo Duration']),
     'Cross Country Duration': sameTotal && sameRoute,
     'Flight Duration': untouched('timeOff', 'timeOn'),
   };
@@ -838,6 +829,8 @@ function entryRow(book, { flight, bad }, names) {
     if (!sameInputs[column]) {
       if (blank(theirs) && !row[column]) continue;
       note(column, theirs, row[column], blank(theirs) ? 'Worked out by your logbook. Garmin’s own entry has none.'
+        : column === 'Solo Duration' ? (findAircraft(book, flight.aircraftId)?.category === 'SIM' ? 'A simulator counts no solo time.'
+          : 'Your logbook counts solo only when you were alone, before your first pilot certificate.')
         : own === null ? 'It cannot be worked out again, because an airport is not in your logbook.'
           : 'Worked out again, because the flight was changed after the import.', delta, THEIRS);
     } else if (own !== null) {

@@ -1,10 +1,10 @@
 // What the screens show, worked out from the book. No DOM or storage.
 
-import { totals, report8710, derive, airborne, soloHours, findAircraft, isSimulator } from './calc.js';
+import { totals, report8710, derive, airborne, soloHours, firstCertificate, findAircraft, isSimulator } from './calc.js';
 import { entriesHeld } from './keep.js';
 import { nextUpdated, possibleDuplicates, same as alike, withCodeMarks } from './merge.js';
 import { IMPORT_SOURCES } from './fields.js';
-import { findAirport, isUS, kForm, ROLES, holdingDone, trackingDone } from './model.js';
+import { findAirport, isFlight, isUS, kForm, ROLES, holdingDone, trackingDone } from './model.js';
 import { aliasesOf, codesOf, renamedTo } from './carry.js';
 import { lostWith } from './rename.js';
 import { labelOf, typedText } from './labels.js';
@@ -99,6 +99,30 @@ const LANDING_COLUMNS = ['nightLdg', 'nightLdgPic'];
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// Said wherever solo is shown, when the certificate date that ends it is missing or in doubt. Else null.
+export function soloNote(book) {
+  const { date, doubts } = firstCertificate(book.pilot);
+  const how = 'under Edit profile and dates on the Summary';
+  if (doubts.length) {
+    if (!book.flights.length && !book.prior.length) return null;
+    return `Check your certificates: ${doubts.join('; ')}. ${date
+      ? `Solo is counted up to ${dateText(date)}, which may not be right.`
+      : 'Every flight you flew alone counts as solo.'} Correct them ${how}.`;
+  }
+  if (date || !totals(book).solo) return null;
+  return 'No pilot certificate date is recorded, so every flight you flew alone counts as solo. Add your first '
+    + `certificate and its date, such as “Private: 2019-05-01”, ${how}.`;
+}
+
+// Prior experience and corrections count only a typed solo. Said on the Summary and 8710 where there is none.
+export function untypedSoloNote(book) {
+  const time = [...book.prior, ...book.flights.filter(f => !isFlight(f))]
+    .filter(e => e.solo === undefined && !isSimulator(findAircraft(book, e.aircraftId)))
+    .reduce((sum, e) => sum + (e.total ?? 0), 0);
+  return time > 0 ? `${hours(time)} h of prior experience and correction entries count no solo, because no solo `
+    + 'figure was typed on them.' : null;
+}
+
 // Entries whose kind of aircraft is not known drop out of every figure that depends on it.
 export function leftOutWarning(book) {
   const category = new Map(book.aircraft.map(a => [a.id, a.category]));
@@ -134,7 +158,7 @@ export function report8710View(book) {
 
   const category = new Map(book.aircraft.map(a => [a.id, a.category]));
   const leftOut = leftOutWarning(book);
-  const warnings = leftOut ? [leftOut] : [];
+  const warnings = [leftOut, soloNote(book), untypedSoloNote(book)].filter(Boolean);
   const airplaneFlights = book.flights.filter(f => AIRPLANES.includes(category.get(f.aircraftId)));
   const unknownLegs = airplaneFlights.filter(f => derive(f, book).xcUnknown).length;
   if (unknownLegs) {
@@ -578,7 +602,12 @@ function calculatedFacts(flight, book) {
   const sim = isSimulator(findAircraft(book, flight.aircraftId));
   if (sim) found['=sim'] = ['Simulator session', 'Not flight time'];
   if (Number.isFinite(flight.total)) {
-    if ([flight.dual, flight.cfi, flight.sic, flight.safety, flight.solo].every(number)) add('=solo', 'Solo', stored(sum.solo));
+    if ([flight.dual, flight.cfi, flight.sic, flight.safety].every(number)) {
+      const { date, doubts } = firstCertificate(book.pilot);
+      const doubt = !sum.solo || (date && !doubts.length) ? ''
+        : doubts.length ? ' (check your certificates)' : ' (no certificate date recorded)';
+      add('=solo', 'Solo', `${stored(sum.solo)}${doubt}`);
+    }
     if (!sim && (flight.from || flight.to)) {
       add('=xc', 'Cross-country', sum.xcUnknownLegs ? 'Not known: unknown airport' : stored(sum.xc));
     }
@@ -630,11 +659,11 @@ export function detailFacts(flight, book, zone = 'UTC') {
       facts: all.flatMap(key => {
         if (key.startsWith('=')) return calculated[key] ? [calculated[key]] : [];
         // As the edit form has it: off the sheet, a 0 in a core hours box only means nothing was entered.
-        // A typed solo is shown only where it is not what is counted.
+        // A solo typed earlier is shown only where it is not what is counted.
         if (key === 'passengers' && passengerNames(flight).length
           && flight.passengers.every(one => typeof one === 'string')) return [[labelOf(key), matchFacts(flight, book).join(', ')]];
         if (key === 'solo' && Number.isFinite(flight.solo)
-          && !(flight.solo > 0 && Math.abs(flight.solo - soloHours(flight, findAircraft(book, flight.aircraftId))) > 1e-9)) return [];
+          && Math.abs(flight.solo - soloHours(flight, findAircraft(book, flight.aircraftId), book)) <= 1e-9) return [];
         if (key === 'holding' || key === 'tracking') return answerFacts(key, flight, book);
         const unentered = flight[key] === 0 && Object.hasOwn(HOURS, key) && !fromSheet(flight);
         return recorded(flight[key]) && !unentered ? facts(key, flight[key], book, shownZone) : [];

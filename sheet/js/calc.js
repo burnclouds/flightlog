@@ -1,8 +1,8 @@
-// Totals and FAA 8710 figures, defined as the owner's spreadsheet defines them, except for solo and the
-// cross-country role figures. Those are defined as Classic defines them, but see soloHours for flights with instruction.
+// Totals and FAA 8710 figures, defined as the owner's spreadsheet defines them, except for solo, the night figures
+// by role (no more than the night or the role) and the cross-country role figures. See soloHours for solo.
 // Hours stay at full precision; rounding is for display only.
 
-import { findAirport, isFlight } from './model.js';
+import { findAirport, isFlight, localToday } from './model.js';
 
 const EARTH_RADIUS_NM = 6371.1 * 0.539956803;
 const XC_MINIMUM_NM = 50;
@@ -104,28 +104,101 @@ function sums(keys) {
   };
 }
 
-const clearHours = hours => Math.max(0, Math.round(hours * 1e9) / 1e9);
+// Certificate names are free text. Sport, recreational and private certificates, then commercial and ATP, end solo;
+// student, remote pilot and instructor certificates do not. PP-ASEL and the like are the usual short forms.
+const EARLY_CERTIFICATE = /\b(sport|recreational|private|ppl)\b|\bpp[- ]?(asel|amel|ases|ames|rh)\b/i;
+const LATER_CERTIFICATE = /\b(commercial|atp|airline transport|cpl|atpl)\b|\bcp[- ]?(asel|amel|ases|ames|rh)\b/i;
+const INSTRUCTOR = /\b(instructor|cfii?|mei)\b/i;
+const STUDENT = /\bstudent\b/i;
+// Not a pilot certificate, whatever else the name says.
+const OTHER = /\b(remote|uas|drone|107|ground|ctp)\b/i;
 
-// The most solo that a typed figure can count for: total less SIC, safety pilot and, on an entry that is not one
-// flight, instruction received. The rounding clears binary residue, as in 1.1 - 0.7 - 0.4.
-export const soloCap = ({ total = 0, dual = 0, sic = 0, safety = 0 }) => clearHours(total - dual - sic - safety);
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_NUMBERS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const monthOf = name => MONTH_NUMBERS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+// The ways a date is commonly written, each giving [year, month, day].
+const DATE_FORMS = [
+  [/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, m => [m[1], m[2], m[3]]],
+  [/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, m => [m[3], m[1], m[2]]],
+  [/\b(\d{1,2})[ -]([A-Za-z]{3,9})\.?[ -](\d{4})\b/g, m => [m[3], monthOf(m[2]), m[1]]],
+  [/\b([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/g, m => [m[3], monthOf(m[1]), m[2]]],
+];
 
-// A simulator (category SIM) counts no solo, whatever is typed. A flight with instruction received has none. One giving instruction has what the pilot typed in `solo`, since
-// the logbook cannot tell whether the student was licensed. Any other flight's is total less SIC and safety pilot
-// time. An entry that is not one flight (prior experience, or a correction) has the instruction received taken off
-// instead, and uses a typed `solo` if it gives instruction, else has that taken off too. Never below zero.
-export function soloHours(entry, aircraft, single = isFlight(entry)) {
+function datesIn(text) {
+  return DATE_FORMS.flatMap(([form, parts]) => [...String(text).matchAll(form)].flatMap(found => {
+    const [year, month, day] = parts(found).map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? [date.toISOString().slice(0, 10)] : [];
+  }));
+}
+
+// {date, doubts}: the earliest date of a pilot certificate, or null, and what leaves it in doubt.
+export function firstCertificate(pilot, today = localToday()) {
+  const found = [];
+  const doubts = [];
+  let undatedEarly = false;
+  for (const [name, value] of Object.entries(pilot?.certificates ?? {})) {
+    const early = EARLY_CERTIFICATE.test(name);
+    const flying = early || LATER_CERTIFICATE.test(name);
+    const instructor = INSTRUCTOR.test(name);
+    if (!flying) {
+      if (!instructor && !STUDENT.test(name) && !OTHER.test(name)) doubts.push(`“${name}” is not recognised`);
+      continue;
+    }
+    if (OTHER.test(name) && !instructor) continue;
+    if (instructor || STUDENT.test(name)) {
+      doubts.push(`“${name}” mixes pilot and instructor or student words, so it is not counted`);
+      continue;
+    }
+    const dates = [...new Set(datesIn(`${name} ${typeof value === 'string' ? value : ''}`))].sort();
+    if (!dates.length) {
+      doubts.push(`no date can be read for “${name}”`);
+      undatedEarly ||= early;
+      continue;
+    }
+    if (dates.length > 1) doubts.push(`“${name}” has more than one date, so the earliest is used`);
+    if (dates[0] > today) doubts.push(`“${name}” is dated in the future`);
+    found.push({ date: dates[0], early });
+  }
+  const date = found.map(one => one.date).sort()[0] ?? null;
+  // Commercial and ATP follow an earlier certificate, which is the one that ended solo.
+  if (date && !undatedEarly && !found.some(one => one.early && one.date === date)) {
+    doubts.push('no Sport, Recreational or Private certificate is listed before your Commercial or ATP one');
+  }
+  return { date, doubts };
+}
+
+const named = text => typeof text === 'string' && text.trim() !== '';
+// A crew row with a name is somebody else, but for the pilot's own as PIC.
+const crewAboard = crew => Array.isArray(crew)
+  && crew.some(person => named(person?.name) && !/^\s*pic\s*$/i.test(person.role ?? ''));
+
+// A name listed, or hours that take a second person, means someone else was aboard.
+function alone(entry) {
+  const names = [entry.passengers, entry.studentIds, entry.instructorIds, entry.safetyPilotIds];
+  const shared = [entry.dual, entry.cfi, entry.safety, entry.sic, entry.simInst];
+  return !names.some(list => list?.length) && !shared.some(hours => hours > 0)
+    && !named(entry.studentName) && !named(entry.instructorName) && !crewAboard(entry.crew);
+}
+
+function soloBefore(entry, aircraft, first, single) {
+  // A simulator is no aircraft.
   if (aircraft?.category === 'SIM') return 0;
-  const { dual = 0, cfi = 0, solo } = entry;
-  if (single && dual > 0) return 0;
-  const cap = soloCap(entry);
-  if (!(cfi > 0)) return cap;
-  if (solo === undefined) return single ? 0 : clearHours(cap - cfi);
-  return Math.min(solo, cap);
+  if (single) return alone(entry) && (!first || (ISO_DATE.test(entry.date ?? '') && entry.date < first)) ? entry.total ?? 0 : 0;
+  const { total = 0, dual = 0, sic = 0, safety = 0, solo = 0 } = entry;
+  // The rounding clears binary residue, as in 1.1 - 0.7 - 0.4.
+  return Math.min(solo, Math.max(0, Math.round((total - dual - sic - safety) * 1e9) / 1e9));
+}
+
+// A flight is solo in full or not at all: the pilot was the only one aboard, and it was before the first pilot
+// certificate. With no certificate date every flight alone counts, and the screens say so. An entry that is not one
+// flight (prior experience, or a correction) counts only the solo typed on it.
+export function soloHours(entry, aircraft, book, single = isFlight(entry)) {
+  return soloBefore(entry, aircraft, firstCertificate(book.pilot).date, single);
 }
 
 // What flights and prior experience have in common: hours that need no date, route or landing.
-function addHours(acc, entry, aircraft, single) {
+function addHours(acc, entry, aircraft, first, single) {
   const { total = 0, night = 0, dual = 0, pic = 0, actInst = 0, simInst = 0 } = entry;
   // Not flight time (14 CFR 1.1): only the training and instrument figures, and the simulator's own.
   const device = isSimulator(aircraft);
@@ -141,16 +214,16 @@ function addHours(acc, entry, aircraft, single) {
   acc.add('night', night);
   acc.add('day', total);
   acc.add('day', -night);
-  acc.add('solo', soloHours(entry, aircraft, single));
+  acc.add('solo', soloBefore(entry, aircraft, first, single));
   acc.add('pic', pic);
   acc.add('sic', entry.sic);
   acc.add('safety', entry.safety);
-  if (dual > 0) acc.add('nightDual', night);
-  if (pic > 0) acc.add('nightPic', night);
+  acc.add('nightDual', Math.min(night, dual));
+  acc.add('nightPic', Math.min(night, pic));
 }
 
-function addFlight(acc, flight, book) {
-  addHours(acc, flight, findAircraft(book, flight.aircraftId), isFlight(flight));
+function addFlight(acc, flight, book, first) {
+  addHours(acc, flight, findAircraft(book, flight.aircraftId), first, isFlight(flight));
   acc.add('approaches', flight.approaches);
   if (isSimulator(findAircraft(book, flight.aircraftId))) return;
   acc.add('flights', isFlight(flight) ? 1 : 0);
@@ -165,7 +238,7 @@ function addFlight(acc, flight, book) {
   acc.add('xc', xc);
   // Each role adds its own hours, not the whole flight.
   if (isXc) {
-    const solo = soloHours(flight, findAircraft(book, flight.aircraftId));
+    const solo = soloBefore(flight, findAircraft(book, flight.aircraftId), first, isFlight(flight));
     acc.add('xcDual', flight.dual);
     acc.add('xcSolo', solo);
     acc.add('xcPic', flight.pic);
@@ -178,9 +251,10 @@ function addFlight(acc, flight, book) {
 
 export function totals(book, flights = book.flights, { prior = true } = {}) {
   const acc = sums(TOTAL_KEYS);
-  for (const flight of flights) addFlight(acc, flight, book);
+  const first = firstCertificate(book.pilot).date;
+  for (const flight of flights) addFlight(acc, flight, book, first);
   if (prior) {
-    for (const entry of book.prior) addHours(acc, entry, findAircraft(book, entry.aircraftId), false);
+    for (const entry of book.prior) addHours(acc, entry, findAircraft(book, entry.aircraftId), first, false);
   }
   return acc.result();
 }

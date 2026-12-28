@@ -1,7 +1,7 @@
 // The Reports page: printable logbook pages, students and instructors, and trips.
 
 import { el, field, hours } from './dom.js';
-import { dateText } from '../view.js';
+import { dateText, soloNote } from '../view.js';
 import { aircraftFilter, aircraftProblem } from './searchbox.js';
 import { dataTable, isTableSet } from './datatable.js';
 import {
@@ -92,7 +92,7 @@ function logRow(row, aircraft) {
     el('td', { class: 'remarks' }, remarks.map(line => el('div', { class: 'clip' }, line))));
 }
 
-function logPage(page, number, of, book, aircraft, unknown) {
+function logPage(page, number, of, book, aircraft, unknown, solo) {
   const sumRow = (key, label, figures, first) => el('tr', { 'data-sum': key },
     el('th', { colspan: '5', scope: 'row' }, label),
     LOG_COLUMNS.map(column => el('td', { class: 'num', 'data-col': column.key }, figureText(column, figures[column.key]))),
@@ -114,14 +114,17 @@ function logPage(page, number, of, book, aircraft, unknown) {
         sumRow('forwarded', 'Amount forwarded', page.forwarded),
         sumRow('toDate', 'Total to date', page.toDate))),
     el('p', { class: 'log-foot' }, 'Totals are added before rounding, so printed figures may differ from their sum by '
-      + `0.1.${unknown ? ' ? = unknown airport. Such legs, here or in the amount forwarded, have no cross-country counted.' : ''}`));
+      + `0.1.${unknown ? ' ? = unknown airport. Such legs, here or in the amount forwarded, have no cross-country counted.' : ''}`
+      + `${solo ? ` ${solo}` : ''}`));
 }
 
 function logbook(book) {
   const data = logbookData(book, filter);
   if (data.reversed) return [el('p', { class: 'warning', role: 'alert' }, 'From is after To')];
   const aircraft = new Map(book.aircraft.map(a => [a.id, a]));
+  const solo = soloNote(book);
   return [
+    solo && el('p', { class: 'warning screen-only solo-note' }, solo),
     el('p', { class: 'note screen-only', role: 'status' },
       `${plural(data.count, 'flight')} on ${plural(data.pages.length, 'page')}. Print on landscape paper, `
       + 'at 100% scale. Prior experience and every flight before the From date are in the first amount forwarded.'
@@ -135,7 +138,7 @@ function logbook(book) {
     data.cut > 0 && el('p', { class: 'warning screen-only' },
       `${plural(data.cut, 'flight has', 'flights have')} remarks longer than a page, cut off with "…" in print.`),
     el('div', { class: 'log-scroll', tabindex: '0', role: 'region', 'aria-label': 'Logbook pages' },
-      data.pages.map((page, i) => logPage(page, i + 1, data.pages.length, book, aircraft, data.xcUnknownLegs > 0))),
+      data.pages.map((page, i) => logPage(page, i + 1, data.pages.length, book, aircraft, data.xcUnknownLegs > 0, solo))),
   ];
 }
 
@@ -154,7 +157,8 @@ function footRow(book, shown) {
 
 function tableReport(book, onChange) {
   const { rows } = flightTableData(book, filter);
-  return [dataTable({
+  const solo = soloNote(book);
+  return [solo && el('p', { class: 'warning solo-note' }, solo), dataTable({
     columns: TABLE_COLUMNS,
     rows,
     state: tableState('table'),

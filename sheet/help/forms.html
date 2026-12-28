@@ -33,7 +33,7 @@
 <tr><td>Night</td><td>Night vision time and operations</td></tr>
 <tr><td>Instrument</td><td>Approach details, IFR time, holds</td></tr>
 <tr><td>Instruction received</td><td>Instructor&#x27;s name, certificate, expiry and comments, ground instruction received</td></tr>
-<tr><td>Instructing</td><td>Solo (with a student, modern version only), student name, ground instruction given</td></tr>
+<tr><td>Instructing</td><td>Student name, ground instruction given</td></tr>
 <tr><td>SIC and safety pilot</td><td>PICUS, multi-pilot, examiner time, PIC name</td></tr>
 <tr><td>People on board</td><td>Name, role, email and phone of each person</td></tr>
 <tr><td>Events</td><td>Flight review, IPC, checkride, 61.58, night vision proficiency check</td></tr>
@@ -70,7 +70,6 @@
 <li>Every row you fill in needs a count.</li>
 </ul>
 <h2 id="holding-and-course-tracking">Holding and course tracking</h2>
-<p>This section is about the modern version. The Strict version asks yes or no for each.</p>
 <p><strong>Holding done</strong> is one box near the top of the form, with <strong>Approaches</strong>.</p>
 <ul>
 <li>It is never ticked for you. Tick it when you flew a hold. Approaches and a number of holds do not tick it.</li>
@@ -102,17 +101,7 @@
 <ul>
 <li><strong>0</strong> and <strong>No</strong> are shown. What was not recorded is left out. That includes a 0 in total, PIC, night, instrument, instruction, SIC and safety pilot hours on a flight that did not come from the sheet: as on the edit form, it means nothing was entered.</li>
 <li>Figures marked <strong>(calculated)</strong> are worked out and not stored: solo (see below), cross-country, total landings, and flight duration (time off to time on). Cross-country says so if an airport is unknown.</li>
-<li><strong>Solo</strong> (modern version; the Strict version counts solo only when you were alone, see <a href="versions.html">Two versions</a>):
-<ul>
-<li>A simulator (category SIM): none, whatever is typed.</li>
-<li>Instruction received: none.</li>
-<li>Instruction you gave: only what you type in <strong>Solo (with a student)</strong>, under <strong>Instructing</strong>. Left blank, it is none. The logbook cannot tell whether your student was licensed, so this is your call. The arrow copies the total. It never counts for more than the total less SIC and safety pilot time.</li>
-<li>Any other flight: the total, less SIC and safety pilot time. Passengers make no difference.</li>
-<li>Prior experience and correction entries are not single flights: instruction received is taken off too, and one with instruction given uses the solo typed, or else has instruction given taken off as well.</li>
-<li>Solo is never below zero. The form warns, without stopping you from saving, when the solo you typed is not counted as typed. The flight&#x27;s details show the calculated solo, and what you typed if it is different.</li>
-</ul>
-</li>
-<li>The flight form warns, without stopping you from saving, when instruction received, SIC and safety pilot time add up to more than the total.</li>
+<li><strong>Solo</strong> is the whole flight, if you were the only one aboard and it was before your first pilot certificate, else none. It is not typed. See <a href="hours.html#solo">Hours, solo and cross-country</a>. A solo typed on a flight earlier is kept, and the flight&#x27;s details show it as <strong>Solo as typed</strong> where it differs.</li>
 <li><strong>Cross-country</strong> is a flight whose airports are more than 50 nm apart. Its total counts in cross-country in full. Cross-country instruction received, solo and PIC count only the hours of that role on the flight, and the two non-PIC figures count instruction received and solo hours on a flight with no PIC time.</li>
 <li>Times show in the zone last chosen under <strong>Show times in</strong>, named beside each, with the date. A time stored without a date is UTC.</li>
 <li>Columns kept from an import are under <strong>Other</strong>. <strong>Imported entry</strong>, at the end and closed, holds the original entry as it came in.</li>

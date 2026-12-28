@@ -846,9 +846,9 @@ async function removeBook() {
     title: 'Remove the logbook from this device?',
     body: [
       text.map(line => el('p', { class: warn ? 'warning' : 'note' }, line)),
-      el('p', {}, 'This removes the copy kept in this browser and any half-typed flight, for both versions: '
-        + 'modern and Strict share them. Files you have saved are not touched.'),
-      el('p', {}, 'Close other Flightlog tabs of every version first: saving in one of them can put the logbook back.'),
+      el('p', {}, 'This removes the copy kept in this browser and any half-typed flight. Files you have saved are not '
+        + 'touched.'),
+      el('p', {}, 'Close other Flightlog tabs first: saving in one of them can put the logbook back.'),
     ],
     actions: [['Cancel', null], ['Save first', 'save'], ['Remove from this device', 'remove']],
   });
