@@ -29,7 +29,10 @@ export const referenceName = ref => (ref === 'T' ? 'true' : 'magnetic');
 
 export const WIND_FIELDS = [
   { name: 'windDir', label: 'Wind from (°)', share: 'wind' },
-  { name: 'windRef', label: 'Wind direction is', options: REFERENCES, def: 'M', share: 'wind' },
+  {
+    name: 'windRef', label: 'Wind direction is', def: 'M', share: 'wind',
+    options: [...REFERENCES, ['', 'Magnetic or True?']],
+  },
   { name: 'windSpeed', label: 'Wind speed (kt)', share: 'wind', needed: true },
 ];
 
@@ -43,6 +46,8 @@ export const VARIATION_FIELDS = [
 
 // Signed, east positive; null with the reason when it cannot be told.
 export function readVariation(values, problems) {
+  // So that the page can say which airport's variation went into a result.
+  values.variation.used = true;
   const size = read(values.variation, 'variation', problems, { min: 0, max: 180 });
   if (size === null || size === 0) return size;
   const side = values.variationSide.text;
@@ -57,8 +62,18 @@ export function readVariation(values, problems) {
 export function readWind(values, wanted, problems) {
   const speed = read(values.windSpeed, 'wind speed', problems, { min: 0 });
   if (speed === 0) return { dir: null, speed };
+  const { unturned } = values.windDir;
+  if (unturned) {
+    const to = referenceName(values.windRef.text);
+    problems.push(`Enter the variation, to use the wind from ${unturned} as ${to}.`);
+    return { dir: null, speed };
+  }
   const given = read(values.windDir, 'wind direction', problems, { min: 0, max: 360 });
-  const from = values.windRef.text === 'T' ? 'T' : 'M';
+  const from = values.windRef.text;
+  if (from !== 'M' && from !== 'T') {
+    problems.push('Say whether the wind direction is magnetic or true.');
+    return { dir: null, speed };
+  }
   if (from === wanted) return { dir: given, speed };
   const variation = readVariation(values, problems);
   const dir = given === null || variation === null ? null : convertDirection(given, from, wanted, variation);

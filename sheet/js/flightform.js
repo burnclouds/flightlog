@@ -77,6 +77,11 @@ export function soloWarning({ solo, total, dual, cfi, sic, safety, correction, s
     + `${received > 0 ? ' and instruction received' : ''}, which is ${cap}. Only ${cap} is counted.` : '';
 }
 
+// Whether the form asks for night full stops: night landings entered, a value in the box, or a tailwheel airplane,
+// whose night currency counts them.
+export const fullStopsShown = ({ nightLdg, nightFullStop, tailwheel }) => (
+  tailwheel || !['', '0'].includes(nightLdg.trim()) || nightFullStop !== '');
+
 export function formValues(flight) {
   const values = {
     date: flight.date ?? '', aircraftId: flight.aircraftId ?? '', from: flight.from ?? '', to: flight.to ?? '',

@@ -4,6 +4,10 @@ import { TOOLS } from './tools/index.js';
 import { createState, KEY } from './state.js';
 import { MARK, hashFor, toolFor, groups, onClosed, used } from './menu.js';
 import { fits, nudge } from './layout.js';
+import { setAirports } from './tools/navigate.js';
+import { createAircraft, planeFrom, fillFrom, loadedWords } from './aircraft.js';
+import { start, stop, advance, elapsed, remaining, clockText, readClock } from './math/timer.js';
+import { listLoader } from '../js/airports.js';
 import { el } from '../js/ui/dom.js';
 import { watchForUpdate } from '../js/update.js';
 
@@ -12,6 +16,7 @@ const popup = document.getElementById('tool');
 const body = document.getElementById('tool-body');
 const title = document.getElementById('tool-title');
 const switcher = document.getElementById('tool-switch');
+const aircraft = createAircraft(() => window.localStorage);
 
 function control(tool, field) {
   const node = field.options
@@ -41,6 +46,126 @@ function hint(tool, field, input) {
   return { words, button, node: el('p', { class: 'calc-newer', hidden: true }, words, button) };
 }
 
+// A set of numbered rows: a fieldset for every row the tool can have, of which the listed ones are shown.
+function rowSet(tool, boxes) {
+  const { word, max } = tool.rows;
+  const sets = Array.from({ length: max }, (_, i) => i + 1).map(slot => {
+    const legend = el('legend', {});
+    const facts = el('dl', { class: 'facts' });
+    const remove = el('button', {
+      type: 'button', class: 'button', 'data-remove': `${tool.id}-${slot}`,
+      onclick: () => {
+        state.removeRow(tool.id, slot);
+        update();
+        title.focus({ preventScroll: true });
+      },
+    });
+    const own = boxes.filter(box => box.field.row === slot);
+    const node = el('fieldset', { class: 'calc-row', hidden: true }, legend,
+      el('div', { class: 'fields' }, own.map(box => box.node)), facts, remove);
+    return { slot, node, legend, facts, remove, first: own[0].input };
+  });
+  const list = el('div', {}, sets.map(set => set.node));
+  const add = el('button', {
+    type: 'button', class: 'button', 'data-action': `add-${tool.id}`,
+    onclick: event => {
+      const slot = state.addRow(tool.id);
+      update();
+      if (slot !== null && event.detail === 0) sets[slot - 1].first.focus();
+    },
+  }, `Add ${word.toLowerCase()}`);
+  const full = el('p', { class: 'note', hidden: true }, `That is the most this page takes: ${max} ${word.toLowerCase()}s.`);
+  return { word, sets, list, add, full, order: '', node: el('div', {}, list, add, full) };
+}
+
+function paintRows(rows, listed, lines) {
+  const order = listed.join(',');
+  // Moved only when the order changes: moving a box takes the focus from it.
+  if (order !== rows.order) {
+    rows.order = order;
+    for (const set of rows.sets) set.node.hidden = !listed.includes(set.slot);
+    const wanted = listed.map(slot => rows.sets[slot - 1].node);
+    wanted.forEach((node, i) => {
+      const shown = [...rows.list.children].filter(child => !child.hidden);
+      if (shown[i] !== node) rows.list.insertBefore(node, shown[i] ?? null);
+    });
+  }
+  listed.forEach((slot, i) => {
+    const { legend, facts, remove } = rows.sets[slot - 1];
+    const name = `${rows.word} ${i + 1}`;
+    if (legend.textContent !== name) {
+      legend.textContent = name;
+      remove.textContent = `Remove ${name.toLowerCase()}`;
+    }
+    remove.disabled = listed.length < 2;
+    const found = lines[slot] ?? [];
+    fill(facts, JSON.stringify(found), () => found.map(([label, value]) => (
+      el('div', {}, el('dt', {}, label), el('dd', {}, value)))));
+  });
+  rows.add.disabled = listed.length >= rows.sets.length;
+  rows.full.hidden = !rows.add.disabled;
+}
+
+// Saving and loading whole aircraft for weight and balance.
+function hangar(tool) {
+  const name = el('input', { type: 'text', autocomplete: 'off', id: `${tool.id}-aircraft-name` });
+  const chosen = el('select', { autocomplete: 'off', id: `${tool.id}-aircraft` });
+  const said = el('p', { class: 'note', role: 'status' });
+  const load = el('button', { type: 'button', class: 'button', 'data-action': 'load-aircraft' }, 'Load');
+  const remove = el('button', { type: 'button', class: 'button', 'data-action': 'delete-aircraft' }, 'Delete');
+  const save = el('button', { type: 'button', class: 'button', 'data-action': 'save-aircraft' }, 'Save');
+  function list(pick = chosen.value) {
+    const names = aircraft.names();
+    chosen.replaceChildren(...(names.length ? names : ['']).map(n => el('option', { value: n }, n || 'None saved')));
+    chosen.value = names.includes(pick) ? pick : names[0] ?? '';
+    load.disabled = !names.length;
+    remove.disabled = !names.length;
+  }
+  save.addEventListener('click', () => {
+    const called = name.value.trim();
+    const view = state.view()[tool.id];
+    const { plane, problem, note } = planeFrom(view.fields, view.rows);
+    if (!called) said.textContent = 'Enter a name for the aircraft.';
+    else if (problem) said.textContent = problem;
+    else if (aircraft.get(called) && !window.confirm(`Replace the saved aircraft ${called}?`)) return;
+    else if (!aircraft.save(called, plane)) said.textContent = 'This browser would not save it.';
+    else {
+      said.textContent = `Saved ${called}.${note ? ` ${note}` : ''}`;
+      list(called);
+    }
+  });
+  load.addEventListener('click', () => {
+    const plane = aircraft.get(chosen.value);
+    if (!plane) {
+      said.textContent = 'That aircraft is no longer saved.';
+      list();
+      return;
+    }
+    if (state.filled(tool.id) && !window.confirm(`Put ${chosen.value} in place of what is in ${tool.title.toLowerCase()}?`)) return;
+    const { values, rows } = fillFrom(plane);
+    state.fill(tool.id, values, rows);
+    name.value = chosen.value;
+    said.textContent = loadedWords(chosen.value, plane);
+    update();
+  });
+  remove.addEventListener('click', () => {
+    const called = chosen.value;
+    if (!window.confirm(`Delete the saved aircraft ${called}?`)) return;
+    said.textContent = aircraft.remove(called) ? `Deleted ${called}.` : 'This browser would not delete it.';
+    list();
+  });
+  list();
+  const node = el('fieldset', { class: 'calc-row calc-hangar' }, el('legend', {}, 'Saved aircraft'),
+    el('p', { class: 'note' }, 'Kept on this device: item 1 as the empty aircraft, the name and arm of each other '
+      + 'item, the reduction factor and your limits. Clear and Clear all leave them.'),
+    el('label', { class: 'field' }, el('span', {}, 'Saved'), chosen),
+    el('div', { class: 'calc-clock-buttons' }, load, remove),
+    el('label', { class: 'field' }, el('span', {}, 'Save these as (name)'), name),
+    el('div', { class: 'calc-clock-buttons' }, save),
+    said);
+  return { node, list: () => { said.textContent = ''; list(); } };
+}
+
 const forms = TOOLS.map(tool => {
   const boxes = tool.fields.map(field => {
     const input = control(tool, field);
@@ -53,23 +178,114 @@ const forms = TOOLS.map(tool => {
   });
   const problems = el('div', {});
   const lines = el('dl', { class: 'facts' });
-  // Above the boxes, so that a phone shows them while typing.
-  const results = el('div', { class: 'calc-results', 'aria-live': 'polite' }, problems, lines);
+  const timer = tool.timer ? face(tool) : null;
+  const rows = tool.rows ? rowSet(tool, boxes) : null;
+  const saved = tool.id === 'balance' ? hangar(tool) : null;
+  // Above the boxes, so that a phone shows them while typing. A running clock is kept out of what is read
+  // aloud as it changes.
+  const results = el('div', { class: 'calc-results', 'aria-live': timer ? null : 'polite' },
+    timer ? [timer.node, el('div', { 'aria-live': 'polite' }, timer.said, problems, lines)] : [problems, lines]);
+  const grid = wanted => el('div', { class: 'fields' }, boxes.filter(wanted).map(box => box.node));
   const section = el('section', { id: tool.id, hidden: true, 'aria-label': tool.title },
     results,
-    el('div', { class: 'fields' }, boxes.map(box => box.node)),
+    grid(box => !box.field.row && !box.field.foot),
+    rows?.node,
+    boxes.some(box => box.field.foot) && grid(box => box.field.foot),
     tool.note && el('p', { class: 'note' }, tool.note),
+    saved?.node,
     // At the foot, well away from Close.
     el('button', {
       type: 'button', class: 'button calc-clear', 'data-action': `clear-${tool.id}`,
       onclick: () => {
         state.clear(tool.id);
+        saved?.list();
         update();
       },
     }, `Clear ${tool.title.toLowerCase()}`));
   body.append(section);
-  return { tool, section, results, boxes, problems, lines };
+  return { tool, section, results, boxes, problems, lines, timer, rows, saved };
 });
+
+// What the page has seen of each running clock, counted by the page itself as well as by the device clock.
+const seen = {};
+const SAVE_EVERY = 15000;
+
+// A tool's clock, brought up to now. `save` stores what has been seen at once, for a page about to go.
+function running(id, save = false) {
+  const clock = readClock(state.held(id));
+  if (!clock || clock.since === null) return clock;
+  const now = Date.now();
+  const count = performance.now();
+  const last = seen[id]?.since === clock.since ? seen[id] : null;
+  const known = Math.max(clock.seen ?? clock.since, last?.seen ?? 0);
+  const next = advance({ ...clock, seen: known }, now, last ? count - last.count : 0);
+  seen[id] = { since: clock.since, seen: next.seen, count };
+  if (save || next.seen - (clock.seen ?? clock.since) >= SAVE_EVERY) {
+    // What another tab has done to it is taken up first, so that a stop there is not undone.
+    state.reload();
+    if (readClock(state.held(id))?.since === clock.since) state.hold(id, JSON.stringify(next));
+  }
+  return next;
+}
+
+// A stopwatch's or countdown's figure and buttons.
+function face(tool) {
+  const figure = el('p', { class: 'calc-clock', role: 'timer', 'aria-label': tool.title });
+  const note = el('p', { class: 'calc-over', hidden: true }, 'Past zero');
+  const old = el('p', { class: 'note', hidden: true });
+  const go = el('button', { type: 'button', class: 'button primary', 'data-action': `go-${tool.id}` }, 'Start');
+  const reset = el('button', { type: 'button', class: 'button', 'data-action': `reset-${tool.id}` }, 'Reset');
+  // Read out: not every second, only when the countdown gets to nothing.
+  const said = el('p', { class: 'calc-said' });
+  go.addEventListener('click', () => {
+    const clock = running(tool.id);
+    const span = tool.timer === 'down' ? state.view()[tool.id].span : null;
+    if (!clock && span === undefined) return;
+    const next = clock && clock.since !== null ? stop(clock, Date.now()) : start(clock, Date.now(), span);
+    state.hold(tool.id, JSON.stringify(next));
+    update();
+  });
+  reset.addEventListener('click', () => {
+    state.hold(tool.id, null);
+    update();
+    title.focus({ preventScroll: true });
+  });
+  return {
+    node: el('div', {}, figure, note, el('div', { class: 'calc-clock-buttons' }, go, reset), old),
+    figure, note, old, go, reset, said,
+  };
+}
+
+// The clocks as they stand, from the time now.
+function paint(view) {
+  const now = Date.now();
+  for (const { tool, timer } of forms) {
+    if (!timer) continue;
+    const clock = running(tool.id);
+    const going = Boolean(clock) && clock.since !== null;
+    const down = tool.timer === 'down';
+    const span = down ? clock?.span ?? view?.[tool.id].span : null;
+    const seconds = !down ? Math.floor((clock ? elapsed(clock, now) : 0) / 1000)
+      : clock ? remaining(clock, now) : Math.ceil((span ?? 0) / 1000);
+    const over = Boolean(clock) && down && seconds <= 0;
+    const text = clockText(seconds);
+    if (timer.figure.textContent !== text) timer.figure.textContent = text;
+    timer.figure.classList.toggle('calc-clock-over', over);
+    timer.note.hidden = !(over && seconds < 0);
+    // A time changed in the box does not change the countdown already started.
+    const other = down && Boolean(clock) && Boolean(view) && view[tool.id].span !== clock.span;
+    timer.old.hidden = !other;
+    const from = other ? `Counting down from ${clockText(clock.span / 1000)}. Reset to use a new time.` : '';
+    if (timer.old.textContent !== from) timer.old.textContent = from;
+    const said = over ? 'The countdown has reached zero.' : '';
+    if (timer.said.textContent !== said) timer.said.textContent = said;
+    const label = going ? 'Stop' : clock ? 'Go on' : 'Start';
+    if (timer.go.textContent !== label) timer.go.textContent = label;
+    // With nothing to count down from there is nothing to start.
+    if (view) timer.go.disabled = down && !clock && view[tool.id].span === undefined;
+    timer.reset.disabled = !clock || going;
+  }
+}
 
 // A button for each tool on the front, under its heading. In the pop-up, one to each of the tools used last,
 // and All tools, which lists every tool there in place of the form.
@@ -271,13 +487,18 @@ function fill(node, key, children) {
   node.replaceChildren(...children());
 }
 
+// What the boxes say, for the ticking clocks to go by between changes.
+let latest;
+
 function update() {
   const view = state.view();
+  latest = view;
   const input = typing();
   const before = input?.getBoundingClientRect().top;
   for (const node of document.querySelectorAll('[data-notice="unkept"]')) node.hidden = state.kept();
-  for (const { tool, boxes, problems, lines } of forms) {
+  for (const { tool, boxes, problems, lines, rows } of forms) {
     const found = view[tool.id];
+    if (rows) paintRows(rows, found.rows, found.rowLines);
     for (const { field, input, label, node, newer, aside } of boxes) {
       const { text, from } = found.fields[field.name];
       if (input.value !== text) input.value = text;
@@ -307,6 +528,7 @@ function update() {
     fill(lines, JSON.stringify(found.lines), () => found.lines.map(([name, value]) => (
       el('div', {}, el('dt', {}, name), el('dd', {}, value)))));
   }
+  paint(view);
   pin();
   if (!input) return;
   // The results above grow and shrink: the box being typed in stays where it is while they are in view
@@ -321,18 +543,49 @@ function update() {
 document.getElementById('clear-all').addEventListener('click', () => {
   state.clearAll();
   update();
-  document.getElementById('cleared').hidden = false;
+  const cleared = document.getElementById('cleared');
+  cleared.textContent = `Every tool is cleared.${aircraft.names().length ? ' Saved aircraft are kept.' : ''}`;
+  cleared.hidden = false;
 });
 update();
 render();
 
+// The airport list is optional and may be slow: the tools that use it say so until it comes.
+const loadAirports = listLoader(path => fetch(`../${path}`));
+let asked = null;
+function takeAirports() {
+  asked ??= loadAirports().then(list => {
+    setAirports(list);
+    if (!list.length) asked = null;
+    update();
+  });
+}
+takeAirports();
+// Asked for again when a tool is opened, if it could not be had.
+window.addEventListener('popstate', takeAirports);
+window.addEventListener('online', takeAirports);
+document.getElementById('menu').addEventListener('click', takeAirports);
+
+// Worked from the time now each time, so a sleep or a reload loses nothing.
+setInterval(() => paint(latest), 200);
+// The forms too: a day may have passed, and an airport chosen before it is no longer filled in by itself.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveClocks();
+  else update();
+});
+window.addEventListener('pagehide', saveClocks);
+function saveClocks() {
+  for (const { tool } of forms) if (tool.timer) running(tool.id, true);
+}
+
 // What another tab stores is taken up, so that this one does not write old figures back over it.
 function takeUp() {
   state.reload();
+  for (const form of forms) form.saved?.list();
   update();
 }
 window.addEventListener('storage', event => {
-  if (event.key === KEY || event.key === null) takeUp();
+  if (event.key === null || event.key.startsWith(KEY)) takeUp();
 });
 window.addEventListener('pageshow', event => {
   if (event.persisted) takeUp();

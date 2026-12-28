@@ -12,7 +12,7 @@ import {
   HOURS, COUNTS, code, formValues, newValues, readForm, candidate, editProblems, duplicatesOf, saveFlight, changedSince,
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
   hasAdditions, nightWithoutTime, nightRaisedFrom, notStored, rolesOverTotal, soloWarning,
-  holdingTicked, holdingPressed,
+  holdingTicked, holdingPressed, fullStopsShown,
 } from '../flightform.js';
 import {
   GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
@@ -246,6 +246,7 @@ function build(ctx, id, original) {
     showPending();
     showUnknown();
     showTimes();
+    showFullStops();
   };
   airportList().then(found => {
     list = found;
@@ -289,6 +290,8 @@ function build(ctx, id, original) {
     showApproaches();
   });
   const approachNote = el('p', { class: 'note wide', role: 'status' });
+  // The same words beside the rows, which are far below the count. Announced once, by the one above.
+  const rowsNote = el('p', { class: 'note wide' });
   const showApproaches = () => {
     const { own, shown: count, removed } = counter;
     if (approaches.input.value !== count) approaches.input.value = count;
@@ -304,7 +307,7 @@ function build(ctx, id, original) {
       text = `${missing} of ${Number(count)} not detailed below.`;
       if (removed) text += ' Removing a row does not lower the count: lower it above if it is too high.';
     }
-    if (approachNote.textContent !== text) approachNote.textContent = text;
+    if (approachNote.textContent !== text) approachNote.textContent = rowsNote.textContent = text;
   };
   tables.approachList = rowTable('approachList', TABLES.approachList, original?.approachList, {
     onEdit: () => {
@@ -625,6 +628,7 @@ function build(ctx, id, original) {
   };
   const keep = () => {
     showWarnings();
+    showFullStops();
     showRoleTimes();
     showSoloTime();
     showNightTime();
@@ -709,6 +713,18 @@ function build(ctx, id, original) {
       simulator: known('aircraft').find(a => a.id === controls.aircraftId.value)?.category === 'SIM' });
     if (text === soloTime.textContent) return;
     soloTime.replaceChildren(...text ? [el('p', {}, text)] : []);
+  };
+
+  // Once shown it stays, so that a box being cleared does not go from under the pilot.
+  const fullStops = el('div', { class: 'full-stops' }, fullStop.node,
+    el('p', { class: 'note wide' }, 'Leave night full stops blank if every night landing was one. Enter a number '
+        + 'only if fewer were: 0 means none, and night currency then counts none from this flight. '
+        + 'Pressing minus on a blank box writes 0.'));
+  fullStops.hidden = true;
+  const showFullStops = () => {
+    if (!fullStops.hidden) return;
+    fullStops.hidden = !fullStopsShown({ nightLdg: controls.nightLdg.value, nightFullStop: controls.nightFullStop.value,
+      tailwheel: !!known('aircraft').find(a => a.id === controls.aircraftId.value)?.tw });
   };
 
   const problem = el('div', { class: 'warning problems', role: 'alert' });
@@ -854,22 +870,18 @@ function build(ctx, id, original) {
     picHint,
     roleTimes,
     soloTime,
-    el('div', { class: 'pair' }, day.node),
+    el('div', { class: 'pair steps' }, day.node, nightLdg.node),
+    fullStops, nightTime, nightStops,
+    el('div', { class: 'pair steps ends' }, approaches.node, el('label', { class: 'check' }, holdingBox, 'Holding done')),
+    approachNote,
     detailGroup('route', field('Show times in', zoneList, 'wide'), zoneProblem,
       el('p', { class: 'note wide' }, 'Times are stored in UTC. This list only changes how they are shown and typed.'),
       timeWarnings),
     detailGroup('meters'),
     detailGroup('takeoffs'),
-    group('Night', ['night', 'nightLdg', 'nightFullStop', ...detailKeys('night')],
-      hoursField('night'), nightLdg.node, fullStop.node, nightTime, nightStops,
-      el('p', { class: 'note wide' }, 'Leave night full stops blank if every night landing was one. Enter a number '
-        + 'only if fewer were: 0 means none, and night currency then counts none from this flight. '
-        + 'Pressing minus on a blank box writes 0.'),
-      detailFields('night')),
-    group('Instrument', ['actInst', 'simInst', 'safetyPilotIds', 'approaches', 'approachList', 'holding', 'tracking',
-      ...detailKeys('instrument')],
-      hoursField('actInst'), simInst, safetyPilot, approaches.node, approachNote, tables.approachList.node,
-      el('label', { class: 'check wide' }, holdingBox, 'Holding done'), detailFields('instrument')),
+    group('Night', ['night', ...detailKeys('night')], hoursField('night'), detailFields('night')),
+    group('Instrument', ['actInst', 'simInst', 'safetyPilotIds', 'approachList', ...detailKeys('instrument')],
+      hoursField('actInst'), simInst, safetyPilot, rowsNote, tables.approachList.node, detailFields('instrument')),
     group('Instruction received', ['dual', 'instructorIds', ...detailKeys('received')],
       hoursField('dual'), peopleField('instructorIds', 'Instructors'), detailFields('received')),
     group('Instructing', ['cfi', 'solo', 'studentIds', ...detailKeys('instructing')], cfi, solo,
@@ -930,6 +942,7 @@ function build(ctx, id, original) {
   }
   if (restored) exactFor = datedNow();
   openGroups(read());
+  showFullStops();
   showWarnings();
   showRoleTimes();
   showSoloTime();

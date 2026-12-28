@@ -48,7 +48,9 @@
 </thead>
 <tbody>
 <tr><td>Wind</td><td>any wind you enter, or <strong>Find the wind</strong></td><td>the tools with a wind</td></tr>
-<tr><td>Variation</td><td>any tool</td><td>the tools with a variation</td></tr>
+<tr><td>Variation</td><td>any tool with a variation box, or <strong>Magnetic variation</strong> (an airport&#x27;s)</td><td>the tools with a variation</td></tr>
+<tr><td>True course</td><td>Course and distance</td><td>Heading and ground speed, Required airspeed</td></tr>
+<tr><td>Distance between two points</td><td>Course and distance</td><td>Time, speed and distance</td></tr>
 <tr><td>Planned true airspeed</td><td>Planned true airspeed, Planned Mach number, Required airspeed, or typed</td><td>Heading and ground speed, Ground track, Required calibrated airspeed</td></tr>
 <tr><td>Actual true airspeed</td><td>Actual true airspeed, Actual Mach number</td><td>Find the wind</td></tr>
 <tr><td>Planned ground speed</td><td>Heading and ground speed, Ground track, or typed (not in Climb gradient)</td><td>Descent, Climb gradient, Time, speed and distance, Fuel</td></tr>
@@ -61,7 +63,7 @@
 </div>
 <p>Things that are not the same are not offered: a planned ground speed is not put in <strong>Find the wind</strong>, which needs the speed you flew; an outside temperature is not put where an indicated one is wanted; a wanted ground speed stays in <strong>Required airspeed</strong>; the ground speed of a climb stays in <strong>Climb gradient</strong>; the temperature on the ground is not put in <strong>Planned Mach number</strong>; and the surface temperature in <strong>Cloud base</strong> stays there. A temperature a tool refuses is not offered.</p>
 <h3 id="typing-your-own">Typing your own</h3>
-<p>What you type in a box is never replaced. Type over an offered value and it becomes that tool&#x27;s own. A wind, or a variation with its East or West, is taken over whole, so that two winds are never mixed. A box you empty stays empty.</p>
+<p>What you type in a box is never replaced. Type over an offered value and it becomes that tool&#x27;s own. A wind, or a variation with its East or West, is taken over whole, so that two winds are never mixed. Choosing <strong>Magnetic</strong> or <strong>True</strong> for an offered wind is not typing: see <a href="#magnetic-and-true">Magnetic and true</a>. A box you empty stays empty.</p>
 <p>The pressure altitude and outside temperature are two separate boxes. Type only the temperature and the altitude still follows <strong>Pressure and density altitude</strong>. Type your own altitude and the temperature box is left blank rather than filled from somewhere else.</p>
 <h3 id="a-newer-value-and-use">A newer value, and Use</h3>
 <p>When a newer value turns up elsewhere for a box you typed, one that follows something you typed, or a blank one, a line under the box says so, such as <strong>Heading and ground speed now gives 116 kt</strong>, with a <strong>Use</strong> button. A temperature is given with its altitude. A wind is taken whole: where your box holds a gust the newer wind has not got, the line says the gust will be removed. Nothing changes unless you press it. After <strong>Use</strong> the box follows that tool, as <strong>from</strong> shows, until you type in it or press <strong>Clear</strong>. If that tool can no longer give the value, the box goes blank.</p>
@@ -69,6 +71,9 @@
 <p>With the page open in two tabs, what you type in one appears in the other. Check a box marked <strong>from</strong> before you rely on it: what you typed on an earlier flight is kept until you clear it.</p>
 <h2 id="magnetic-and-true">Magnetic and true</h2>
 <p>Each wind has <strong>Wind direction is</strong>: <strong>Magnetic</strong> (the start) or <strong>True</strong>. METAR and forecasts are true; ATIS, AWOS or ASOS by radio, and tower are magnetic. Check this each time: a METAR wind left as Magnetic is wrong by the variation.</p>
+<p><strong>Course is</strong>, <strong>Heading is</strong> and <strong>Wind direction is</strong> say what a number <strong>you typed</strong> is; changing one does not convert your number.</p>
+<p>An offered wind is never relabelled either. Choosing the other reference under <strong>Wind direction is</strong> converts its direction with the variation (marked <strong>as true</strong> or <strong>as magnetic</strong>), or leaves the direction blank until you give one; the speed and gust stay, and the box goes on following its source. This holds too where you typed only the speed or gust over an offered wind. If you empty or type over the direction of an offered true wind, <strong>Wind direction is</strong> goes to <strong>Magnetic or True?</strong>; until you say which, the tool gives no result and offers that wind to no other.</p>
+<p>A course offered from <strong>Course and distance</strong> is true, and is never relabelled. With a true course, <strong>Heading and ground speed</strong> and <strong>Required airspeed</strong> show the true heading and, under it, the magnetic heading, or <strong>Enter the variation</strong>. Choosing <strong>Magnetic</strong> for an offered course converts it with the variation (marked <strong>as magnetic</strong>), or leaves the box blank until you give one. If you empty or type over an offered course, <strong>Course is</strong> goes to <strong>Magnetic or True?</strong> until you say which, unless you had chosen <strong>Magnetic</strong>. While no course is offered, the box shows <strong>Magnetic</strong> again; your choice applies to the next course offered, unless you have typed one in between.</p>
 <p>Runways are magnetic. A course or heading can be either. The <strong>Variation</strong> and <strong>East</strong> or <strong>West</strong> are needed only to change from one to the other.</p>
 <h2 id="the-tools">The tools</h2>
 <h3 id="runway-wind">Runway wind</h3>
@@ -107,6 +112,47 @@
 <li><strong>Fuel:</strong> choose the fuel used, the flow or the endurance, and give the other two, in US gallons or pounds. With a ground speed it also shows the distance per gallon or pound, and the range on the fuel where you gave it or are working out the endurance. <strong>No reserve is added or taken off.</strong></li>
 <li><strong>Add and subtract time:</strong> the total as hours, minutes and seconds, and as decimal hours.</li>
 </ul>
+<h2 id="navigation">Navigation</h2>
+<ul>
+<li><strong>Holding entry:</strong> say whether the number is a <strong>Radial</strong> (as a holding clearance usually gives it) or an <strong>Inbound course</strong>, then give it, your heading to the fix and the turn direction (<strong>Right</strong> is standard). For a radial, also say whether the inbound leg flies <strong>toward</strong> or <strong>away from</strong> the station. It is usually toward: you hold on the far side of the fix from the station, or the fix is the station. It is away when the hold is between the station and the fix: <strong>hold southwest of the fix on the 045 radial</strong> has the station to the southwest, so the inbound leg flies 045, away from it. It shows the entry (direct, teardrop or parallel), the first heading at the fix and the inbound course. Within 5° of the line between two entries it names both. Headings are magnetic, and wind is not allowed for.</li>
+<li><strong>To and from:</strong> say whether the number is a <strong>Radial</strong> or a <strong>Course to the station</strong>. A 150 radial is a course of 330 to the station.</li>
+<li><strong>Compass heading:</strong> from a magnetic heading and the deviation on your compass correction card, or from a true heading, the variation and the deviation. East is taken off, West is added. A blank deviation is not taken as zero.</li>
+<li><strong>Glide:</strong> give any two of the height to lose (ft), the glide ratio and the distance (NM) for the third. <strong>Still air.</strong> The distance is rounded down and the height needed up.</li>
+<li><strong>Course and distance:</strong> two points, each an airport code (from the public list of US airports, with or without the K; in Alaska and Hawaii use the three-letter code, such as <code>ANC</code> or <code>HNL</code>, not <code>PANC</code> or <code>PHNL</code>) or a latitude and longitude. Type degrees as <code>40.6</code> or with minutes as <code>40 36</code>, and choose North or South and East or West. It shows the true course and the distance along a <strong>rhumb line</strong>, the path of one unchanging course; a great circle is a little shorter over long distances. The course is <strong>true</strong>: allow for variation before you fly it.</li>
+<li><strong>Magnetic variation:</strong> give an airport code. It shows the variation there today, with the airport and date, worked out on your device from NOAA&#x27;s World Magnetic Model (2025 model, for 2025 through 2029). It is offered to the other tools, marked with the airport and date. A variation you typed is never replaced; a <strong>Use</strong> button offers the airport&#x27;s. Where a result used an airport&#x27;s variation, a <strong>Variation used</strong> line gives it with the airport&#x27;s code. An airport you chose on an earlier day is not filled in by itself: press <strong>Use</strong> where you want it, or type the code again. After 2029 the page says so and gives no figure until the app is updated. The airport&#x27;s published variation and the lines on a chart are from other years and can differ. A variation that was offered is for near that airport: check it before using it for somewhere else.</li>
+</ul>
+<p>The airport list is part of the app&#x27;s offline copy. While it is still loading, or if it could not be fetched, the tool says so.</p>
+<h2 id="trip-plan">Trip plan</h2>
+<p>A trip of up to 12 legs, under <strong>Navigation</strong>. For each leg give the course, distance, wind, true airspeed and fuel flow. It shows each leg&#x27;s heading, ground speed, time and fuel, then the total distance, time and fuel. With a departure time (<code>14:30</code>) it gives the arrival time, in the same time zone.</p>
+<ul>
+<li><strong>Add leg</strong> adds one; <strong>Remove leg</strong> takes that one away.</li>
+<li>Say once whether <strong>Courses are</strong> and <strong>Wind directions are</strong> magnetic or true. Forecast winds are true. Where the two differ, the variation is needed; <strong>one variation is used for every leg</strong>.</li>
+<li>A leg with anything blank gives no totals, and the page says which leg wants what. A calm leg is wind speed <code>0</code>; a blank speed is not taken as calm.</li>
+<li><strong>No climb, descent, taxi or reserve fuel is added.</strong></li>
+</ul>
+<h2 id="weight-and-balance">Weight and balance</h2>
+<p><strong>No aircraft figures are built in.</strong> Use your aircraft&#x27;s own, from its handbook and weighing record, and check the result against them.</p>
+<h3 id="weight-and-balance-tool">Weight and balance tool</h3>
+<ul>
+<li>For each item give <strong>two</strong> of weight, arm and moment; the third is shown. <strong>Add item</strong> adds up to 20; a row left wholly blank is left out, but a row with anything in it, even a name, has to be completed. A weight of nothing is typed as <code>0</code>.</li>
+<li><strong>Moment reduction factor:</strong> 1 unless your handbook gives moments divided by 100 or 1,000. Changing it changes what the moments you typed mean.</li>
+<li>It shows gross weight, CG and total moment. A negative weight takes weight off.</li>
+<li><strong>Limits are only what you type:</strong> maximum weight, forward and aft CG, each optional. Those not typed are listed as not checked, and with none typed nothing is checked. CG limits often change with weight: type the ones for this weight.</li>
+</ul>
+<p>For an example, with a factor of 1: 2,000 lb at 90 in and 340 lb at 85 in give 2,340 lb with the CG at 89.27 in.</p>
+<h3 id="saved-aircraft">Saved aircraft</h3>
+<p><strong>Save</strong> keeps item 1 (the empty aircraft) whole, the name and arm of each other item, the reduction factor and your limits, under a name you give. It keeps <strong>no weights of a load</strong>. <strong>Load</strong> puts them back and you type today&#x27;s weights. <strong>Check the saved CG limits for today&#x27;s weight</strong>: limits can change with weight. They are kept on this device only; <strong>Clear</strong> and <strong>Clear all</strong> leave them, <strong>Delete</strong> removes one.</p>
+<h3 id="weight-shift">Weight shift</h3>
+<p>Choose the question: how much weight to move to shift the CG by some inches; how far the CG moves when a weight is moved; or the new CG after adding or removing weight. Distances and arms are in inches from your handbook&#x27;s datum; aft is the larger figure.</p>
+<h3 id="percent-mac">Percent MAC</h3>
+<p>The CG as a percentage of the mean aerodynamic chord, from the CG, the leading edge of the chord and its length.</p>
+<p>The weight and CG worked out in <strong>Weight and balance</strong> are offered to <strong>Weight shift</strong> and <strong>Percent MAC</strong>.</p>
+<h2 id="timers">Timers</h2>
+<ul>
+<li><strong>Stopwatch:</strong> <strong>Start</strong>, <strong>Stop</strong>, <strong>Go on</strong> and <strong>Reset</strong>. Reset works once it is stopped.</li>
+<li><strong>Countdown:</strong> give the <strong>Minutes</strong>, the <strong>Seconds</strong> or both, then <strong>Start</strong>. For two and a half minutes type <code>2</code> and <code>30</code>. Past zero it goes on counting, shown with a minus sign and <strong>Past zero</strong>. A time changed in the boxes counts after <strong>Reset</strong>.</li>
+</ul>
+<p>Both work from the device&#x27;s clock, so they stay right when the screen sleeps, you switch tools or the page is reloaded. If the clock is set back, the time already run is kept. <strong>They make no sound and give no alert</strong>: you have to look. <strong>Clear</strong> on the tool, and <strong>Clear all</strong>, stop and remove them. Setting the device&#x27;s clock forward adds that time to what they show.</p>
 <h2 id="unit-conversions">Unit conversions</h2>
 <p>Choose what to convert, the figure and its unit; every other unit is shown. Each kind keeps its own figure. Fuel and oil by weight use 6 lb a gallon for avgas, 6.7 or 6.84 for Jet A and 7.5 for oil. Degrees and hours may be typed as decimals or with colons.</p>
 <h2 id="figures-and-rounding">Figures and rounding</h2>

@@ -51,8 +51,7 @@ const runway = {
 // The course, speed and wind, and the answer or what is wanting.
 function headed(values) {
   const problems = [];
-  const ref = values.courseRef.text === 'T' ? 'T' : 'M';
-  const course = read(values.course, 'course', problems, { min: 0, max: 360 });
+  const { ref, course } = readCourse(values, problems);
   const tas = read(values.tas, 'true airspeed', problems, { min: 0 });
   const wind = readWind(values, ref, problems);
   const found = problems.length ? null : headingGroundSpeed({ course, tas, dir: wind.dir, speed: wind.speed });
@@ -65,6 +64,34 @@ const groundSpeedOffer = ({ problems, found }) => (
 
 const TAS_FIELD = { name: 'tas', label: 'True airspeed (kt)', share: 'tasPlan' };
 
+// A course worked out from two places is offered here; one typed here goes nowhere else. A number typed
+// over an offered one has no reference until it is chosen.
+const COURSE_FIELDS = [
+  { name: 'course', label: 'Course (°)', share: 'course', takes: true, needed: true },
+  {
+    name: 'courseRef', label: 'Course is', def: 'M', share: 'course', takes: true,
+    options: [...REFERENCES, ['', 'Magnetic or True?']],
+  },
+];
+
+// The reference of the course and the course itself, or why there is neither.
+function readCourse(values, problems) {
+  const ref = values.courseRef.text;
+  const { unturned } = values.course;
+  if (unturned) problems.push(`Enter the variation, to use the true course ${unturned.split(' ')[0]} as magnetic.`);
+  const course = unturned ? null : read(values.course, 'course', problems, { min: 0, max: 360 });
+  if (ref !== 'M' && ref !== 'T') problems.push('Say whether the course is magnetic or true.');
+  return { ref: ref === 'T' ? 'T' : 'M', course };
+}
+
+// Beside a true heading, the magnetic one to be flown, or what is wanted for it.
+function magneticHeading(values, heading) {
+  const missing = [];
+  const variation = readVariation(values, missing);
+  return ['Heading (magnetic)',
+    variation === null ? missing[0] : `${degrees(convertDirection(heading, 'T', 'M', variation))}°`];
+}
+
 const heading = {
   id: 'heading',
   group: 'Wind',
@@ -72,8 +99,7 @@ const heading = {
   title: 'Heading and ground speed',
   note: `${WIND_NOTE} Headwind, tailwind and crosswind here are relative to the course.`,
   fields: [
-    { name: 'course', label: 'Course (°)' },
-    { name: 'courseRef', label: 'Course is', options: REFERENCES, def: 'M' },
+    ...COURSE_FIELDS,
     TAS_FIELD,
     ...WIND_FIELDS,
     ...VARIATION_FIELDS,
@@ -85,6 +111,7 @@ const heading = {
       return [
         windUsed(wind.dir, ref, wind.speed),
         [`Heading (${referenceName(ref)})`, `${degrees(found.heading)}°`],
+        ...(ref === 'T' ? [magneticHeading(values, found.heading)] : []),
         ['Ground speed', knots(found.groundSpeed)],
         ['Wind correction', correction ? `${Math.abs(correction)}° ${correction > 0 ? 'right' : 'left'}` : 'none'],
         ...headAndCross(found),
@@ -145,8 +172,7 @@ const track = {
 
 function wanted(values) {
   const problems = [];
-  const ref = values.courseRef.text === 'T' ? 'T' : 'M';
-  const course = read(values.course, 'course', problems, { min: 0, max: 360 });
+  const { ref, course } = readCourse(values, problems);
   const groundSpeed = read(values.wantedGs, 'wanted ground speed', problems, { min: 0 });
   const wind = readWind(values, ref, problems);
   const found = problems.length ? null
@@ -163,8 +189,7 @@ const required = {
   title: 'Required airspeed',
   note: WIND_NOTE,
   fields: [
-    { name: 'course', label: 'Course (°)' },
-    { name: 'courseRef', label: 'Course is', options: REFERENCES, def: 'M' },
+    ...COURSE_FIELDS,
     { name: 'wantedGs', label: 'Wanted ground speed (kt)' },
     ...WIND_FIELDS,
     ...VARIATION_FIELDS,
@@ -175,6 +200,7 @@ const required = {
       windUsed(wind.dir, ref, wind.speed),
       ['True airspeed', knots(found.tas)],
       [`Heading (${referenceName(ref)})`, `${degrees(found.heading)}°`],
+      ...(ref === 'T' ? [magneticHeading(values, found.heading)] : []),
       ...headAndCross(found),
     ]);
   },

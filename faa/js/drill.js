@@ -15,6 +15,12 @@ import { ENTITY_VIEWS } from './drillentity.js';
 
 export { DAYS, monthText, monthName, rangeText };
 
+// A run or a gap is tapped as a number of weeks, so that heads it; its flights and dates follow.
+const byWeeks = (view, from, to, lines) => {
+  const weeks = (dayNumber(to) - dayNumber(from) + 1) / 7;
+  return { ...view, figure: `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`, lines };
+};
+
 const landingLines = (w, list) => {
   const t = w.add(list);
   return [{ label: 'Day', text: String(t.dayLdg) }, { label: 'Night', text: String(t.nightLdg) }];
@@ -63,8 +69,13 @@ const VIEWS = {
 
   year(w, { year, measure, only }) {
     const list = population(w, only).filter(f => yearOfDate(f) === year);
+    // The year chart writes landings as day and night; Patterns, which has `only`, as one number.
+    const split = measure === 'landings' && !only;
+    const t = w.add(list);
     return shown(String(year), measure, w.of(measure, list), {
-      lines: measure === 'landings' ? landingLines(w, list) : [],
+      ...(split && { figure: `${t.dayLdg} day, ${t.nightLdg} night` }),
+      lines: split ? [{ label: 'Landings', text: String(t.dayLdg + t.nightLdg) }]
+        : measure === 'landings' ? landingLines(w, list) : [],
       notes: correctionNote(w, w.dated.filter(f => yearOfDate(f) === year), only),
       table: tableOf(w, 'Month', measure, Array.from({ length: 12 }, (_, i) => {
         const month = `${year}-${String(i + 1).padStart(2, '0')}`;
@@ -145,7 +156,8 @@ const VIEWS = {
 
   run(w, { from, to }) {
     const list = between(placed(w.book, w).flights, from, to);
-    return flightsOf(w, `Weeks in a row: ${rangeText(from, to)}`, 'flights', list);
+    return byWeeks(flightsOf(w, `Weeks in a row: ${rangeText(from, to)}`, 'flights', list), from, to,
+      [{ label: 'Flights', text: String(list.length) }]);
   },
 
   gap(w, { from, to }) {
@@ -153,9 +165,9 @@ const VIEWS = {
     const before = flights.filter(f => f.date < from).at(-1);
     const after = flights.find(f => f.date > to);
     const line = (label, f) => f && { label, text: dateText(f.date), node: { kind: 'flight', id: f.id } };
-    return shown(`No flight: ${rangeText(from, to)}`, 'flights', 0, {
-      flights: [], lines: [line('Last flight before', before), line('Next flight', after)].filter(Boolean),
-    });
+    const none = shown(`No flight: ${rangeText(from, to)}`, 'flights', 0, { flights: [] });
+    return byWeeks(none, from, to, [{ label: 'Flights', text: '0' },
+      line('Last flight before', before), line('Next flight', after)].filter(Boolean));
   },
 
 
@@ -185,18 +197,20 @@ const VIEWS = {
 
 
 
-  flight(w, { id }) {
+  // `headline` is 'distance' where it was the distance that was tapped.
+  flight(w, { id, headline }) {
     const flight = w.book.flights.find(f => f.id === id);
     if (!flight) return { ...blank, title: 'Flight', figure: '', notes: ['This flight is no longer in the logbook.'] };
     const { date, tail, from, to, total } = w.row(flight, 'total');
     const { distance } = derive(flight, w.book);
+    const far = distance === null || !findAircraft(w.book, flight.aircraftId) ? null : `${Math.round(distance)} nm`;
+    const byDistance = headline === 'distance' && distance !== null;
     return {
       ...blank,
       title: `${dateText(date) || 'No date'}, ${tail}, ${from || '?'} to ${to || '?'}`,
       value: total,
-      figure: `${hours(total)} h`,
-      lines: distance === null || !findAircraft(w.book, flight.aircraftId) ? []
-        : [{ label: 'Distance', text: `${Math.round(distance)} nm` }],
+      figure: byDistance ? `${Math.round(distance)} nm` : `${hours(total)} h`,
+      lines: byDistance ? [{ label: 'Hours', text: `${hours(total)} h` }] : far ? [{ label: 'Distance', text: far }] : [],
       flight: id,
     };
   },

@@ -13,7 +13,7 @@ const readDistance = (values, problems) => read(values.distance, 'distance', pro
 const readSpeed = (values, problems, optional) => read(values.groundSpeed, 'ground speed', problems, { min: 0, optional });
 
 // Blank is no departure; otherwise a time of day.
-function readDeparture(box, problems) {
+export function readDeparture(box, problems) {
   const text = box.text.trim();
   if (!text) return null;
   const value = /^\d{1,2}:\d\d$/.test(text) ? parseSixty(text) : null;
@@ -21,7 +21,7 @@ function readDeparture(box, problems) {
   return value;
 }
 
-const clock = ({ minutes, days }) => {
+export const clock = ({ minutes, days }) => {
   const two = n => String(n).padStart(2, '0');
   const later = days === 1 ? ', the next day' : `, ${days} days later`;
   return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}${days ? later : ''}`;
@@ -38,7 +38,11 @@ const time = {
       name: 'solve', label: 'Work out', def: 'time',
       options: [['time', 'The time'], ['speed', 'The ground speed'], ['distance', 'The distance']],
     },
-    { name: 'distance', label: 'Distance (NM)', showIf: notSolving('distance', 'time') },
+    // The distance between two places is offered here; one typed here goes nowhere else.
+    {
+      name: 'distance', label: 'Distance (NM)', share: 'legDistance', takes: true, needed: true,
+      showIf: notSolving('distance', 'time'),
+    },
     { name: 'groundSpeed', label: 'Ground speed (kt)', share: 'gsPlan', showIf: notSolving('speed', 'time') },
     { name: 'time', label: 'Time (h:mm, h:mm:ss or hours)', keyboard: 'text', showIf: notSolving('time', 'time') },
     { name: 'departure', label: 'Departure time (h:mm, optional)', keyboard: 'text' },

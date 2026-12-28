@@ -266,6 +266,9 @@ legend { font-family: var(--figures); font-weight: 700; }
 /* Flight entry: two to a row even on a phone, so that a flight fits in one or two screens */
 .entry { max-width: 36rem; width: 100%; margin: 0 auto; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
+.pair.ends { align-items: end; }
+/* Two steppers side by side leave no room for the number on a narrow phone. */
+@media (max-width: 379px) { .pair.steps { grid-template-columns: minmax(0, 1fr); } }
 .code { text-transform: uppercase; }
 /* The date needs the room: a clipped year is how a wrong year gets saved. */
 .pair.dated { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 .5rem; }
@@ -710,6 +713,18 @@ html:has(.calc-dialog[open]) { overflow: hidden; }
 .calc-newer .button { min-height: 48px; min-width: 4.5rem; }
 .calc-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 1rem 1rem; }
 .calc-clear { margin-top: 1.5rem; }
+.calc-row { min-width: 0; margin: 1rem 0; padding: .25rem .75rem .75rem; border: 1px solid var(--rule); border-radius: 8px; }
+.calc-row[hidden] { display: none; }
+.calc-row legend { font-weight: 700; padding-inline: .25rem; }
+.calc-row .facts dd { min-width: 0; overflow-wrap: anywhere; }
+.calc-row > .button { min-height: 48px; margin-top: .5rem; }
+.calc-hangar select, .calc-hangar input { width: 100%; }
+.calc-clock { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; line-height: 1.1; overflow-wrap: anywhere; }
+.calc-clock-over, .calc-over { color: #a40000; }
+.calc-over { font-weight: 700; text-align: center; }
+.calc-clock-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
+.calc-clock-buttons .button { flex: 1 1 6rem; min-height: 56px; }
+.calc-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .calc-dialog.calc-flow { overflow-y: auto; }
 .calc-flow .calc-body { flex: none; overflow: visible; }
 /* Held still by main.js, which also keeps the box being typed in where it is. */

@@ -167,7 +167,7 @@ function tiles(data, book) {
     tile('longest-flight', 'Longest flight', longestFlight ? `${hours(longestFlight.hours)} h` : '—',
       flightNode(longestFlight), longestFlight && about(longestFlight.flight)),
     tile('longest-leg', 'Longest leg', longestLeg ? `${Math.round(longestLeg.distance)} nm` : '—',
-      flightNode(longestLeg), [
+      longestLeg && { ...flightNode(longestLeg), headline: 'distance' }, [
         longestLeg && about(longestLeg.flight),
         unknownLegs > 0 && el('span', { class: 'tile-note' },
           `${plural(unknownLegs, 'leg')} with an unknown airport not measured`),

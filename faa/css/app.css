@@ -266,6 +266,9 @@ legend { font-family: var(--figures); font-weight: 700; }
 /* Flight entry: two to a row even on a phone, so that a flight fits in one or two screens */
 .entry { max-width: 36rem; width: 100%; margin: 0 auto; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
+.pair.ends { align-items: end; }
+/* Two steppers side by side leave no room for the number on a narrow phone. */
+@media (max-width: 379px) { .pair.steps { grid-template-columns: minmax(0, 1fr); } }
 .code { text-transform: uppercase; }
 /* The date needs the room: a clipped year is how a wrong year gets saved. */
 .pair.dated { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 .5rem; }
