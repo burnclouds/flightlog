@@ -11,6 +11,7 @@ import { labelOf, typedText } from './labels.js';
 import { HOURS, fromSheet } from './flightform.js';
 import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from './detailform.js';
 import { APPROACHES, PEOPLE } from './rows.js';
+import { countsAs, flightCount, matchChanges, matcher, matchFacts, passengerNames } from './people.js';
 import { knownZone } from './zones.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -320,6 +321,28 @@ export const droppedLines = ({ book, dropped = [] }) => [...new Set(dropped.flat
   return lost.length ? [`${title(airport, [book])}, ${now ? `now ${now.code}` : 'removed'}. ${lost.join('; ')}`] : [];
 }))];
 
+// Names that a merge or a save gave to someone else, or took off, one line each. A choice for single flights is such
+// a change too where the name itself said otherwise of them.
+function matchLines(before, after) {
+  const people = new Map([...before.people, ...after.people].map(p => [p.id, p.name]));
+  const who = id => people.get(id) ?? 'a person not in the logbook';
+  const line = (name, ids, was, now) => `“${name}”${ids ? ` on ${flightCount(ids.length)}` : ''}: was ${was}, now ${now}`;
+  return matchChanges(before, after).flatMap(({ name, from, to, flights }) => {
+    if (from !== null) return [line(name, flights, who(from), to === null ? countsAs(after, name, flights) : who(to))];
+    if (!flights) return [];
+    const match = matcher(before);
+    const wanted = new Set(flights);
+    const had = new Map(); // who the flights counted as, to their IDs
+    for (const flight of before.flights) {
+      const old = wanted.has(flight.id) && match.of(flight, name)?.person;
+      if (!old || old.id === to) continue;
+      if (!had.has(old.name)) had.set(old.name, []);
+      had.get(old.name).push(flight.id);
+    }
+    return [...had].map(([old, ids]) => line(name, ids, old, who(to)));
+  });
+}
+
 // What merge (or saveBook) changed in `before`. A save's conflicts carry both versions;
 // a merge's are looked up, with `incoming` as the other side.
 export function describeChanges(result, before, incoming) {
@@ -330,6 +353,7 @@ export function describeChanges(result, before, incoming) {
     return [...clashesOf(result.book)].filter(([key]) => !had.has(key)).map(([, line]) => line);
   };
   return {
+    matches: matchLines(before, result.book),
     clashes: newIn(codeClashes),
     doubled: newIn(entryClashes),
     stripped: strippedLines(result),
@@ -607,6 +631,8 @@ export function detailFacts(flight, book, zone = 'UTC') {
         if (key.startsWith('=')) return calculated[key] ? [calculated[key]] : [];
         // As the edit form has it: off the sheet, a 0 in a core hours box only means nothing was entered.
         // A typed solo is shown only where it is not what is counted.
+        if (key === 'passengers' && passengerNames(flight).length
+          && flight.passengers.every(one => typeof one === 'string')) return [[labelOf(key), matchFacts(flight, book).join(', ')]];
         if (key === 'solo' && Number.isFinite(flight.solo)
           && !(flight.solo > 0 && Math.abs(flight.solo - soloHours(flight, findAircraft(book, flight.aircraftId))) > 1e-9)) return [];
         if (key === 'holding' || key === 'tracking') return answerFacts(key, flight, book);

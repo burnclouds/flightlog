@@ -23,6 +23,8 @@ import * as flights from './ui/flights.js';
 import * as historyPage from './ui/history.js';
 import { drillPopped, dropDrill, bindDrill, redrawDrill } from './ui/drill.js';
 import * as reports from './ui/reports.js';
+import * as peoplePage from './ui/people.js';
+import { planMatches, shadowed } from './people.js';
 import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
 import { createNudge } from './nudge.js';
@@ -143,6 +145,10 @@ function changeReport(changes, { conflictBefore, conflictAfter, conflictNote }) 
       el('p', {}, 'Both airports are kept. To settle it, edit the first under Summary and take the code out of Other codes. '
         + 'Two whose own codes differ only by the K in front stay two airports.'),
       el('ul', {}, changes.clashes.map(t => el('li', {}, t)))),
+    changes.matches.length > 0 && el('section', { 'data-list': 'matches' },
+      el('h3', {}, 'Names matched differently'),
+      el('p', {}, 'A newer copy says otherwise of who these are. What was typed is not changed. To change it back, open People and names on the Summary.'),
+      el('ul', {}, changes.matches.map(t => el('li', {}, t)))),
     strippedList(changes.stripped),
     droppedList(changes.dropped),
     changes.doubled.length > 0 && el('section', { 'data-list': 'doubled' },
@@ -352,7 +358,7 @@ async function run(failureTitle, work, { saving = false } = {}) {
 async function review(changes, kept) {
   if (!changes.replaced.length && !changes.removed.length && !changes.conflicts.length
     && !changes.clashes.length && !changes.doubled.length && !changes.stripped.length
-    && !changes.dropped.length) return true;
+    && !changes.dropped.length && !changes.matches.length) return true;
   return await dialog({
     title: 'Review changes before merging',
     body: [kept, changeReport(changes, MERGE_SIDES)],
@@ -463,7 +469,7 @@ async function mergeSeveral(files) {
   const known = state.store.lastSaved(before);
   const notTaken = (book, list) => keptList(keptOver(book, list.map(({ file }) => file), before, known), known,
     'None of these files is changed now. If you save into one of them, that writes over what it has.');
-  const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts', 'clashes', 'doubled', 'stripped', 'dropped']
+  const changesOf = list => Object.fromEntries(['replaced', 'removed', 'conflicts', 'clashes', 'doubled', 'stripped', 'dropped', 'matches']
     .map(key => [key, list.flatMap(({ found }) => found[key])]));
   if (accepted.length && !await review(changesOf(accepted), notTaken(planned, accepted))) {
     if (refused.length) notify('warning', 'Nothing was merged', refusedList(refused));
@@ -554,7 +560,7 @@ function writeFile() {
     });
     const duplicates = newDuplicates(before, kept);
     persist();
-    notify(failure || over.length || changes.conflicts.length || changes.stripped.length || changes.dropped.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, () => [
+    notify(failure || over.length || changes.conflicts.length || changes.stripped.length || changes.dropped.length || changes.matches.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, () => [
       failure,
       notInDrive(),
       (result.added || result.replaced.length || result.removed) > 0
@@ -667,7 +673,7 @@ async function savedToDrive(before, result) {
   persist();
   clearDriveNotices();
   const warn = failure || over.length || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
-    || changes.dropped.length
+    || changes.dropped.length || changes.matches.length
     || result.doubled || result.unsearched || duplicates.length;
   notify(warn ? 'warning' : 'info', `Saved to ${result.file.name} in Google Drive`, [
     result.unmerged.map(version => el('p', { class: 'warning' }, 'The file was written over '
@@ -859,6 +865,8 @@ async function removeBook() {
     flights.resetFilter();
     historyPage.resetFilter();
     reports.resetFilter();
+    peoplePage.resetPage();
+    warned.clear();
     unsavedList.resetList();
     Object.assign(state, { book: null, handle: null, view: 'summary', params: {}, notices: [], newFile: {} });
   });
@@ -1004,7 +1012,7 @@ function header() {
 // A reload for a new version must not take anything the pilot has open or typed.
 // A page that could not be drawn has nothing open, and a stored draft survives the reload.
 const canReload = () => state.broken || (!state.busy && !document.querySelector('dialog') && state.view !== 'entry'
-  && !entry.hasUnsaved(state.book));
+  && !entry.hasUnsaved(state.book) && !peoplePage.hasStaged());
 
 function applyUpdate() {
   if (state.update.apply()) return;
@@ -1108,8 +1116,30 @@ function sampleNotice() {
       action('Remove sample data…', removeBook, 'button', 'remove-sample')));
 }
 
+const SHADOWED = 'A saved person’s name is matched to someone else';
+const warned = new Set();
+
+// Said once, however it came about: a person added here or in another tab, a merge, or a save. It goes once resolved.
+function warnShadowed() {
+  const found = new Map((state.book ? shadowed(state.book) : [])
+    .map(one => [JSON.stringify([one.name, one.holder.id, one.person.id]), one]));
+  state.notices = state.notices.filter(n => n.title !== SHADOWED || found.has(n.key));
+  for (const key of warned) if (!found.has(key)) warned.delete(key);
+  for (const [key, { name, holder, person }] of found) {
+    if (warned.has(key)) continue;
+    warned.add(key);
+    state.notices = addNotice(state.notices, {
+      key, kind: 'warning', title: SHADOWED,
+      body: el('p', {}, `${holder.name} is a saved person, but passengers written “${name}” count as ${person.name}. `
+        + 'Unmatch the name if they are two people.'),
+      actions: [[`Unmatch “${name}”`, () => commit(latest => planMatches(latest, [{ name, unmatch: true }]).book ?? null)]],
+    });
+  }
+}
+
 function render() {
   state.today = localToday();
+  warnShadowed();
   state.drawnBook = state.book;
   // Bound again by History, if that is what is drawn.
   bindDrill(null);
@@ -1127,6 +1157,7 @@ function render() {
     else if (state.view === '8710') form8710.render(main, context());
     else if (state.view === 'history') historyPage.render(main, context());
     else if (state.view === 'reports') reports.render(main, context());
+    else if (state.view === 'people') peoplePage.render(main, context());
     else if (state.view === 'changes') unsavedList.render(main, changesContext());
     else if (state.view === 'entry') entry.render(main, context(), state.params);
     else flights.render(main, context(), state.params);

@@ -251,6 +251,8 @@ function settings(ctx) {
     el('h2', { id: 'settings-title' }, 'Aircraft, airports and this device'),
     picker(ctx, 'aircraft', 'tail'),
     picker(ctx, 'airports', 'code'),
+    el('p', {}, el('button', { type: 'button', class: 'button', 'data-action': 'people', onclick: () => ctx.go('people') },
+      'People and names')),
     el('p', {}, el('button', {
       type: 'button', class: 'button', 'data-action': 'remove-book', onclick: () => ctx.removeBook(),
     }, 'Remove logbook from this device…')));

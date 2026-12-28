@@ -4,7 +4,8 @@
 // value gives null for unknown: it sorts last both ways, as blank text does, and matches no number or
 // date filter. A column whose order is not that of its text has compare(rowA, rowB), and orderAs, the type
 // whose words describe that order. fold(text) evens out what a text filter need not match exactly, and
-// newestFirst marks a date column whose rows arrive newest first.
+// newestFirst marks a date column whose rows arrive newest first, and find(row) gives what a filter searches, where
+// that is more than value(row).
 
 import { hours } from './view.js';
 
@@ -112,7 +113,7 @@ export function applyTable(rows, columns, filters = {}, sort = null) {
   for (const column of columns) {
     const filter = parseFilter(filters[column.key], column.type, column.fold);
     if (filter?.error) errors[column.key] = filter.error;
-    else if (filter) tests.push(row => filter.test(column.value(row)));
+    else if (filter) tests.push(row => filter.test((column.find ?? column.value)(row)));
   }
   const kept = rows.filter(row => tests.every(test => test(row)));
   const column = columns.find(c => c.key === sort?.key);

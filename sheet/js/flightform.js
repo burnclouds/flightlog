@@ -5,6 +5,7 @@
 import {
   newFlight, defaultsFor, parseHours, problemList, findAirport, isUS, oddPosition, isFlight, effectiveRoles, ROLES,
 } from './model.js';
+import { asWritten } from './people.js';
 import { distanceNm, soloCap } from './calc.js';
 import { typedText } from './labels.js';
 import { findListed } from './airports.js';
@@ -390,17 +391,27 @@ export function pickerRoles(book, pending) {
   return roles;
 }
 
-// The box reads a comma as separating names, so a stored entry holding several is read the same way.
-function rankedPassengers(flights) {
+// The passengers of all flights, the most flown first. With `match`, of people.js, a matched person is one entry
+// under the full name, found by every name written for them.
+function rankedPassengers(flights, match) {
   const found = new Map();
   for (const flight of flights) {
-    const names = new Map((flight.passengers ?? []).flatMap(entry => entry.split(',')).map(squash)
-      .filter(Boolean)
-      .map(name => [name.toLowerCase(), name]));
-    for (const [key, name] of names) {
-      const entry = found.get(key) ?? { key, name, count: 0 };
+    // Of two spellings on one flight the later stands, as it did before names were matched.
+    const spelled = new Map((flight.passengers ?? []).flatMap(entry => entry.split(',')).map(squash)
+      .filter(Boolean).map(name => [name.toLowerCase(), name]));
+    const names = new Map(); // one to a person, with every name written for them
+    for (const [key, written] of spelled) {
+      const person = match?.of(flight, written)?.person;
+      const id = person ? `id:${person.id}` : key;
+      const one = names.get(id) ?? { name: person ? asWritten(person.name) : written, forms: [] };
+      one.forms.push(key);
+      names.set(id, one);
+    }
+    for (const [key, { name, forms }] of names) {
+      let entry = found.get(key);
+      if (!entry) found.set(key, entry = { key, name, count: 0, forms: new Set([name.toLowerCase()]) });
       entry.count += 1;
-      found.set(key, entry);
+      for (const form of forms) entry.forms.add(form);
     }
   }
   return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -409,17 +420,20 @@ function rankedPassengers(flights) {
 // What to offer under the passenger box holding `text`: [{name, text}], where the second `text` is
 // what the box holds once that name is tapped. The text after the last comma is completed, unless it is
 // already a whole name: then it is kept, and names are added after it, those it begins first.
-export function passengerSuggestions(flights, text, limit = 6) {
+export function passengerSuggestions(flights, text, limit = 6, match = null) {
   const parts = String(text).split(',').map(squash);
   const partial = parts.pop();
   const kept = parts.filter(Boolean);
-  const ranked = rankedPassengers(flights);
+  const ranked = rankedPassengers(flights, match);
   const taken = new Set([...kept, partial].map(name => name.toLowerCase()));
-  const open = ranked.filter(p => !taken.has(p.key));
+  // Those already named, under any of their names.
+  const named = new Set([...kept, partial].map(name => match?.everywhere(name.toLowerCase())?.person.id)
+    .filter(Boolean).map(id => `id:${id}`));
+  const open = ranked.filter(p => !named.has(p.key) && !taken.has(p.name.toLowerCase()));
   const typed = partial.toLowerCase();
-  const begins = p => p.key.startsWith(typed) || p.key.includes(` ${typed}`);
+  const begins = p => [...p.forms].some(form => form.startsWith(typed) || form.includes(` ${typed}`));
   let found = typed ? open.filter(begins) : open;
-  if (ranked.some(p => p.key === typed)) {
+  if (ranked.some(p => p.forms.has(typed))) {
     kept.push(partial);
     found = [...found, ...open.filter(p => !begins(p))];
   }

@@ -5,6 +5,7 @@ import { totals, derive, filterFlights, isSimulator } from './calc.js';
 import { findAirport, isFlight } from './model.js';
 import { code } from './flightform.js';
 import { hours } from './view.js';
+import { passengerNames, paxText } from './people.js';
 
 export const ROWS_PER_PAGE = 18;
 // A remarks line, and the lines in one row of the printed page.
@@ -31,7 +32,7 @@ const inSimulator = book => {
 // The flight list's order, turned round: date, then change time, then the order of the book.
 const oldestFirst = (a, b) => dateOf(a).localeCompare(dateOf(b)) || Date.parse(a.updated) - Date.parse(b.updated);
 
-export function remarksText(flight, names, sim = false) {
+export function remarksText(flight, names, sim = false, pax = f => (f.passengers ?? []).join(', ')) {
   const people = ids => [...new Set(ids ?? [])].map(id => names.get(id) || id).join('; ');
   const part = (label, text) => text && `${label}: ${text}.`;
   return [
@@ -42,7 +43,7 @@ export function remarksText(flight, names, sim = false) {
     part('Instr', people(flight.instructorIds)),
     part('Stu', people(flight.studentIds)),
     part('Safety', people(flight.safetyPilotIds)),
-    part('Pax', (flight.passengers ?? []).join(', ')),
+    part('Pax', pax(flight)),
     String(flight.notes ?? ''),
   ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
@@ -70,7 +71,7 @@ const add = (a, b) => Object.fromEntries(Object.keys(a).map(key => [key, a[key] 
 
 // The rows one flight takes: one, and more if its remarks need them, but never more than a page.
 function flightRows(flight, book, names) {
-  const lines = wrapText(remarksText(flight, names, inSimulator(book)(flight)), REMARK_CHARS);
+  const lines = wrapText(remarksText(flight, names, inSimulator(book)(flight), paxText(book)), REMARK_CHARS);
   const most = ROWS_PER_PAGE * LINES_PER_ROW;
   const cut = lines.length > most;
   if (cut) {
@@ -155,7 +156,8 @@ export const TABLE_COLUMNS = [
     const value = row => (key === 'xc' && row.xcUnknown ? null : row.values[key]);
     return { key, label, type: kind, value, show: row => (value(row) === null ? '?' : figureShown(kind, value(row))) };
   }),
-  identity('remarks', 'Remarks', 'text', row => row.remarks),
+  // A filter finds the passengers as typed too.
+  { ...identity('remarks', 'Remarks', 'text', row => row.remarks), find: row => `${row.remarks} ${row.typed}` },
 ];
 
 // One row to a flight that passes the date and aircraft filters, newest first.
@@ -171,7 +173,8 @@ export function flightTableData(book, filter = {}) {
       xcUnknown: derive(flight, book).xcUnknown,
       model: plane?.model ?? '',
       tail: plane?.tail ?? 'Unknown',
-      remarks: remarksText(flight, names, sim(flight)),
+      remarks: remarksText(flight, names, sim(flight), paxText(book)),
+      typed: passengerNames(flight).map(one => one.name).join(', '),
     };
   });
   return { rows };

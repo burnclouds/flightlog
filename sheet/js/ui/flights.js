@@ -10,6 +10,7 @@ import { discardDraft } from './entry.js';
 import { offerAirport } from './records.js';
 import { searchBox, aircraftFilter, aircraftProblem } from './searchbox.js';
 import { matchAirports } from '../search.js';
+import { aboardList } from '../people.js';
 import { airportWarnings, isFlight } from '../model.js';
 
 const PAGE = 50;
@@ -92,6 +93,7 @@ export function render(root, ctx, params) {
       resetFilter();
       for (const node of [dateFrom, dateTo]) node.value = '';
       for (const box of [aircraft, airport]) box.set('');
+      person.value = '';
       unknownOnly.checked = false;
       draw();
       // The button is now hidden, and would take the focus with it.
@@ -157,6 +159,10 @@ export function render(root, ctx, params) {
     options: query => matchAirports(book.airports, null, query),
   });
   airport.field.addEventListener('input', () => apply('airport', airport.field.value));
+  const aboard = aboardList(book);
+  if (!aboard.some(one => one.key === filter.person)) delete filter.person;
+  const person = bound('person', el('select', { name: 'filter-person' }, el('option', { value: '' }, 'Anyone'),
+    aboard.map(one => el('option', { value: one.key }, one.label))), 'change');
   const unknownOnly = el('input', { type: 'checkbox', name: 'filter-unknown' });
   unknownOnly.checked = !!filter.unknownOnly;
   unknownOnly.addEventListener('change', () => apply('unknownOnly', unknownOnly.checked));
@@ -165,7 +171,7 @@ export function render(root, ctx, params) {
   const bar = el('details', { class: 'filter', open: isFiltered(filter) },
     heading,
     el('div', { class: 'fields' }, field('From date', dateFrom), field('To date', dateTo),
-      aircraft.node, airport.node),
+      aircraft.node, airport.node, field('Person aboard', person)),
     el('div', { class: 'filter-foot' },
       el('label', { class: 'check' }, unknownOnly, 'Unknown airports only')));
 

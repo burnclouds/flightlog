@@ -12,6 +12,7 @@ import { codesTaken } from './flightform.js';
 import { entriesHeld, linkId } from './keep.js';
 import { merge, nextUpdated, possibleDuplicates, remove, same, withCodeMarks, withMark } from './merge.js';
 import { LISTS, ROLES, findAirport, isFlight } from './model.js';
+import { countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
 import { dateText, differences, hours } from './view.js';
 
 const RECORD_LISTS = LISTS.filter(list => list !== 'deleted');
@@ -43,6 +44,18 @@ function markChange(book, saved) {
   return now.length ? { now, was: now.map(({ id }) => before.get(id) ?? null) } : null;
 }
 
+// The names matched or unmatched since the save, a line for each name and person, as {now, was} lists of records.
+function matchLines(book, saved) {
+  const [was, now] = [saved, book].map(one => byId(one.deleted.filter(isMatch)));
+  return matchChanges(saved, book).map(({ group, name, whole, from, to, ids, flights }) => {
+    const marks = ids.map(id => now.get(id)).filter(Boolean);
+    return {
+      kind: 'matches', list: 'deleted', id: `matches:${group}`, name, whole, from, to, flights,
+      now: marks, was: marks.map(mark => was.get(mark.id) ?? null), updated: marks.map(m => m.updated).sort().at(-1),
+    };
+  }).filter(line => line.now.length);
+}
+
 // Every entry that is not as it was saved, the latest change first, or null if it is not known what was saved.
 // A line is {key, kind, list, id, now, was, updated, rename}. `kind` is added, changed, deleted or marks, and `rename`
 // is there on what the rename of an airport did, with the code it has now in `to` on the airport that is gone.
@@ -72,6 +85,7 @@ export function changeLines(book, saved) {
   }
   const skipped = markChange(book, saved);
   if (skipped) add({ kind: 'marks', list: 'deleted', id: 'marks', ...skipped, updated: skipped.now.map(m => m.updated).sort().at(-1) });
+  for (const line of matchLines(book, saved)) add(line);
   const date = ({ now, was }) => (now ?? was).date ?? '';
   const order = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
   return lines.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated) || order(date(a), date(b)) || order(b.key, a.key));
@@ -97,7 +111,15 @@ export function namer(book, saved) {
 // A function that says what a line is about. Made once for a list, which may be long.
 export function lineTitles(book, saved) {
   const name = namer(book, saved);
-  return ({ kind, list, now, was, rename }) => {
+  const people = new Map([...saved.people, ...book.people].map(p => [p.id, p.name]));
+  const who = id => people.get(id) ?? 'a person not in the logbook';
+  return ({ kind, list, now, was, rename, ...line }) => {
+    if (kind === 'matches') {
+      const on = line.whole ? '' : ` on ${flightCount(now.length)}`;
+      if (line.to !== null) return `Name “${line.name}”${on} matched to ${who(line.to)}${line.from === null ? '' : `, was ${who(line.from)}`}`;
+      const still = countsAs(book, line.name, line.flights);
+      return `Name “${line.name}”${on} unmatched from ${who(line.from)}${still === 'unmatched' ? '' : `, now ${still}`}`;
+    }
     if (kind === 'marks') {
       const hidden = now.filter(mark => mark.hidden === true).length;
       return [hidden && `${plural(hidden, 'imported entry', 'imported entries')} marked “Not mine”`,
@@ -114,7 +136,7 @@ const filled = record => Object.fromEntries(Object.entries(record ?? {}).filter(
 // The fields of a line as [{label, before, after}]. All that an added or a deleted entry holds is on one side, less
 // what was left blank.
 export function lineFields({ kind, now, was }, book, saved) {
-  if (kind === 'marks') return [];
+  if (kind === 'marks' || kind === 'matches') return [];
   return kind === 'changed' ? differences(was, now, [book, saved]) : differences(filled(was), filled(now), [book, saved]);
 }
 
@@ -225,12 +247,25 @@ function undoMarks({ book }, { now, was }) {
     ? { ...mark, updated: after(mark.updated), hidden: before.get(mark.id) } : mark)) };
 }
 
+// Each name says again what it did at the save, in a record later than the one undone.
+function undoMatches({ book }, { now, was }) {
+  const set = new Map(now.map((mark, i) => {
+    const old = was[i];
+    return [mark.id, { ...(saidBy(old) === null ? { ...mark, removed: true } : old), updated: after(mark.updated, old?.updated) }];
+  }));
+  return { ...book, deleted: book.deleted.map(mark => set.get(mark.id) ?? mark) };
+}
+
 // Whether the undo holds, and touches nothing else, once stored and then merged with the copies that are known to be
 // about: the one with the change, and the one last saved.
 function holds({ book, saved }, { kind, list, id, now, was }, next) {
   const stored = merge(book, next);
   const kept = { ...book, ...saved };
   const undone = result => {
+    if (kind === 'matches') {
+      const marks = byId(result.deleted);
+      return now.every((mark, i) => saidBy(marks.get(mark.id)) === saidBy(was[i]));
+    }
     if (kind === 'marks') {
       const marks = byId(result.deleted);
       return now.every((mark, i) => (marks.get(mark.id)?.hidden === true) === (was[i]?.hidden === true));
@@ -285,7 +320,7 @@ export function undoChange(book, saved, shown) {
   const why = stays(line);
   if (why) refuse(why);
   const context = { book, saved, lines, name: namer(book, saved) };
-  const next = { added: ({ book: from }, { id }) => remove(from, id, EARLIEST), changed: putBack, deleted: putBack, marks: undoMarks }[line.kind](context, line);
+  const next = { added: ({ book: from }, { id }) => remove(from, id, EARLIEST), changed: putBack, deleted: putBack, marks: undoMarks, matches: undoMatches }[line.kind](context, line);
   if (!holds(context, line, next)) {
     refuse('This cannot be undone completely: a merge with a copy that has the change would bring some of it back, or something else '
       + 'would change with it. Nothing was undone. Edit the entry instead.');

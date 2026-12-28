@@ -13,6 +13,7 @@ import {
   makePerson, assumedDayLdg, pendingPerson, pickerRoles, passengerSuggestions,
   hasAdditions, notStored, rolesOverTotal, fullStopsShown,
 } from '../flightform.js';
+import { matcher } from '../people.js';
 import {
   GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
 } from '../detailform.js';
@@ -391,7 +392,7 @@ function build(ctx, id, original) {
   let picked = false;
   const suggestions = el('div', { class: 'chips suggestions', role: 'group', 'aria-label': 'Passenger suggestions' });
   const showSuggestions = () => suggestions.replaceChildren(
-    ...passengerSuggestions(draft.ctx.book.flights, passengers.value).map(({ name, text }) => el('button', {
+    ...passengerSuggestions(draft.ctx.book.flights, passengers.value, 6, matcher(draft.ctx.book)).map(({ name, text }) => el('button', {
       type: 'button', class: 'chip', 'data-passenger': name, 'aria-label': `Add passenger ${name}`,
       // The box keeps the focus, and a phone its keyboard.
       onmousedown: event => event.preventDefault(),
