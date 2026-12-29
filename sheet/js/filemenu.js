@@ -1,10 +1,9 @@
-// What the header's File menu holds: what the header's Open and Save do not reach, and removing the logbook.
+// What the header's File menu holds: opening, saving other than by Quick Save, where Quick Save goes, the tools,
+// and removing the logbook.
 
-const USES = {
-  drive: 'Open and Save use Google Drive.',
-  device: 'Open and Save use this device.',
-  ask: 'Open and Save will ask: Google Drive or this device.',
-  lost: 'Open and Save use Google Drive, which cannot be used now: its settings could not be read from this site.',
+const NOTES = {
+  ask: 'Quick Save will ask: Google Drive or this device.',
+  lost: 'Google Drive cannot be used now: its settings could not be read from this site.',
 };
 
 // A tool opens in a tab of its own, so that the opened file and a half-typed flight stay as they are here.
@@ -14,24 +13,32 @@ const TOOL_PAGES = [
   { action: 'calculator', href: 'calculator/', label: 'Flight calculator' },
 ];
 
-// {notes, items: [{action, label, href?}], last}. `where` is where Open and Save go, `drive` whether Drive can be
-// used here. `last` stands apart from the rest.
-export function fileMenu({ where, drive, signedIn, driveSetUp, usesDrive, saveLabel }) {
+// {notes, open, save, choice, more, last}. `open`, `save` and `more` are lists of {action, label, href?}, and `last`
+// stands apart. `choice` is where Quick Save goes, {value: 'drive'|'device'|null, drive: whether Drive can be
+// chosen}, or null where there is nothing to choose. `where` is as place() in where.js gives it, and `drive`
+// whether Drive can be used here.
+export function fileMenu({ where, drive, signedIn, driveSetUp, usesDrive }) {
   const known = drive || where === 'lost';
+  const fromDrive = known || (where === 'wait' && usesDrive);
+  const value = { device: 'device', ask: null }[where];
   return {
     notes: [
-      known && USES[where],
-      driveSetUp === false && usesDrive && 'Google Drive is not set up here, so Open and Save use this device.',
+      NOTES[where],
+      driveSetUp === false && usesDrive && 'Google Drive is not set up here, so opening and Quick Save use this device.',
     ].filter(Boolean),
-    items: [
+    open: [
+      fromDrive && { action: 'Open', label: 'Open from Google Drive' },
       { action: 'device-open', label: 'Open a file on this device' },
-      { action: 'device-save', label: saveLabel },
-      drive && { action: 'drive-other', label: 'Choose another Drive file' },
-      drive && signedIn && { action: 'drive-sign-out', label: 'Sign out of Google (all devices)' },
-      drive && where !== 'drive' && { action: 'use-drive', label: 'Use Google Drive for Open and Save' },
-      known && where !== 'device' && { action: 'use-device', label: 'Use this device for Open and Save' },
-      ...TOOL_PAGES,
+      drive && { action: 'drive-other', label: 'Choose another Drive file…' },
     ].filter(Boolean),
+    save: [
+      drive && { action: 'drive-save-as', label: 'Save as to Google Drive…' },
+      drive && { action: 'drive-copy', label: 'Save a copy to Google Drive…' },
+      { action: 'device-copy', label: 'Save a copy to this device' },
+    ].filter(Boolean),
+    choice: known ? { value: value === undefined ? 'drive' : value, drive } : null,
+    more: [...TOOL_PAGES, drive && signedIn && { action: 'drive-sign-out', label: 'Sign out of Google (all devices)' }]
+      .filter(Boolean),
     last: { action: 'remove-book', label: 'Remove logbook from this device…' },
   };
 }

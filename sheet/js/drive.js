@@ -11,6 +11,10 @@ const TIME_NEEDED = 5 * 60 * 1000;
 // Far above any logbook: a mistaken choice must not load a video.
 const LARGEST = 50e6;
 
+// The mark of a file made with "Save a copy": a property only this app sees (version 3 calls these appProperties).
+const COPY = { key: 'flightlogCopy', value: 'copy', visibility: 'PRIVATE' };
+const isCopy = file => Boolean(file.properties?.some(p => p.key === COPY.key && p.value === COPY.value));
+
 const MESSAGES = {
   signin: 'Google needs you to sign in, and sign-in did not finish. Try again.',
   popup: 'The browser blocked Google’s sign-in window. Try again; if it is blocked again, allow pop-ups for this site.',
@@ -196,13 +200,13 @@ export function createDrive(config, {
     // Gives up on the action under way, whatever it is waiting for.
     cancel: () => stop.abort(),
 
-    // Every JSON file the app can see that is not in the trash, newest first: [{id, name, modified}].
+    // Every JSON file the app can see that is not in the trash, newest first: [{id, name, modified, copy?}].
     async list() {
       const found = [];
       let page = '';
       do {
         const answer = await call('/drive/v2/files?maxResults=1000&supportsAllDrives=true&includeItemsFromAllDrives=true'
-          + `&q=${encodeURIComponent('trashed = false')}&fields=nextPageToken,items(id,title,mimeType,modifiedDate,fileSize)`
+          + `&q=${encodeURIComponent('trashed = false')}&fields=nextPageToken,items(id,title,mimeType,modifiedDate,fileSize,properties(key,value))`
           + `${page && `&pageToken=${encodeURIComponent(page)}`}`);
         found.push(...answer.items ?? []);
         page = answer.nextPageToken ?? '';
@@ -211,17 +215,19 @@ export function createDrive(config, {
       return found
         .filter(f => !/^application\/vnd\.google-apps\./.test(f.mimeType)
           && (f.mimeType === 'application/json' || /\.json$/i.test(f.title)) && !(Number(f.fileSize) > LARGEST))
-        .map(f => ({ id: f.id, name: f.title, modified: f.modifiedDate }))
+        .map(f => ({ id: f.id, name: f.title, modified: f.modifiedDate, ...(isCopy(f) && { copy: true }) }))
         .sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
     },
 
     async head(id) {
       const file = await call(`${at(id)}?supportsAllDrives=true`
-        + '&fields=id,title,etag,headRevisionId,mimeType,fileSize,labels(trashed)');
+        + '&fields=id,title,etag,headRevisionId,mimeType,fileSize,labels(trashed),properties(key,value)');
       if (file.labels?.trashed) throw new DriveError('trashed');
       if (/^application\/vnd\.google-apps\./.test(file.mimeType)) throw new DriveError('document');
       if (Number(file.fileSize) > LARGEST) throw new DriveError('large');
-      return { id: file.id, name: file.title, etag: file.etag, revision: file.headRevisionId };
+      return {
+        id: file.id, name: file.title, etag: file.etag, revision: file.headRevisionId, ...(isCopy(file) && { copy: true }),
+      };
     },
 
     // Resolves to {head, text}. Looked at on both sides of the download: the same revision means the text
@@ -248,12 +254,18 @@ export function createDrive(config, {
     newId: async () => (await call('/drive/v2/files/generateIds?maxResults=1&space=drive')).ids[0],
 
     // The ID is chosen first, so that trying again cannot make a second file.
-    async create(id, name, text) {
+    // With `copy`, marked as one in the same request, so that it is never there unmarked.
+    async create(id, name, text, { copy = false } = {}) {
       const file = await call('/upload/drive/v2/files?uploadType=multipart&fields=id,title,headRevisionId', {
-        method: 'POST', ...multipart({ id, title: name, mimeType: 'application/json' }, text),
+        method: 'POST', ...multipart({ id, title: name, mimeType: 'application/json', ...(copy && { properties: [COPY] }) }, text),
       });
       return { name: file.title, revision: file.headRevisionId };
     },
+
+    // Makes a copy an ordinary file.
+    unmarkCopy: id => call(`${at(id)}/properties/${COPY.key}?visibility=${COPY.visibility}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: 'no' }),
+    }),
 
     // Oldest first: {id, modifiedDate, pinned}.
     async revisions(id) {

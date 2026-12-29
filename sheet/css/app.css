@@ -58,14 +58,14 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 /* With no logbook open nothing follows this row, so Help needs its own room above the border. */
 .brand-row:last-child:has(.help) { padding-bottom: .75rem; }
 h1 { font-size: 1.6rem; letter-spacing: .01em; }
-.help { align-self: center; }
+.brand-tools { align-self: center; display: flex; gap: .5rem; }
 .unshared { margin: 0; color: var(--ink-soft); font-size: .9rem; }
 .target { margin: 0; flex-basis: 100%; text-align: right; color: var(--ink-soft); font-size: .85rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
 .actions .button { flex: 1 1 5rem; }
 /* The Save button shows how things stand: yellow with unsaved changes, green with a floppy disk while saving, green
    fading to blue after a save to Google Drive, and outlined when a save is overdue. */
-.save { position: relative; }
+.save { position: relative; white-space: nowrap; }
 .save::after {
   content: '';
   position: absolute;
@@ -110,6 +110,12 @@ h1 { font-size: 1.6rem; letter-spacing: .01em; }
 .file-menu { position: absolute; z-index: 6; top: 100%; left: 1rem; width: min(22rem, calc(100% - 2rem)); max-height: calc(100dvh - 9rem); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .4rem; padding: .6rem; background: var(--sheet); border: 1px solid var(--blue); border-radius: 8px; box-shadow: 0 8px 24px rgb(20 40 60 / .3); }
 .file-menu p { margin: 0; font-size: .9rem; color: var(--ink-soft); }
 .actions .file-menu .button { flex: none; overflow-wrap: anywhere; }
+.file-menu-group { display: flex; flex-direction: column; gap: .4rem; }
+.file-menu-group + .file-menu-group, .file-menu p + .file-menu-group { margin-top: .3rem; padding-top: .7rem; border-top: 1px solid var(--rule); }
+fieldset.file-menu-group { min-width: 0; margin: .3rem 0 0; padding: .5rem 0 0; border: 0; border-radius: 0; border-top: 1px solid var(--rule); }
+.file-menu-group legend { float: left; width: 100%; padding: 0; font-size: .9rem; color: var(--ink-soft); }
+.file-menu-group label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; clear: both; }
+.file-menu-group input[type="radio"] { flex: none; width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; }
 .file-menu-last { display: flex; flex-direction: column; margin-top: .5rem; padding-top: .9rem; border-top: 2px solid var(--rule); }
 .drive { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; }
 .drive .button { flex: 1 1 8rem; overflow-wrap: anywhere; }

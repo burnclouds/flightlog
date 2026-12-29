@@ -26,7 +26,7 @@ function show({ book, counts, doubtful, blockers, warnings }) {
     onclick: async () => {
       try {
         await saveBook(book, null, globalThis, 'logbook-converted.json');
-        status.textContent = 'Downloaded as logbook-converted.json. Open it in Flightlog.';
+        status.textContent = 'Downloaded as logbook-converted.json. In Flightlog, open it with “Open a file on this device”.';
       } catch (error) {
         status.textContent = `Not saved: ${error.message}`;
       }

@@ -1,4 +1,4 @@
-// Where the header's Open and Save go, and what opening several files at once does. No DOM.
+// Where opening and Quick Save go, and what opening several files at once does. No DOM.
 
 import { isPhoneCopy } from './files.js';
 import { merge } from './merge.js';
@@ -53,18 +53,18 @@ export function choiceMemory(storage) {
   };
 }
 
-// Whether the files chosen on this device leave one for Save to write to. A phone's copy never is.
+// Whether the files chosen on this device leave one for Quick Save to write to. A phone's copy never is.
 export const becomesTarget = files => files.length === 1 && !files[0].error && !isPhoneCopy(files[0].name);
 
 // `noDrive` is for a pilot who saves to Drive, where Drive is not set up.
 export function targetText({ where, driveFile, handle, saveOver, noDrive = false }) {
   if (where === 'wait') return '';
-  if (where === 'lost') return 'Google Drive cannot be used now: Save will ask';
-  if (where === 'ask') return 'Save will ask: Google Drive or this device';
+  if (where === 'lost') return 'Google Drive cannot be used now: Quick Save will ask';
+  if (where === 'ask') return 'Quick Save will ask: Google Drive or this device';
   if (where === 'drive') return driveFile ? `Saves to ${driveFile.name} in Google Drive` : 'Saves to Google Drive';
   const not = noDrive ? '. Google Drive is not set up here' : '';
   if (handle) return `Saves to ${handle.name}${not}`;
-  return (saveOver ? 'Save will ask for your file' : 'Save downloads logbook.json') + not;
+  return (saveOver ? 'Quick Save will ask for your file' : 'Quick Save downloads logbook.json') + not;
 }
 
 // What a save to this device does, for the buttons that make one.
@@ -76,7 +76,7 @@ export function deviceFileText({ handle, saveOver }) {
 const changes = (n, rest) => `${n} ${n === 1 ? 'change is' : 'changes are'} ${rest}`;
 
 // For the question before the logbook is removed. `lost` changes are in no file, and `unsaved` are not where
-// Save writes: in Drive (`drive`, with the file's `name` if there is one) or on this device.
+// Quick Save writes: in Drive (`drive`, with the file's `name` if there is one) or on this device.
 export function removalLines({ lost, unsaved, drive, name }) {
   const text = [];
   if (lost) text.push(changes(lost, 'not in any saved file and will be lost.'));

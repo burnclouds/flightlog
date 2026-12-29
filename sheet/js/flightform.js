@@ -532,7 +532,7 @@ export function saveFlight(book, { id, isNew, patch, unset, added, now = new Dat
   // different content is another flight and must not take the first one's place.
   if (old && isNew) {
     if (same(candidate(old, { patch, unset }), old)) return null;
-    throw new Error('This entry was already saved in another tab. Press Save again to add it as a separate flight.');
+    throw new Error('This entry was already saved in another tab. Press Save flight again to add it as a separate flight.');
   }
   const flight = candidate(old, { patch, unset }, id);
   const records = missing(book, flight, added);

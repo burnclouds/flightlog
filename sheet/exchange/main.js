@@ -118,7 +118,7 @@ const saveHow = el('span', {});
 
 const logbookFiles = el('section', { class: 'exchange' },
   el('h2', {}, 'Choose the two files'),
-  el('p', {}, 'Before you start, press Save in Flightlog. Flights that are only in the app and not yet in your '
+  el('p', {}, 'Before you start, press Quick Save in Flightlog. Flights that are only in the app and not yet in your '
     + 'logbook file are not seen here, so they cannot be exported or checked for duplicates.'),
   el('div', { class: 'file-row' },
     el('button', { type: 'button', class: 'button', 'data-action': 'choose-book', onclick: chooseBook },

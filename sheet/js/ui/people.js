@@ -362,7 +362,7 @@ function namesPage(ctx, done) {
     el('ol', {},
       el('li', {}, 'Choose the person for each name. If the name is already the person’s right name, press Correct as it is.'),
       el('li', {}, 'Press the check button, which appears at the foot of the list once you have chosen.'),
-      el('li', {}, 'Confirm, then Save.')),
+      el('li', {}, 'Confirm, then Quick Save.')),
     el('p', { class: 'undone', role: 'status' }, said),
     field('Find a name', find),
     el('h3', {}, `Names not yet matched (${entries.length.toLocaleString('en-US')})`),

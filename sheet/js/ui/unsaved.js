@@ -46,7 +46,7 @@ function firstLine({ lines, count, drive, rest }) {
   }
   const where = drive ? 'what the file in Google Drive holds' : 'what was last saved to a file on this device';
   return count ? `${plural(count, 'entry', 'entries')} may not be saved. Flightlog has no record of ${where}, so it cannot tell which of `
-    + 'them are changes, and offers no Undo. Press Save once, and later changes are listed here.'
+    + 'them are changes, and offers no Undo. Press Quick Save once, and later changes are listed here.'
     : `Flightlog has no record of ${where}.`;
 }
 
