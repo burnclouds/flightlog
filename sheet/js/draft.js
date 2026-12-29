@@ -4,7 +4,7 @@
 
 import { sharedFolder } from './model.js';
 
-// One for all the versions, like the logbook; other pages share this web address.
+// One for the folder above, like the logbook; other pages share this web address.
 const key = () => {
   const folder = sharedFolder();
   return folder ? `flightlog-shared-draft:${folder}` : 'flightlog-shared-draft';

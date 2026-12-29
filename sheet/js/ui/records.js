@@ -1,7 +1,7 @@
 // Adding and editing aircraft, and editing what the book already holds.
 
 import { el, dialog, field, textInput, ask } from './dom.js';
-import { makeAircraft, aircraftEdit, addAirport, codesTaken } from '../flightform.js';
+import { makeAircraft, aircraftEdit, addAircraft, addAirport, codesTaken } from '../flightform.js';
 import { typedText } from '../labels.js';
 import { editRecord } from '../view.js';
 import { findListed, listedFor } from '../airports.js';
@@ -115,6 +115,32 @@ export async function changeRecord(ctx, list, record, airports = ctx.book.airpor
     // Refused: the page is brought up to date, so that editing again starts from what is stored.
     if (!kept) await ctx.refresh();
   } else await ctx.refresh();
+}
+
+// A new aircraft or airport, not for any one flight: asked for, then written to the book. `chose` is told the ID of
+// the record to show, before the page is drawn again.
+export async function newRecord(ctx, list, chose) {
+  const planes = list === 'aircraft';
+  const record = planes ? await askAircraft(ctx.book.aircraft) : await askAirport('', ctx.book.airports, ctx.book.flights, { fromList: true });
+  if (record?.existing) {
+    chose(record.existing.id);
+    // Shown in its box even if the edit is given up.
+    ctx.refreshView();
+    await changeRecord(ctx, list, record.existing, undefined, { canRename: !planes });
+  } else if (record) {
+    chose(record.id);
+    const kept = await ctx.commit(latest => {
+      const next = (planes ? addAircraft : addAirport)(latest, record);
+      if (next) return next;
+      // Another tab has added it meanwhile: what was typed here is not in that one.
+      const typed = Object.entries(record).filter(([key, value]) => key !== 'id' && value !== '' && value !== false)
+        .map(([key, value]) => typedText(key, value)).join('; ');
+      throw new Error(`${record.tail ?? record.code} was added in another tab meanwhile. Not saved: ${typed}.`);
+    });
+    if (!kept) await ctx.refresh();
+  } else await ctx.refresh();
+  // The button pressed has been drawn over.
+  document.querySelector(`[data-action="new-${list}"]`)?.focus({ preventScroll: true });
 }
 
 // For a flight already saved: offers the airport and, once confirmed, writes it to the book.

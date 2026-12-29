@@ -40,7 +40,7 @@ export function currentCodes(book) {
 const CONTIGUOUS = new Set(('AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ '
   + 'NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY').split(' '));
 
-// A code as Garmin writes it. Here, since the Strict version tells of its files too.
+// A code as Garmin writes it.
 export function garminCode(airports, text) {
   if (!/^[A-Z]{3}$/.test(text)) return text;
   const airport = findAirport(airports, text);
@@ -114,10 +114,9 @@ export function lostWith(old, target) {
   return rows.map(row => ({ ...row, label: LOST_LABELS[row.key] ?? row.key }));
 }
 
-// The Strict version has only the cross-country hours.
 // An airport with no position gives no distance.
-const facts = ({ distance, isXc, xc, xcUnknown }) => (
-  { distance: Number.isFinite(distance) ? distance : null, isXc: isXc ?? xc > 0, xcUnknown });
+const facts = ({ distance, isXc, xcUnknown }) => (
+  { distance: Number.isFinite(distance) ? distance : null, isXc, xcUnknown });
 
 const tenth = distance => (distance === null ? null : Math.round(distance * 10));
 

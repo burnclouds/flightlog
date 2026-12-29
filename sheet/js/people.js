@@ -235,7 +235,7 @@ export function planMatches(book, changes, now = new Date()) {
       }
       const holder = match.own(key);
       if (!flights && holder && holder.id !== target.id && !oneWord(holder.name)) {
-        return { problem: `“${name}” is the name of ${holder.name}, so it cannot be listed for ${target.name}. Choose flights instead.` };
+        return { problem: `“${name}” is the name of ${holder.name}, so it cannot be listed for ${target.name}. Use “Different people on different flights…” instead.` };
       }
     }
     const from = new Set();
@@ -273,7 +273,7 @@ export function planMatches(book, changes, now = new Date()) {
   for (const { name, flights, unmatch, person } of changes) {
     const holder = !flights && !unmatch && added.find(p => nameKey(p.name) === nameKey(name));
     if (holder && holder.id !== person.id && !oneWord(holder.name)) {
-      return { problem: `“${squash(name)}” is the name of ${holder.name}, who is being added. Choose flights instead.` };
+      return { problem: `“${squash(name)}” is the name of ${holder.name}, who is being added. Use “Different people on different flights…” instead.` };
     }
   }
   for (const [line, key] of whole) {

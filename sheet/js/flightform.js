@@ -505,6 +505,12 @@ function promoted(book, flight, pending) {
   });
 }
 
+// The edit for ctx.commit that adds one aircraft, or null if the book already has that tail number.
+export function addAircraft(book, record, now = new Date()) {
+  if (book.aircraft.some(a => a.id === record.id || a.tail?.toUpperCase() === record.tail)) return null;
+  return { ...book, aircraft: [...book.aircraft, stamp(book, record, undefined, now)] };
+}
+
 // The edit for ctx.commit that adds one airport, or null if the book already has it. Refused if another airport has
 // got one of its other codes since it was typed.
 export function addAirport(book, record, now = new Date()) {

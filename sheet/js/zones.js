@@ -28,7 +28,7 @@ export const ZONES = [['UTC', 'UTC'], ...NAMED,
 export const zoneName = zone => ZONES.find(z => z.id === zone)?.name ?? zone;
 
 // The zone times are shown in, a choice of this device and no part of the logbook. `storage` returns a Web
-// Storage object, as in draft.js. One for all the versions.
+// Storage object, as in draft.js. One for the folder above.
 const CHOICE = 'flightlog-shared-zone';
 
 export function readZone(storage) {

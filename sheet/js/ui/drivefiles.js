@@ -42,7 +42,7 @@ export async function confirmNewFile({ others, unreadable }) {
         + 'If you use more than one Google account, check that this is the right one.'),
       others.length > 0 && el('p', { class: 'warning' }, `Found, but holding a different logbook: ${others.join(', ')}. `
         + 'If one of those is your real logbook, cancel: this device holds a separate one. If nothing has been '
-        + 'entered here yet, “Choose another Drive file” under Files and tools on the Summary page then brings '
+        + 'entered here yet, “Choose another Drive file” in the File menu then brings '
         + 'the real one in.'),
       unreadable.length > 0 && el('p', { class: 'warning' },
         `Could not be read, so it is not known what is in: ${unreadable.join(', ')}.`),

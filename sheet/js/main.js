@@ -10,6 +10,7 @@ import {
   joinOptions,
 } from './where.js';
 import { el, dialog } from './ui/dom.js';
+import { fileMenu } from './filemenu.js';
 import { watchForUpdate } from './update.js';
 import { discardAllDrafts } from './draft.js';
 import { createDrive, readConfig } from './drive.js';
@@ -379,7 +380,7 @@ const targetLine = () => {
 };
 
 // How to get at the files on this device, which the header's buttons do only while they are what is used.
-const TOOLS = 'under Files and tools on the Summary page';
+const TOOLS = 'in the File menu';
 const deviceOpenWords = () => (place() === 'device' ? 'press Open' : `use “Open a file from this device” ${TOOLS}`);
 const deviceSaveWords = () => (place() === 'device' ? 'press Save' : `use “Save to a file on this device” ${TOOLS}`);
 
@@ -800,7 +801,7 @@ function press(action) {
 }
 
 // For a button that goes where the page said it would: `shown` is whereNow() from then. Where Open and Save go is
-// shared by every tab and version, so it may have changed under the page.
+// shared by every tab, so it may have changed under the page.
 function pressShown(action, shown) {
   if (state.busy) return;
   if (shown === whereNow()) {
@@ -817,7 +818,7 @@ function pressShown(action, shown) {
 function askWhere(action) {
   dialog({
     title: action === 'save' ? 'Save where?' : 'Open from where?',
-    body: el('p', {}, 'This device remembers your answer. It can be changed under Files and tools on the Summary page.'),
+    body: el('p', {}, 'This device remembers your answer. It can be changed in the File menu.'),
     actions: [['Cancel', null], ['A file on this device', 'device'], ['Google Drive', 'drive', 'button primary']],
     // Acted on within the click itself: a file picker or Google's window opens only while that counts.
     check: where => {
@@ -868,7 +869,7 @@ async function removeBook() {
     peoplePage.resetPage();
     warned.clear();
     unsavedList.resetList();
-    Object.assign(state, { book: null, handle: null, view: 'summary', params: {}, notices: [], newFile: {} });
+    Object.assign(state, { book: null, handle: null, view: 'summary', params: {}, notices: [], newFile: {}, menuOpen: false });
   });
 }
 
@@ -914,44 +915,109 @@ function driveActions() {
     state.drive.signedIn() && action('Sign out of Google (all devices)', signOutOfDrive, 'button', 'drive-sign-out'));
 }
 
-const USES = {
-  drive: 'Open and Save use Google Drive.',
-  device: 'Open and Save use this device.',
-  ask: 'Open and Save will ask: Google Drive or this device.',
-  lost: 'Open and Save use Google Drive, which cannot be used now: its settings could not be read from this site.',
-};
+// The File menu in the header. Whether it is open is kept here, as the header is drawn anew.
+const MENU = '.file-menu, [data-action="file-menu"]';
+const fileButton = () => root.querySelector('[data-action="file-menu"]');
 
-// On the Summary: what the header's Open and Save do not reach.
-function filesSection() {
-  const where = place();
-  const use = (to, label) => action(label, () => {
+function closeMenu() {
+  state.menuOpen = false;
+  root.querySelector('.file-menu')?.remove();
+  fileButton()?.setAttribute('aria-expanded', 'false');
+}
+
+// After a choice. `act` runs within the click itself: a file picker or Google's window opens only while that counts.
+function choose(act) {
+  closeMenu();
+  fileButton()?.focus({ preventScroll: true });
+  act();
+  // The button is disabled while the choice is at work, so it gets the focus back afterwards.
+  if (state.busy) state.returnFocus = true;
+}
+
+function menuActions() {
+  const use = to => () => {
     whereChoice.write(to);
     clearWhereNotices();
     if (to === 'drive' && unsaved() > 0) {
       notify('warning', NOW_DRIVE, el('p', {}, 'The header now counts what is not known to be in Google Drive. Press '
         + 'Save to put it there.'));
     } else render();
-  }, 'button', `use-${to}`);
-  return el('section', { class: 'pilot files', 'aria-labelledby': 'files-title' },
-    el('h2', { id: 'files-title' }, 'Files and tools'),
-    (state.drive || where === 'lost') && el('p', {}, USES[where]),
-    state.driveSetUp === false && usesDrive()
-      && el('p', {}, 'Google Drive is not set up here, so Open and Save use this device.'),
-    el('div', { class: 'file-tools' },
-      action('Open a file from this device', openDevice, 'button', 'device-open'),
-      action(deviceSaveLabel(), save, 'button', 'device-save'),
-      state.drive && action('Choose another Drive file', () => openDrive(), 'button', 'drive-other'),
-      state.drive?.signedIn() && action('Sign out of Google (all devices)', signOutOfDrive, 'button', 'drive-sign-out'),
-      state.drive && where !== 'drive' && use('drive', 'Use Google Drive for Open and Save'),
-      (state.drive || where === 'lost') && where !== 'device' && use('device', 'Use this device for Open and Save'),
-      // In a tab of its own, so that the opened file and a half-typed flight stay as they are here.
-      el('a', { class: 'button', href: 'exchange/', target: '_blank', rel: 'noopener', 'data-action': 'exchange' },
-        'Import, export and convert'),
-      el('a', { class: 'button', href: 'convert/', target: '_blank', rel: 'noopener', 'data-action': 'convert' },
-        'Three-file converter'),
-      el('a', { class: 'button', href: 'calculator/', target: '_blank', rel: 'noopener', 'data-action': 'calculator' },
-        'Flight calculator')));
+  };
+  return {
+    'device-open': openDevice,
+    'device-save': save,
+    'drive-other': () => openDrive(),
+    'drive-sign-out': signOutOfDrive,
+    'use-drive': use('drive'),
+    'use-device': use('device'),
+    'remove-book': removeBook,
+  };
 }
+
+function menuPanel() {
+  const acts = menuActions();
+  const { notes, items, last } = fileMenu({
+    where: place(), drive: Boolean(state.drive), signedIn: Boolean(state.drive?.signedIn()),
+    driveSetUp: state.driveSetUp, usesDrive: usesDrive(), saveLabel: deviceSaveLabel(),
+  });
+  const item = ({ action: name, label, href }) => (href
+    // Closed after the link has been followed: one taken out of the page goes nowhere.
+    ? el('a', {
+      class: 'button', href, target: '_blank', rel: 'noopener', 'data-action': name,
+      onclick: () => setTimeout(() => choose(() => {})),
+    }, label)
+    : action(label, () => choose(acts[name]), 'button', name));
+  return el('div', { class: 'file-menu', id: 'file-menu', role: 'group', 'aria-label': 'File' },
+    notes.map(note => el('p', {}, note)),
+    items.map(item),
+    el('div', { class: 'file-menu-last' }, item(last)));
+}
+
+function fileButtonAndMenu() {
+  if (state.busy) state.menuOpen = false;
+  const button = action('File', () => {
+    if (state.menuOpen) {
+      closeMenu();
+      return;
+    }
+    state.menuOpen = true;
+    button.setAttribute('aria-expanded', 'true');
+    button.after(menuPanel());
+  }, 'button', 'file-menu');
+  button.setAttribute('aria-expanded', String(Boolean(state.menuOpen)));
+  button.setAttribute('aria-controls', 'file-menu');
+  return [button, state.menuOpen && menuPanel()];
+}
+
+// Drawing the header again must not lose the place in the menu, nor take the focus from elsewhere.
+function keepingMenu(draw) {
+  const held = document.activeElement?.closest?.(MENU) && document.activeElement.dataset.action;
+  const scroll = root.querySelector('.file-menu')?.scrollTop;
+  draw();
+  const menu = root.querySelector('.file-menu');
+  if (menu && scroll) menu.scrollTop = scroll;
+  if (held) (root.querySelector(`header [data-action="${held}"]`) ?? fileButton())?.focus({ preventScroll: true });
+  if (state.returnFocus && !state.busy) {
+    state.returnFocus = false;
+    if (document.activeElement === document.body) fileButton()?.focus({ preventScroll: true });
+  }
+}
+
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !state.menuOpen || document.querySelector('dialog')) return;
+  event.preventDefault();
+  closeMenu();
+  fileButton()?.focus({ preventScroll: true });
+});
+document.addEventListener('pointerdown', event => {
+  // A target already drawn over tells nothing of where the press was.
+  if (!state.menuOpen || !event.target.isConnected || event.target.closest(MENU)) return;
+  closeMenu();
+  // A press on nothing that takes the focus leaves it on the page: File has it then.
+  document.addEventListener('click', () => {
+    if (document.activeElement === document.body) fileButton()?.focus({ preventScroll: true });
+  }, { once: true });
+});
 
 // Blue when nothing is unsaved, yellow when something is, green during a save and fading to blue after one to Drive.
 function saveButton(status) {
@@ -996,6 +1062,7 @@ function header() {
       status && !status.pending && el('p', { class: 'unshared' }, status.text),
       target && el('p', { class: 'target' }, target)),
     state.book && el('div', { class: 'actions' },
+      fileButtonAndMenu(),
       action('Open', () => pressShown('open', state.shownWhere), 'button', 'Open'),
       saveButton(status),
       unsavedChip(status),
@@ -1032,9 +1099,8 @@ function redrawFiles() {
     render();
     return;
   }
-  drawn.replaceWith(header());
+  keepingMenu(() => drawn.replaceWith(header()));
   showNudge();
-  root.querySelector('section.files')?.replaceWith(filesSection());
   for (const notice of state.notices) {
     if ([notice.body, ...notice.actions.map(([label]) => label)].some(part => typeof part === 'function')) {
       notice.box?.replaceWith(noticeBox(notice));
@@ -1102,7 +1168,7 @@ const changesContext = () => ({
 });
 
 const context = () => ({
-  book: state.book, today: state.today, commit, go, refresh, notify, refreshView: render, removeBook, files: filesSection,
+  book: state.book, today: state.today, commit, go, refresh, notify, refreshView: render,
 });
 
 // Stays on every page while the sample is what is loaded, however it came to be.
@@ -1110,8 +1176,8 @@ function sampleNotice() {
   return el('div', { class: 'notice notice-warning sample-notice', role: 'status' },
     el('h2', {}, 'Sample data'),
     el('p', {}, 'This is an invented logbook for trying the app out. Do not log real flights in it. Remove it '
-      + 'before you start or open your own: press the button here, or “Remove logbook from this device…” on the '
-      + 'Summary page.'),
+      + 'before you start or open your own: press the button here, or “Remove logbook from this device…” in the '
+      + 'File menu.'),
     el('div', { class: 'notice-actions' },
       action('Remove sample data…', removeBook, 'button', 'remove-sample')));
 }
@@ -1131,8 +1197,8 @@ function warnShadowed() {
     state.notices = addNotice(state.notices, {
       key, kind: 'warning', title: SHADOWED,
       body: el('p', {}, `${holder.name} is a saved person, but passengers written “${name}” count as ${person.name}. `
-        + 'Unmatch the name if they are two people.'),
-      actions: [[`Unmatch “${name}”`, () => commit(latest => planMatches(latest, [{ name, unmatch: true }]).book ?? null)]],
+        + 'If they are two people, undo the match.'),
+      actions: [[`Undo this match (“${name}”)`, () => commit(latest => planMatches(latest, [{ name, unmatch: true }]).book ?? null)]],
     });
   }
 }
@@ -1162,7 +1228,7 @@ function render() {
     else if (state.view === 'entry') entry.render(main, context(), state.params);
     else flights.render(main, context(), state.params);
   }
-  root.replaceChildren(header(), main);
+  keepingMenu(() => root.replaceChildren(header(), main));
   redrawDrill();
   showNudge();
 }
@@ -1172,6 +1238,7 @@ function go(view, params = {}) {
   if (params.figure) flights.resetFilter();
   if (view === 'changes') unsavedList.resetList();
   state.notices = state.notices.filter(n => n.title !== 'Flight saved');
+  state.menuOpen = false;
   state.view = view;
   state.params = params;
   history.pushState({ view, params }, '');
@@ -1184,6 +1251,7 @@ window.addEventListener('popstate', event => {
   // A step within a History pop-up, or out of it, leaves the page under it as it is.
   if (view === 'history' && state.view === 'history' && drillPopped()) return;
   if (view !== 'history') dropDrill();
+  state.menuOpen = false;
   state.view = view;
   state.params = event.state?.params ?? {};
   render();

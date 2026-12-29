@@ -12,7 +12,7 @@
 </head>
 <body>
 <nav aria-label="Help">
-<a href="../">Back to the app (modern version)</a>
+<a href="../">Back to the app</a>
 <a href="index.html">Contents</a>
 <a rel="prev" href="forms.html">Previous: Flight form: the extra details</a>
 <a rel="next" href="airports.html">Next: Airports</a>
@@ -21,7 +21,7 @@
 <h1 id="aircraft-and-people">Aircraft and people</h1>
 <p>Aircraft and people are kept once in your logbook and chosen for each flight. Adding one does not change any hours.</p>
 <h2 id="aircraft">Aircraft</h2>
-<p>Choose <strong>New aircraft…</strong>, the last line of the aircraft search on the flight form (see <a href="flights.html#finding-an-aircraft-or-airport">Finding an aircraft or airport</a>). The form asks for:</p>
+<p>Press <strong>New aircraft…</strong> on the Summary page, or choose <strong>New aircraft…</strong>, the last line of the aircraft search on the flight form (see <a href="flights.html#finding-an-aircraft-or-airport">Finding an aircraft or airport</a>). The form asks for:</p>
 <ul>
 <li><strong>Tail number</strong>: how the aircraft is known. It cannot be changed later, because flights refer to it.</li>
 <li><strong>Model</strong>: for example, the make and model. Optional.</li>
@@ -36,7 +36,7 @@
 <li><strong>More details</strong>: type code, make, year, engines, EASA and TCCA classes, type ratings, complex and high-performance marks, and cost per hour. These are optional and do not change totals or the 8710. See <a href="forms.html#aircraft-more-details">the flight form: extra details</a>.</li>
 </ul>
 <p>The annual inspection date and the IFR certification date are on the Summary, under <strong>Edit profile and dates</strong>. Each is used for that aircraft&#x27;s currency. See <a href="currency.html">Currency</a>.</p>
-<p>To change an aircraft later, type part of its tail number or model in the aircraft box under <strong>Aircraft, airports and this device</strong> on the Summary page, choose it, and press <strong>Edit</strong>.</p>
+<p>To change an aircraft later, type part of its tail number or model in the aircraft box under <strong>Aircraft, airports and people</strong> on the Summary page, choose it, and press <strong>Edit</strong>.</p>
 <h2 id="people">People</h2>
 <p>Each flight can name people in three roles. Each role has its own picker on the flight form:</p>
 <ul>
@@ -52,14 +52,20 @@
 <p><strong>Passengers</strong> is a separate box, free text, with names separated by commas. Names you have used before are offered below the box; press one to add it. A passenger listed on a flight means it is not solo (see <a href="hours.html#solo">Hours, solo and cross-country</a>).</p>
 <p><strong>People on board</strong> is a list under its own group on the flight form, with a name, role, email and phone for each. It is separate from the lists above. See <a href="forms.html#people-on-board">the flight form: extra details</a>.</p>
 <h2 id="one-person-under-several-names">One person under several names</h2>
-<p>The same passenger may be typed as a first name, a nickname and a full name. You can say they are one person. What you typed is never rewritten.</p>
-<p>Open the Summary page and press <strong>People and names</strong>. <strong>Names to match</strong> lists the passenger names that belong to no one yet, the most flown first, with the number of flights. A person saved by one word only, such as a first name, is listed too. For each name:</p>
+<p>Your flights keep names as you typed them. One person can appear as &quot;Sam&quot; and &quot;Sam Example&quot;. Here you say which names are the same person. What you typed is never rewritten.</p>
+<p>Open the Summary page and press <strong>People and names</strong>.</p>
+<ol>
+<li>Choose the person for each name.</li>
+<li>Press <strong>Check and confirm … matches</strong>, at the foot of the list. It shows what will change, with flight counts.</li>
+<li>Press <strong>Match</strong> to confirm, then <strong>Save</strong>.</li>
+</ol>
+<p>Until you confirm, the page says how many choices are waiting and not yet stored. They are lost if the page is reloaded or closed. <strong>Clear</strong> takes one back.</p>
+<p><strong>Names not yet matched</strong> lists the passenger names that belong to no one yet, the most flown first, with the number of flights. A person saved by one word only, such as a first name, is listed too. For each name:</p>
 <ul>
-<li><strong>Same as …</strong> is a suggestion, from a first name or the beginning of one. Nothing is matched unless you press it and confirm.</li>
-<li><strong>Pick or new person…</strong> chooses a saved person, or a full name you have typed before, or adds a new person. The list shows names first name first, so that a student saved as “Last, First” is picked and not added a second time. A person added here for passengers has no instructor, student or safety pilot role.</li>
-<li><strong>Choose flights…</strong> is for a name that means different people on different flights. Pick the person, then tick the flights. You can narrow the list by date and by who else was aboard, then press <strong>Select all shown</strong>. Flights you ticked earlier stay ticked when the list is narrowed, and the count says how many are not shown.</li>
+<li><strong>This is …</strong> is a suggestion, from a first name or the beginning of one. Nothing is matched unless you press it and confirm.</li>
+<li><strong>Someone else…</strong> chooses a saved person, or a full name you have typed before, or adds a new person. The list shows names first name first, so that a student saved as &quot;Example, Sam&quot; is picked and not added a second time. A person added here for passengers has no instructor, student or safety pilot role. Once you have chosen, the button reads <strong>Change person…</strong>.</li>
+<li><strong>Different people on different flights…</strong> is for a name that does not always mean the same person. Pick the person, tick the flights, and press <strong>Add these flights</strong>. You can narrow the list by date and by who else was aboard, then press <strong>Select all shown</strong>. Flights you ticked earlier stay ticked when the list is narrowed, and the count says how many are not shown.</li>
 </ul>
-<p>Choose as many names as you like, then press <strong>Review</strong>. It lists what will change, with flight counts. Press <strong>Match</strong> to keep it. Choices not yet confirmed are lost if the page is reloaded or closed.</p>
 <ul>
 <li>A match of a whole name counts on every flight with that name, also flights logged later. Capitals and extra spaces make no difference.</li>
 <li>A choice made for a single flight counts before the choice for the whole name.</li>
@@ -67,13 +73,13 @@
 <li>A matched person shows under the full name in the passenger suggestions, the <strong>Person aboard</strong> filter on the Flights page, the flight details and the reports. The <strong>Remarks</strong> filter of the Flight table also finds a passenger by the name you typed. The flight editor, Garmin and ForeFlight files keep the text as you typed it.</li>
 <li>A saved person who has only a first name stays, with any flights that name them as instructor, student or safety pilot.</li>
 </ul>
-<p>If you later add a person, or a merge brings one in, whose full name you had already matched to someone else, Flightlog says <strong>A saved person’s name is matched to someone else</strong> and offers to unmatch the name. <strong>Dismiss</strong> keeps the match.</p>
+<p>If you later add a person, or a merge brings one in, whose full name you had already matched to someone else, Flightlog says <strong>A saved person’s name is matched to someone else</strong> and offers to undo the match. <strong>Dismiss</strong> keeps the match.</p>
 <p>Where a flight has its own choice and you take it off, the flight falls back to the choice for the whole name, if there is one. Flightlog names that person when it asks, in the list of unsaved changes and after a merge.</p>
-<p>To take a match back before you save, open the unsaved changes list and press <strong>Undo</strong>. At any time, press <strong>Unmatch</strong> under <strong>Matched</strong> on the same page. A person you added stays in your people.</p>
+<p>To take a match back before you save, open the unsaved changes list and press <strong>Undo</strong>. At any time, press <strong>Undo this match</strong> under <strong>Already matched</strong> on the same page. A person you added stays in your people.</p>
 <p>Matches are kept in your logbook file and reach your other devices when you open or merge it. A copy made before a match does not remove it. If a newer copy matches a name differently, the merge says so. If a save or an opened file has an older match that differs from yours, yours is kept and you are told which.</p>
 </main>
 <nav aria-label="Help, after the page">
-<a href="../">Back to the app (modern version)</a>
+<a href="../">Back to the app</a>
 <a href="index.html">Contents</a>
 <a rel="prev" href="forms.html">Previous: Flight form: the extra details</a>
 <a rel="next" href="airports.html">Next: Airports</a>

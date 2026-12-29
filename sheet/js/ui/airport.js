@@ -3,7 +3,9 @@
 import { el, field, textInput, ask } from './dom.js';
 import { parseLatLon } from '../model.js';
 import { code, makeAirport, airportEdit, aliasText } from '../flightform.js';
-import { listLoader } from '../airports.js';
+import { listLoader, listedChoice, fillListed } from '../airports.js';
+import { matchAirports } from '../search.js';
+import { searchBox } from './searchbox.js';
 
 export const airportList = listLoader(url => fetch(url));
 
@@ -58,6 +60,7 @@ function airportFields(codeNow, record = {}) {
       field('Other codes, such as PANC for ANC', inputs.aliases),
     ],
     pointAtCode,
+    inputs,
     values: () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value])),
   };
 }
@@ -69,15 +72,58 @@ function lookIn(flights) {
   return context;
 }
 
+// The code box of a new airport that is not for a flight: it offers the public list by code or name, and fills the
+// boxes below from it.
+function listedCode(airports, context) {
+  let filled = {};
+  let listed = null;
+  const note = el('p', { class: 'note', role: 'status' });
+  const box = searchBox({
+    name: 'code', label: 'Code or name', free: true, attrs: { class: 'code', autocapitalize: 'characters' },
+    options: query => (query.trim() ? matchAirports(airports, context.list, query) : []),
+  });
+  const follow = fields => {
+    listed = listedChoice(airports, context.list, box.field.value);
+    const made = fillListed(fields.values(), filled, listed);
+    filled = made.filled;
+    for (const key of ['name', 'state', 'lat', 'lon']) fields.inputs[key].value = made.values[key];
+    note.textContent = listed ? `In the airport list: ${describeAirport(listed)}` : '';
+  };
+  return {
+    node: el('div', { class: 'listed-code' }, box.node, note),
+    field: box.field,
+    follow,
+    // The list's own code, as KORD is ORD there, unless the position has been changed since.
+    code: ({ lat, lon }) => (listed && lat === String(listed.lat) && lon === String(listed.lon)
+      ? listed.code : box.field.value),
+    listReady: fields => {
+      box.refresh();
+      follow(fields);
+    },
+  };
+}
+
 // Resolves to the record, not yet in the book, to {existing} to be edited, or to null. `flights` are the book's.
-export function askAirport(entered, airports, flights) {
+// `fromList` offers the public list, where the flight form has not already done so.
+export function askAirport(entered, airports, flights, { fromList = false } = {}) {
   const context = lookIn(flights);
   const codeBox = textInput('code', { class: 'code', autocapitalize: 'characters' });
   codeBox.value = entered;
-  const fields = airportFields(() => code(codeBox.value));
+  const search = fromList ? listedCode(airports, context) : null;
+  const typed = () => (search ? search.field : codeBox).value;
+  const fields = airportFields(() => code(typed()));
   codeBox.addEventListener('input', fields.pointAtCode);
-  return ask('New airport', [field('Code', codeBox), ...fields.nodes],
-    () => makeAirport({ code: codeBox.value, ...fields.values() }, airports, context), { offerEdit: true });
+  if (search) {
+    search.field.addEventListener('input', () => {
+      search.follow(fields);
+      fields.pointAtCode();
+    });
+    airportList().then(() => search.listReady(fields));
+  }
+  return ask('New airport', [search ? search.node : field('Code', codeBox), ...fields.nodes], () => {
+    const values = fields.values();
+    return makeAirport({ code: search ? search.code(values) : codeBox.value, ...values }, airports, context);
+  }, { offerEdit: true });
 }
 
 // Resolves to the changed values, {renamed: true} where the pilot says the airport was renamed, which `canRename`

@@ -338,7 +338,7 @@ export async function saveFirstToDrive(drive, book, attempt, { choose, confirm, 
   return { ...result, doubled: true, unsettled: false };
 }
 
-// The last Drive file: its ID, name and which logbook it held. One for all the versions, like the
+// The last Drive file: its ID, name and which logbook it held. One for the folder above, like the
 // logbook itself. `read(bookId)` passes over a file remembered for another logbook.
 // `storage` returns a Web Storage object; if it refuses, the file is remembered for this visit.
 export function driveMemory(storage) {

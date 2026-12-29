@@ -105,8 +105,12 @@ h1 { font-size: 1.6rem; letter-spacing: .01em; }
   .nudging .entry-actions { bottom: var(--nudge, 60px); }
   html.nudging:has(.entry-actions) { scroll-padding-bottom: calc(var(--nudge, 60px) + 6rem); }
 }
-.file-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
-.file-tools .button { flex: 1 1 14rem; overflow-wrap: anywhere; }
+/* The File menu drops from the header's buttons, over the page and the phone's save bar. */
+.actions { position: relative; }
+.file-menu { position: absolute; z-index: 6; top: 100%; left: 1rem; width: min(22rem, calc(100% - 2rem)); max-height: calc(100dvh - 9rem); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .4rem; padding: .6rem; background: var(--sheet); border: 1px solid var(--blue); border-radius: 8px; box-shadow: 0 8px 24px rgb(20 40 60 / .3); }
+.file-menu p { margin: 0; font-size: .9rem; color: var(--ink-soft); }
+.actions .file-menu .button { flex: none; overflow-wrap: anywhere; }
+.file-menu-last { display: flex; flex-direction: column; margin-top: .5rem; padding-top: .9rem; border-top: 2px solid var(--rule); }
 .drive { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; }
 .drive .button { flex: 1 1 8rem; overflow-wrap: anywhere; }
 .drive-waiting { flex: 1 0 100%; display: flex; align-items: center; gap: .5rem; margin: 0; }
@@ -286,7 +290,7 @@ legend { font-family: var(--figures); font-weight: 700; }
 summary { cursor: pointer; }
 .group > summary, .filter > summary { min-height: 44px; padding: .6rem .75rem; font-family: var(--figures); font-size: 1.1rem; font-weight: 700; color: var(--blue); }
 .group-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; padding: 0 .75rem .75rem; align-items: end; }
-.group-fields .wide, .group-fields .count-field, .checks, .fields > .group { grid-column: 1 / -1; }
+.group-fields .wide, .group-fields .count-field, .checks, .fields > .group, .fields > .listed-code { grid-column: 1 / -1; }
 /* A clock time with the date it falls on beside it. */
 .time-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; align-items: end; }
 .time-date { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 .75rem; min-height: 44px; font-size: .9rem; }
@@ -313,9 +317,14 @@ summary { cursor: pointer; }
 .unknown .warning { margin-top: .6rem; }
 .unknown .link, .ledger .warning .link { min-height: 32px; font-weight: 700; }
 .choices { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
-#app .picker { display: flex; align-items: flex-start; gap: .75rem; max-width: 24rem; }
-#app .picker .field { flex: 1; }
+#app .picker { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem; max-width: 36rem; }
+#app .picker .field { flex: 1 1 12rem; }
 #app .picker .button { margin-top: calc(.7rem + 1.35rem); }
+/* On a phone the buttons go under the box. */
+@media (max-width: 30rem) {
+  #app .picker .field { flex-basis: 100%; }
+  #app .picker .button { margin-top: 0; }
+}
 .airnav { display: flex; align-items: center; min-height: 44px; color: var(--blue); }
 .update { align-self: center; border-color: var(--magenta); color: var(--magenta); }
 /* A draft brought back: marked in magenta, apart from the warnings. */

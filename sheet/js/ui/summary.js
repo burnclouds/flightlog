@@ -2,7 +2,7 @@
 
 import { currency } from '../currency.js';
 import { el, dialog } from './dom.js';
-import { changeRecord } from './records.js';
+import { changeRecord, newRecord } from './records.js';
 import { searchBox, aircraftBox } from './searchbox.js';
 import { matchAirports } from '../search.js';
 import { findAirport } from '../model.js';
@@ -230,15 +230,27 @@ function airportPicker(ctx, value) {
   });
 }
 
-// Choose one and edit it. The tail number or code is what it is known by, and stays.
+// The record last added here, which its box then shows.
+const chosen = {};
+
+// Choose one and edit it, or add one. The tail number or code is what it is known by, and stays.
 function picker(ctx, list, name) {
   const records = [...ctx.book[list]].sort((a, b) => a[name].localeCompare(b[name]));
-  if (!records.length) return null;
+  const add = el('button', {
+    type: 'button', class: 'button', 'data-action': `new-${list}`,
+    onclick: () => newRecord(ctx, list, id => { chosen[list] = id; }),
+  }, list === 'aircraft' ? 'New aircraft…' : 'New airport…');
+  if (!records.length) return el('p', {}, add);
+  const value = (records.find(r => r.id === chosen[list]) ?? records[0]).id;
   const box = list === 'aircraft'
-    ? aircraftBox(() => ctx.book.aircraft, { name: `pick-${list}`, value: records[0].id })
-    : airportPicker(ctx, records[0].id);
+    ? aircraftBox(() => ctx.book.aircraft, { name: `pick-${list}`, value })
+    : airportPicker(ctx, value);
   const none = el('p', { class: 'search-problem', role: 'alert' });
-  box.field.addEventListener('input', () => { none.textContent = ''; });
+  box.field.addEventListener('input', () => {
+    none.textContent = '';
+    // Kept, so that the page drawn again shows the same one.
+    chosen[list] = box.field.value;
+  });
   return el('div', {}, el('div', { class: 'picker' },
     box.node,
     el('button', {
@@ -249,21 +261,18 @@ function picker(ctx, list, name) {
         none.textContent = !record && !box.unresolved() ? 'Choose one from the list first.' : '';
         if (record) changeRecord(ctx, list, record, undefined, { canRename: list === 'airports' });
       },
-    }, 'Edit')), none);
+    }, 'Edit'), add), none);
 }
 
 function settings(ctx) {
   return el('section', { class: 'pilot settings', 'aria-labelledby': 'settings-title' },
-    el('h2', { id: 'settings-title' }, 'Aircraft, airports and this device'),
+    el('h2', { id: 'settings-title' }, 'Aircraft, airports and people'),
     picker(ctx, 'aircraft', 'tail'),
     picker(ctx, 'airports', 'code'),
     el('p', {}, el('button', { type: 'button', class: 'button', 'data-action': 'people', onclick: () => ctx.go('people') },
-      'People and names')),
-    el('p', {}, el('button', {
-      type: 'button', class: 'button', 'data-action': 'remove-book', onclick: () => ctx.removeBook(),
-    }, 'Remove logbook from this device…')));
+      'People and names')));
 }
 
 export function render(root, ctx) {
-  root.append(currencyPanel(ctx), totalsPage(ctx), pilotSection(ctx), ctx.files(), settings(ctx));
+  root.append(currencyPanel(ctx), totalsPage(ctx), pilotSection(ctx), settings(ctx));
 }

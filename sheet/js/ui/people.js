@@ -104,7 +104,7 @@ async function review(ctx, done) {
       el('ul', { 'data-list': 'plan' }, plan.lines.map(line => el('li', {}, lineText(line)))),
       plan.added.length > 0 && el('p', {}, `New in your people: ${plan.added.map(p => p.name).join('; ')}.`),
       el('p', { class: 'note' }, 'Your flights are not rewritten. You can undo this under the unsaved changes until you save, '
-        + 'and unmatch a name here at any time.'),
+        + 'and undo a match here at any time.'),
     ],
     actions: [['Cancel', null], ['Match', true, 'button primary']],
   });
@@ -112,7 +112,7 @@ async function review(ctx, done) {
   const kept = await ctx.commit(latest => {
     const now = planMatches(latest, changes);
     if (now.problem || told(now) !== told(plan)) {
-      throw new Error('The logbook changed while this was open, so nothing was matched. Review it again.');
+      throw new Error('The logbook changed while this was open, so nothing was matched. Check it again.');
     }
     return now.book;
   });
@@ -128,18 +128,18 @@ async function unmatch(ctx, entry, done) {
   const after = planMatches(ctx.book, [change]).book;
   const still = after ? countsAs(after, entry.name, entry.flights) : 'unmatched';
   const yes = await dialog({
-    title: `Unmatch “${entry.name}”?`,
+    title: `Undo the match of “${entry.name}”?`,
     body: [
       el('p', {}, `“${entry.name}”${on} will no longer count as ${entry.person.name}. `
-        + (still === 'unmatched' ? 'It will be unmatched.' : `It will then count as: ${still}.`)),
+        + (still === 'unmatched' ? 'It will not be matched to anyone.' : `It will then count as: ${still}.`)),
       el('p', {}, `${entry.person.name} stays in your people, and your flights are not changed.`),
     ],
-    actions: [['Keep it', null], ['Unmatch', true, 'button primary']],
+    actions: [['Keep it', null], ['Undo this match', true, 'button primary']],
   });
   if (!yes) return;
   const kept = await ctx.commit(latest => planMatches(latest, [change]).book ?? null);
   if (!kept) return;
-  said = `Unmatched “${entry.name}”.`;
+  said = `Undid the match of “${entry.name}”.`;
   done();
 }
 
@@ -250,7 +250,7 @@ function choosePage(ctx, done) {
       draw();
     }, { 'data-action': 'select-none' })),
     count, list, more,
-    el('div', { class: 'people-bar' }, problem, button('Add to review', () => {
+    el('div', { class: 'people-bar' }, problem, button('Add these flights', () => {
       problem.textContent = !state.person ? 'Choose the person first.' : !state.selected.size ? 'Select some flights first.' : '';
       if (problem.textContent) return;
       stage({ name: state.name, person: state.person, flights: [...state.selected] });
@@ -274,7 +274,7 @@ function namesPage(ctx, done) {
   const has = (...texts) => wanted().every(word => texts.join(' ').toLowerCase().includes(word));
 
   const chosen = (change, redraw) => el('p', { class: 'staged' },
-    `To review: ${change.person.name}${change.flights ? ` on ${flightCount(change.flights.length)}` : ''} `,
+    `Waiting: ${change.person.name}${change.flights ? ` on ${flightCount(change.flights.length)}` : ''} `,
     button('Clear', () => {
       staged = staged.filter(one => one !== change);
       done();
@@ -297,15 +297,15 @@ function namesPage(ctx, done) {
         entry.saved && el('span', { class: 'note' }, ' Saved as a person by this one word.')),
       mine.map(change => chosen(change)),
       el('div', { class: 'people-actions' },
-        !whole && suggestionsFor(book, entry, full).map(({ name, person }) => button(`Same as ${name}${person ? '' : ' (new person)'}`,
+        !whole && suggestionsFor(book, entry, full).map(({ name, person }) => button(`This is ${name}${person ? '' : ' (new person)'}`,
           () => act(entry.key, { name: entry.name, person: person ?? personFor(book, name) }),
           { 'data-suggestion': name })),
-        button(whole ? 'Change person…' : 'Pick or new person…', async () => {
+        button(whole ? 'Change person…' : 'Someone else…', async () => {
           const record = await askWho(book, entry.name, full);
           if (record) act(entry.key, { name: entry.name, person: record });
-        }, { 'data-action': 'pick', 'aria-label': `Pick or new person for ${entry.name}` }),
-        button('Choose flights…', () => choose(entry.name, done),
-          { 'data-action': 'choose-flights', 'aria-label': `Choose flights of ${entry.name}` })));
+        }, { 'data-action': 'pick', 'aria-label': `${whole ? 'Change person' : 'Someone else'} for ${entry.name}` }),
+        button('Different people on different flights…', () => choose(entry.name, done),
+          { 'data-action': 'choose-flights', 'aria-label': `Different people on different flights: ${entry.name}` })));
   }
 
   const matchedItem = entry => el('li', {},
@@ -314,10 +314,10 @@ function namesPage(ctx, done) {
     !entry.flights && clashes.has(entry.key)
       && el('p', { class: 'warning' }, `“${entry.name}” is also the saved person ${clashes.get(entry.key).name}.`),
     el('div', { class: 'people-actions' },
-      button('Unmatch', () => unmatch(ctx, entry, done),
-        { 'data-action': 'unmatch', 'aria-label': `Unmatch ${entry.name} from ${entry.person.name}` }),
-      !entry.flights && button('Choose flights…', () => choose(entry.name, done),
-        { 'aria-label': `Choose flights of ${entry.name}` })));
+      button('Undo this match', () => unmatch(ctx, entry, done),
+        { 'data-action': 'unmatch', 'aria-label': `Undo this match: ${entry.name} is ${entry.person.name}` }),
+      !entry.flights && button('Different people on different flights…', () => choose(entry.name, done),
+        { 'aria-label': `Different people on different flights: ${entry.name}` })));
 
   function draw() {
     const found = entries.filter(entry => has(entry.name));
@@ -349,16 +349,21 @@ function namesPage(ctx, done) {
     el('div', { class: 'section-head' },
       el('h2', { id: 'people-title', tabindex: '-1' }, 'People and names'),
       button('Back to Summary', () => ctx.go('summary'), { 'data-action': 'back-summary' })),
-    el('p', {}, 'Say who the passenger names are, so that one person counts once under their full name. What you typed '
-      + 'stays as it is. Nothing is matched until you review it and confirm.'),
+    el('p', {}, 'Your flights keep names as you typed them. One person can appear as “Sam” and “Sam Example”. Here you '
+      + 'say which names are the same person.'),
+    el('ol', {},
+      el('li', {}, 'Choose the person for each name.'),
+      el('li', {}, 'Press the check button, which appears at the foot of the list once you have chosen.'),
+      el('li', {}, 'Confirm, then Save.')),
     el('p', { class: 'undone', role: 'status' }, said),
     field('Find a name', find),
-    el('h3', {}, `Names to match (${entries.length.toLocaleString('en-US')})`),
+    el('h3', {}, `Names not yet matched (${entries.length.toLocaleString('en-US')})`),
     list, more,
-    matched.length > 0 && el('h3', {}, `Matched (${matched.length.toLocaleString('en-US')})`),
+    matched.length > 0 && el('h3', {}, `Already matched (${matched.length.toLocaleString('en-US')})`),
     matchedBox, matchedMore,
     staged.length > 0 && el('div', { class: 'people-bar' },
-      button(`Review ${staged.length} ${staged.length === 1 ? 'match' : 'matches'}`, () => review(ctx, done),
+      el('p', { class: 'staged', role: 'status' }, `${plural(staged.length, 'choice')} waiting, not yet stored.`),
+      button(`Check and confirm ${staged.length} ${staged.length === 1 ? 'match' : 'matches'}`, () => review(ctx, done),
         { class: 'button primary', 'data-action': 'review' })));
 }
 

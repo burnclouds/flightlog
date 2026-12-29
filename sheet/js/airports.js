@@ -27,6 +27,30 @@ export function listedFor(airports, listed) {
   return listedRecord(long && !findAirport(airports, long) ? { ...listed, code: long } : listed);
 }
 
+// For the New airport form: the listed airport that the typed code names, or null if there is none or the logbook
+// has the code.
+export function listedChoice(airports, list, typed) {
+  const wanted = String(typed ?? '').replace(/\s+/g, '').toUpperCase();
+  if (!wanted || findAirport(airports, wanted)) return null;
+  const found = findListed(list, wanted);
+  return found ? listedFor(airports, found) : null;
+}
+
+// What that form's boxes should hold. `values` are what they hold, `filled` what was put there from the list before,
+// `record` the listed airport now named, or null. Only an empty box, or one still as it was filled, is changed.
+export function fillListed(values, filled, record) {
+  const next = { ...values };
+  const put = {};
+  for (const keys of [['name'], ['state'], ['lat', 'lon']]) {
+    if (!keys.every(key => values[key] === '' || values[key] === filled[key])) continue;
+    for (const key of keys) {
+      next[key] = record ? String(record[key]) : '';
+      if (record) put[key] = next[key];
+    }
+  }
+  return { values: next, filled: put };
+}
+
 // Codes to offer for what has been typed: the book's airports, then the list's others. Each value
 // begins with the typed text, or the browser would not show it.
 export function suggest(own, list, typed, limit = 20) {

@@ -18,7 +18,7 @@ export function place({ driveSetUp, choice, file }) {
   return wantsDrive({ choice, file }) ? 'drive' : 'ask';
 }
 
-// The answer to "Google Drive or this device?". One for all the versions, like the logbook.
+// The answer to "Google Drive or this device?". One for the folder above, like the logbook.
 export function choiceMemory(storage) {
   const folder = sharedFolder();
   const key = folder ? `flightlog-shared-where:${folder}` : 'flightlog-shared-where';
@@ -56,7 +56,7 @@ export function choiceMemory(storage) {
 // Whether the files chosen on this device leave one for Save to write to. A phone's copy never is.
 export const becomesTarget = files => files.length === 1 && !files[0].error && !isPhoneCopy(files[0].name);
 
-// `noDrive` is for a pilot who saves to Drive in a version where it is not set up.
+// `noDrive` is for a pilot who saves to Drive, where Drive is not set up.
 export function targetText({ where, driveFile, handle, saveOver, noDrive = false }) {
   if (where === 'wait') return '';
   if (where === 'lost') return 'Google Drive cannot be used now: Save will ask';
