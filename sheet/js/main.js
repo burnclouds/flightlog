@@ -11,6 +11,7 @@ import {
 } from './where.js';
 import { el, dialog } from './ui/dom.js';
 import { fileMenu } from './filemenu.js';
+import { startChoices } from './startscreen.js';
 import { watchForUpdate } from './update.js';
 import { discardAllDrafts } from './draft.js';
 import { createDrive, readConfig } from './drive.js';
@@ -381,7 +382,7 @@ const targetLine = () => {
 
 // How to get at the files on this device, which the header's buttons do only while they are what is used.
 const TOOLS = 'in the File menu';
-const deviceOpenWords = () => (place() === 'device' ? 'press Open' : `use “Open a file from this device” ${TOOLS}`);
+const deviceOpenWords = () => (place() === 'device' ? 'press Open' : `use “Open a file on this device” ${TOOLS}`);
 const deviceSaveWords = () => (place() === 'device' ? 'press Save' : `use “Save to a file on this device” ${TOOLS}`);
 
 // The buttons that save to this device, naming the file. "Instead" downloads if no file was opened here.
@@ -777,7 +778,7 @@ function press(action) {
   clearWhereNotices();
   const where = place();
   const saving = action === 'save';
-  const here = saving ? [insteadLabel(canSaveOver()), save] : ['Open a file from this device', openDevice];
+  const here = saving ? [insteadLabel(canSaveOver()), save] : ['Open a file on this device', openDevice];
   if (where === 'device') (saving ? save : openDevice)();
   else if (where === 'drive') {
     if (saving) saveDrive();
@@ -810,7 +811,7 @@ function pressShown(action, shown) {
   }
   clearWhereNotices();
   notify('warning', MOVED, () => [
-    el('p', {}, 'What Open and Save use was changed in another tab or version of Flightlog. If this is right, press the button again.'),
+    el('p', {}, 'What Open and Save use was changed in another tab of Flightlog. If this is right, press the button again.'),
     targetLine(),
   ]);
 }
@@ -903,17 +904,6 @@ const action = (label, onclick, cls = 'button', name = label) => (
 
 const waitingLine = () => state.waiting && el('p', { class: 'drive-waiting', role: 'status' }, 'Waiting for Google Drive… ',
   el('button', { type: 'button', class: 'button', 'data-action': 'drive-stop', onclick: state.drive.cancel }, 'Stop'));
-
-// For the start screen. Nothing at all unless Drive is set up.
-function driveActions() {
-  if (!state.drive) return null;
-  const last = lastDriveFile();
-  return el('div', { class: 'drive', role: 'group', 'aria-label': 'Google Drive' },
-    waitingLine(),
-    last && action(`Open ${last.name} from Drive`, () => openDrive(last), 'button', 'drive-reopen'),
-    action(last ? 'Open another Drive file' : 'Open from Drive', () => openDrive(), 'button', 'drive-open'),
-    state.drive.signedIn() && action('Sign out of Google (all devices)', signOutOfDrive, 'button', 'drive-sign-out'));
-}
 
 // The File menu in the header. Whether it is open is kept here, as the header is drawn anew.
 const MENU = '.file-menu, [data-action="file-menu"]';
@@ -1113,21 +1103,44 @@ function updateReady(update) {
   redrawFiles();
 }
 
+// A button of the start screen, with the line that explains it, if it has one.
+function startButton({ action: name, label, primary, hint }, onclick) {
+  const button = action(label, onclick, primary ? 'button primary' : 'button', name);
+  if (!hint) return button;
+  button.setAttribute('aria-describedby', `${button.dataset.action.replaceAll(' ', '-')}-hint`);
+  return [button, el('p', { class: 'note', id: button.getAttribute('aria-describedby') }, hint)];
+}
+
+function openChoices({ drive, device }, last) {
+  const acts = { 'drive-reopen': () => openDrive(last), 'drive-open': () => openDrive(), 'drive-sign-out': signOutOfDrive };
+  return el('div', { class: 'first-actions' },
+    drive.length > 0 && el('div', { class: 'start-group', role: 'group', 'aria-label': 'Google Drive' },
+      waitingLine(),
+      drive.map(item => startButton(item, acts[item.action]))),
+    el('div', { class: 'start-group' }, startButton(device, openDevice)));
+}
+
 function firstRun() {
+  const last = state.drive ? lastDriveFile() : null;
+  const choices = startChoices({
+    known: state.driveSetUp !== undefined, drive: Boolean(state.drive), signedIn: Boolean(state.drive?.signedIn()), last,
+  });
+  // Drawn once the Drive settings have been read or given up on, so that no button moves under a finger.
+  if (!choices) return el('section', { class: 'first-run' }, el('p', { role: 'status' }, 'Loading…'));
   return el('section', { class: 'first-run' },
-    el('h2', {}, 'Where is your logbook?'),
-    el('p', {}, 'Open the logbook file you already have, or start an empty one on this device.'),
+    el('h2', {}, 'Open your logbook'),
+    el('p', {}, 'If you already have a logbook, open it here.'),
+    openChoices(choices, last),
+    el('h2', {}, 'No logbook yet?'),
+    el('p', { class: 'note' }, 'A new logbook cannot later be merged with another one. If you have a logbook '
+      + 'anywhere else, open that instead.'),
     el('div', { class: 'first-actions' },
-      action('Open my logbook', openDevice, 'button primary'),
       action('Start a new one', startNew),
       action('Try it with sample data', trySample, 'button', 'try-sample')),
-    driveActions(),
     el('p', { class: 'note' }, 'Have the old program’s three CSV files? ',
       el('a', { href: 'convert/', target: '_blank', rel: 'noopener' }, 'Three-file converter')),
     el('p', { class: 'note' }, 'New here? ',
-      el('a', { href: 'help/', target: '_blank', rel: 'noopener' }, 'Help')),
-    el('p', { class: 'note' }, 'A new logbook cannot later be merged with another one. If you have a logbook '
-      + 'anywhere else, open that instead.'));
+      el('a', { href: 'help/', target: '_blank', rel: 'noopener' }, 'Help')));
 }
 
 // Undoes one change of the list as the logbook is now stored, which another tab may have changed since the list was
@@ -1138,7 +1151,7 @@ async function undoLine(line) {
     // Another tab may have saved since, too, or changed where Save goes.
     await state.store.readRecords();
     if (whereNow() !== state.shownWhere) {
-      throw new Error('What Open and Save use was changed in another tab or version of Flightlog, and the list with it. Nothing was undone.');
+      throw new Error('What Open and Save use was changed in another tab of Flightlog, and the list with it. Nothing was undone.');
     }
     const saved = state.store.lastSaved(state.book, savePlace());
     setBook((await state.store.change(latest => undoChange(latest, saved, line))).book);

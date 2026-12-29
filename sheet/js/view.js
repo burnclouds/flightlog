@@ -11,7 +11,7 @@ import { labelOf, typedText } from './labels.js';
 import { HOURS, fromSheet } from './flightform.js';
 import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from './detailform.js';
 import { APPROACHES, PEOPLE } from './rows.js';
-import { countsAs, flightCount, matchChanges, matcher, matchFacts, passengerNames } from './people.js';
+import { afterOff, countsAs, flightCount, matchChanges, matcher, matchFacts, passengerNames } from './people.js';
 import { knownZone } from './zones.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -352,7 +352,7 @@ function matchLines(before, after) {
   const who = id => people.get(id) ?? 'a person not in the logbook';
   const line = (name, ids, was, now) => `“${name}”${ids ? ` on ${flightCount(ids.length)}` : ''}: was ${was}, now ${now}`;
   return matchChanges(before, after).flatMap(({ name, from, to, flights }) => {
-    if (from !== null) return [line(name, flights, who(from), to === null ? countsAs(after, name, flights) : who(to))];
+    if (from !== null) return [line(name, flights, who(from), to === null ? afterOff(who(from), countsAs(after, name, flights)) : who(to))];
     if (!flights) return [];
     const match = matcher(before);
     const wanted = new Set(flights);

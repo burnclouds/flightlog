@@ -5,7 +5,7 @@
 
 import { same } from './merge.js';
 import { LISTS } from './model.js';
-import { countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
+import { afterOff, countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
 import { alike, namer } from './undo.js';
 import { differences } from './view.js';
 
@@ -28,7 +28,7 @@ function matchedOver(book, file, mine, saved) {
     const said = id => (id === null ? 'unmatched' : people.get(id) ?? 'a person not in the logbook');
     return {
       title: `Name “${name}”${flights ? ` on ${flightCount(flights.length)}` : ''}`,
-      fields: [{ label: 'Person', before: said(from), after: to === null ? countsAs(book, name, flights) : said(to) }],
+      fields: [{ label: 'Person', before: said(from), after: to === null ? afterOff(said(from), countsAs(book, name, flights)) : said(to) }],
     };
   });
 }

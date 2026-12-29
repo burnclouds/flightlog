@@ -5,7 +5,7 @@
 import { el, dialog, ask, field, textInput } from './dom.js';
 import {
   nameKey, passengerNames, matcher, aboard, aboardList, unmatchedNames, candidates, suggestionsFor, planMatches,
-  matchedList, flightCount, asWritten, savedAs, shadowed, countsAs,
+  matchedList, flightCount, asWritten, savedAs, shadowed, countsAs, asItIs,
 } from '../people.js';
 import { makePerson } from '../flightform.js';
 import { dateText } from '../view.js';
@@ -84,7 +84,7 @@ async function askWho(book, name, full) {
 const told = plan => JSON.stringify([plan.lines, plan.added.map(p => [p.id, p.name])]);
 
 const lineText = line => [
-  `“${line.name}” is ${line.to}: ${flightCount(line.count)}.`,
+  `“${line.name}” ${nameKey(line.name) === nameKey(line.to) ? 'is correct as it is' : `is ${line.to}`}: ${flightCount(line.count)}.`,
   line.kept > 0 && ` ${flightCount(line.kept)} ${line.kept === 1 ? 'keeps its' : 'keep their'} own assignment.`,
   line.moved.length > 0 && ` Taken from ${line.moved.join(', ')}.`,
   line.saved && ` The saved person “${line.saved}” stays, with any flights that have them as instructor, student or safety pilot.`,
@@ -127,11 +127,15 @@ async function unmatch(ctx, entry, done) {
   const change = { name: entry.name, unmatch: true, flights: entry.flights };
   const after = planMatches(ctx.book, [change]).book;
   const still = after ? countsAs(after, entry.name, entry.flights) : 'unmatched';
+  // A saved person's one-word name goes on counting as theirs, so it is only listed again.
+  const outcome = still === entry.person.name
+    ? `“${entry.name}”${on} goes back under Names not yet matched. Until you choose, it still counts as the saved person ${still}.`
+    : `“${entry.name}”${on} will no longer count as ${entry.person.name}. `
+      + (still === 'unmatched' ? 'It will not be matched to anyone.' : `It will then count as: ${still}.`);
   const yes = await dialog({
     title: `Undo the match of “${entry.name}”?`,
     body: [
-      el('p', {}, `“${entry.name}”${on} will no longer count as ${entry.person.name}. `
-        + (still === 'unmatched' ? 'It will not be matched to anyone.' : `It will then count as: ${still}.`)),
+      el('p', {}, outcome),
       el('p', {}, `${entry.person.name} stays in your people, and your flights are not changed.`),
     ],
     actions: [['Keep it', null], ['Undo this match', true, 'button primary']],
@@ -292,12 +296,16 @@ function namesPage(ctx, done) {
   function item(entry) {
     const mine = staged.filter(one => nameKey(one.name) === entry.key);
     const whole = mine.find(one => !one.flights);
+    const itself = asItIs(known(book), entry.name);
     return el('li', { 'data-name': entry.key },
       el('p', {}, el('strong', {}, entry.name), ` ${flightCount(entry.count)}`,
         entry.saved && el('span', { class: 'note' }, ' Saved as a person by this one word.')),
       mine.map(change => chosen(change)),
       el('div', { class: 'people-actions' },
-        !whole && suggestionsFor(book, entry, full).map(({ name, person }) => button(`This is ${name}${person ? '' : ' (new person)'}`,
+        !whole && button('Correct as it is', () => act(entry.key, { name: entry.name, person: itself }),
+          { 'data-action': 'accept', 'aria-label': `Correct as it is: ${entry.name}` }),
+        // A suggestion of the person that button gives would do the same, so it is left out.
+        !whole && suggestionsFor(book, entry, full).filter(one => one.person?.id !== itself.id).map(({ name, person }) => button(`This is ${name}${person ? '' : ' (new person)'}`,
           () => act(entry.key, { name: entry.name, person: person ?? personFor(book, name) }),
           { 'data-suggestion': name })),
         button(whole ? 'Change person…' : 'Someone else…', async () => {
@@ -352,7 +360,7 @@ function namesPage(ctx, done) {
     el('p', {}, 'Your flights keep names as you typed them. One person can appear as “Sam” and “Sam Example”. Here you '
       + 'say which names are the same person.'),
     el('ol', {},
-      el('li', {}, 'Choose the person for each name.'),
+      el('li', {}, 'Choose the person for each name. If the name is already the person’s right name, press Correct as it is.'),
       el('li', {}, 'Press the check button, which appears at the foot of the list once you have chosen.'),
       el('li', {}, 'Confirm, then Save.')),
     el('p', { class: 'undone', role: 'status' }, said),

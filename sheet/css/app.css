@@ -240,6 +240,11 @@ th, td { border: 1px solid var(--rule); padding: .35rem .4rem; text-align: left;
 
 .first-run { max-width: 34rem; width: 100%; margin: 1rem auto; }
 .first-actions { margin: 1rem 0; }
+/* The two ways to open: each a column of full-width buttons, with its hint under the button. */
+.start-group { flex: 1 0 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.start-group .button { overflow-wrap: anywhere; }
+.start-group .note { margin: -.25rem 0 0; }
+.start-group .drive-waiting { min-width: 0; }
 
 /* Forms */
 dialog { width: min(40rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); padding: 1rem; border: 0; border-radius: 12px; color: var(--ink); }

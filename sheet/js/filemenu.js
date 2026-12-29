@@ -24,7 +24,7 @@ export function fileMenu({ where, drive, signedIn, driveSetUp, usesDrive, saveLa
       driveSetUp === false && usesDrive && 'Google Drive is not set up here, so Open and Save use this device.',
     ].filter(Boolean),
     items: [
-      { action: 'device-open', label: 'Open a file from this device' },
+      { action: 'device-open', label: 'Open a file on this device' },
       { action: 'device-save', label: saveLabel },
       drive && { action: 'drive-other', label: 'Choose another Drive file' },
       drive && signedIn && { action: 'drive-sign-out', label: 'Sign out of Google (all devices)' },

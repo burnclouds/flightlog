@@ -12,7 +12,7 @@ import { codesTaken } from './flightform.js';
 import { entriesHeld, linkId } from './keep.js';
 import { merge, nextUpdated, possibleDuplicates, remove, same, withCodeMarks, withMark } from './merge.js';
 import { LISTS, ROLES, findAirport, isFlight } from './model.js';
-import { countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
+import { afterOff, countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
 import { dateText, differences, hours } from './view.js';
 
 const RECORD_LISTS = LISTS.filter(list => list !== 'deleted');
@@ -118,7 +118,8 @@ export function lineTitles(book, saved) {
       const on = line.whole ? '' : ` on ${flightCount(now.length)}`;
       if (line.to !== null) return `Name “${line.name}”${on} matched to ${who(line.to)}${line.from === null ? '' : `, was ${who(line.from)}`}`;
       const still = countsAs(book, line.name, line.flights);
-      return `Name “${line.name}”${on} unmatched from ${who(line.from)}${still === 'unmatched' ? '' : `, now ${still}`}`;
+      return `Name “${line.name}”${on} unmatched from ${who(line.from)}${still === 'unmatched' ? ''
+        : `, now ${afterOff(who(line.from), still)}`}`;
     }
     if (kind === 'marks') {
       const hidden = now.filter(mark => mark.hidden === true).length;

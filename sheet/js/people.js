@@ -36,6 +36,18 @@ export function savedAs(people, text) {
   return found.length === 1 ? found[0] : null;
 }
 
+// The person a name stands for when it is correct as it is: the saved one of that name, also turned "Last, First",
+// or else a new one, who never takes the ID of a person with another name. {id, name}
+export function asItIs(people, text) {
+  const name = squash(text);
+  const key = nameKey(name);
+  const have = people.find(p => nameKey(p.name) === key) ?? people.find(p => nameKey(asWritten(p.name)) === key);
+  if (have) return { id: have.id, name: have.name };
+  let id = `p:${key}`;
+  for (let n = 2; people.some(p => p.id === id); n += 1) id = `p:${key} ${n}`;
+  return { id, name };
+}
+
 // The names of a flight's passengers, each once, as written. The box reads a comma as separating names, so a stored
 // entry holding several is read the same way.
 export function passengerNames(flight) {
@@ -66,7 +78,11 @@ export function matcher(book) {
   const names = new Map();
   const flights = new Map();
   for (const mark of book.deleted) {
-    const person = isMatch(mark) && mark.removed !== true && people.get(mark.person);
+    if (!isMatch(mark)) continue;
+    // A full name whose match to its own person was undone no longer counts as theirs by itself.
+    if (mark.removed === true && mark.flight === undefined && !oneWord(mark.name)
+      && own.get(nameKey(mark.name))?.id === mark.person) own.set(nameKey(mark.name), null);
+    const person = mark.removed !== true && people.get(mark.person);
     if (!person) continue;
     if (mark.flight === undefined) names.set(nameKey(mark.name), person);
     else flights.set(JSON.stringify([mark.flight, nameKey(mark.name)]), person);
@@ -153,13 +169,18 @@ export function unmatchedNames(book) {
     for (const { key, name } of passengerNames(flight)) {
       const who = match.of(flight, name);
       if (who && !(who.how === 'own' && oneWord(who.person.name))) continue;
-      const entry = found.get(key) ?? { key, name, count: 0, flights: [], saved: who?.person ?? null };
+      const entry = found.get(key)
+        ?? { key, name, count: 0, flights: [], saved: who?.person ?? null, written: new Map() };
+      entry.written.set(name, (entry.written.get(name) ?? 0) + 1);
       entry.count += 1;
       entry.flights.push(flight.id);
       found.set(key, entry);
     }
   }
-  return [...found.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  // Spelled as most often written; the sort keeps the first of two equally often.
+  return [...found.values()]
+    .map(({ written, ...entry }) => ({ ...entry, name: [...written].sort((a, b) => b[1] - a[1])[0][0] }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 // Whole names to choose from: saved people, and passenger names of more than one word that are nobody's yet.
@@ -360,6 +381,9 @@ export function countsAs(book, name, ids) {
   if (found.size < 2) return found.keys().next().value ?? 'unmatched';
   return [...found].map(([who, n]) => `${who} on ${flightCount(n)}`).join(', ');
 }
+
+// What a name counts as after a match to `from` is taken off, where it may be a saved person's own name.
+export const afterOff = (from, still) => (still === from ? `${still}, as the saved name` : still);
 
 // What `next` says of names otherwise than `book` did, as [{name, whole, from, to, ids}], one for each name and pair
 // of people; `from` and `to` are IDs or null. `ids` are those of the records, and `flights` those of the flights.
