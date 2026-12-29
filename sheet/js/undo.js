@@ -12,6 +12,7 @@ import { codesTaken } from './flightform.js';
 import { entriesHeld, linkId } from './keep.js';
 import { merge, nextUpdated, possibleDuplicates, remove, same, withCodeMarks, withMark } from './merge.js';
 import { LISTS, ROLES, findAirport, isFlight } from './model.js';
+import { pinFields, pinList, pinRecord, samePins, withPins } from './pinsync.js';
 import { afterOff, countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
 import { dateText, differences, hours } from './view.js';
 
@@ -57,7 +58,7 @@ function matchLines(book, saved) {
 }
 
 // Every entry that is not as it was saved, the latest change first, or null if it is not known what was saved.
-// A line is {key, kind, list, id, now, was, updated, rename}. `kind` is added, changed, deleted or marks, and `rename`
+// A line is {key, kind, list, id, now, was, updated, rename}. `kind` is added, changed, deleted, marks, matches or pins, and `rename`
 // is there on what the rename of an airport did, with the code it has now in `to` on the airport that is gone.
 export function changeLines(book, saved) {
   if (!saved) return null;
@@ -86,6 +87,10 @@ export function changeLines(book, saved) {
   const skipped = markChange(book, saved);
   if (skipped) add({ kind: 'marks', list: 'deleted', id: 'marks', ...skipped, updated: skipped.now.map(m => m.updated).sort().at(-1) });
   for (const line of matchLines(book, saved)) add(line);
+  const [pins, pinsWere] = [pinRecord(book), pinRecord(saved)];
+  if (pins && !samePins(pinList(pins), pinList(pinsWere))) {
+    add({ kind: 'pins', list: 'deleted', id: pins.id, now: pins, was: pinsWere, updated: pins.updated });
+  }
   const date = ({ now, was }) => (now ?? was).date ?? '';
   const order = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
   return lines.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated) || order(date(a), date(b)) || order(b.key, a.key));
@@ -121,6 +126,7 @@ export function lineTitles(book, saved) {
       return `Name “${line.name}”${on} unmatched from ${who(line.from)}${still === 'unmatched' ? ''
         : `, now ${afterOff(who(line.from), still)}`}`;
     }
+    if (kind === 'pins') return 'Pinned calculators';
     if (kind === 'marks') {
       const hidden = now.filter(mark => mark.hidden === true).length;
       return [hidden && `${plural(hidden, 'imported entry', 'imported entries')} marked “Not mine”`,
@@ -138,6 +144,7 @@ const filled = record => Object.fromEntries(Object.entries(record ?? {}).filter(
 // what was left blank.
 export function lineFields({ kind, now, was }, book, saved) {
   if (kind === 'marks' || kind === 'matches') return [];
+  if (kind === 'pins') return pinFields(was, now);
   return kind === 'changed' ? differences(was, now, [book, saved]) : differences(filled(was), filled(now), [book, saved]);
 }
 
@@ -257,12 +264,18 @@ function undoMatches({ book }, { now, was }) {
   return { ...book, deleted: book.deleted.map(mark => set.get(mark.id) ?? mark) };
 }
 
+// Where there were none, none are pinned, in a record later than the one undone.
+function undoPins({ book }, { now, was }) {
+  return withPins(book, { ids: pinList(was), updated: after(now.updated, was?.updated) });
+}
+
 // Whether the undo holds, and touches nothing else, once stored and then merged with the copies that are known to be
 // about: the one with the change, and the one last saved.
 function holds({ book, saved }, { kind, list, id, now, was }, next) {
   const stored = merge(book, next);
   const kept = { ...book, ...saved };
   const undone = result => {
+    if (kind === 'pins') return samePins(pinList(pinRecord(result)), pinList(was));
     if (kind === 'matches') {
       const marks = byId(result.deleted);
       return now.every((mark, i) => saidBy(marks.get(mark.id)) === saidBy(was[i]));
@@ -321,7 +334,7 @@ export function undoChange(book, saved, shown) {
   const why = stays(line);
   if (why) refuse(why);
   const context = { book, saved, lines, name: namer(book, saved) };
-  const next = { added: ({ book: from }, { id }) => remove(from, id, EARLIEST), changed: putBack, deleted: putBack, marks: undoMarks, matches: undoMatches }[line.kind](context, line);
+  const next = { added: ({ book: from }, { id }) => remove(from, id, EARLIEST), changed: putBack, deleted: putBack, marks: undoMarks, matches: undoMatches, pins: undoPins }[line.kind](context, line);
   if (!holds(context, line, next)) {
     refuse('This cannot be undone completely: a merge with a copy that has the change would bring some of it back, or something else '
       + 'would change with it. Nothing was undone. Edit the entry instead.');

@@ -822,12 +822,14 @@ main > div:empty { display: none; }
 /* People and names */
 .people-names, .people-flights { list-style: none; margin: .5rem 0; padding: 0; }
 .people-names li, .people-flights li { border-bottom: 1px solid var(--rule); padding: .35rem 0; content-visibility: auto; contain-intrinsic-size: auto 6rem; }
-.people-flights li { contain-intrinsic-size: auto 3.6rem; }
-.people-flights .check { align-items: flex-start; }
-.people-flights input { flex: 0 0 auto; margin-top: .2rem; }
+.people-flights li { contain-intrinsic-size: auto 8rem; }
+.people-flights p { margin: 0 0 .35rem; }
 .people-flights .note { display: block; }
+.people-flights .button { max-width: 100%; overflow-wrap: anywhere; scroll-margin-bottom: 8rem; }
+.people-flights [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .people-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .people-actions .button { text-align: left; }
 .people-page .staged { font-weight: 600; color: var(--magenta); }
+.people-bar .staged { margin: 0 0 .35rem; }
 .people-bar { position: sticky; bottom: 0; padding: .5rem 0; background: var(--sheet); border-top: 1px solid var(--rule); }
 .people-bar .warning:empty { display: none; }

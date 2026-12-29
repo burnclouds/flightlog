@@ -42,7 +42,7 @@ function sameEntries(a, b) {
 }
 
 // The marks of keep.js in the `deleted` list, which say more than that an entry is gone.
-const IS_MARK = /^(code|renamed|carried|link|skip|match):/;
+const IS_MARK = /^(code|renamed|carried|link|skip|match|pins):/;
 
 export function memoryBackend() {
   const values = new Map();

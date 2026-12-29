@@ -160,6 +160,10 @@ export function aboardList(book) {
   return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
+// Whether a name on a flight needs nobody chosen: not one of nobody, nor only a saved person's one-word name, who may
+// be someone with a full name.
+export const settled = who => !!who && !(who.how === 'own' && oneWord(who.person.name));
+
 // The passenger names still to be matched, the most flown first: those of nobody, and those that are only a saved
 // person's one-word name, who may be someone with a full name. [{key, name, count, flights: [IDs], saved}]
 export function unmatchedNames(book) {
@@ -168,7 +172,7 @@ export function unmatchedNames(book) {
   for (const flight of book.flights) {
     for (const { key, name } of passengerNames(flight)) {
       const who = match.of(flight, name);
-      if (who && !(who.how === 'own' && oneWord(who.person.name))) continue;
+      if (settled(who)) continue;
       const entry = found.get(key)
         ?? { key, name, count: 0, flights: [], saved: who?.person ?? null, written: new Map() };
       entry.written.set(name, (entry.written.get(name) ?? 0) + 1);
@@ -401,4 +405,61 @@ export function matchChanges(book, next) {
     if (!whole) found.get(group).flights.push(mark.flight);
   }
   return [...found.values()];
+}
+
+// ---- A person for each flight of one name ----
+// `picks` is a Map of flight ID to the person chosen there, {id, name}, or to null where the stored one is to be taken
+// off. A flight not in it stays as it is.
+
+// The ID of the person stored for the name on this flight itself, or null. One who is not in the book counts as none.
+function storedOn(book, key, flight) {
+  const made = matcher(book);
+  made.marks ??= new Map(book.deleted.filter(isMatch).map(mark => [mark.id, mark]));
+  const id = saidBy(made.marks.get(markId(key, flight)));
+  return made.people.has(id) ? id : null;
+}
+
+// {id, stored}: the person who will have this flight, as far as a choice for the flight itself says, and the stored one.
+export function flightChoice(book, name, picks, flight) {
+  const stored = storedOn(book, nameKey(name), flight);
+  return { id: picks.has(flight) ? picks.get(flight)?.id ?? null : stored, stored };
+}
+
+// Takes a press on a person's button for a flight into `picks`. Pressing the chosen one again clears it.
+export function flightPicked(book, name, picks, flight, record) {
+  const { id, stored } = flightChoice(book, name, picks, flight);
+  if (id === record.id && record.id === stored) picks.set(flight, null);
+  else if (id === record.id || record.id === stored) picks.delete(flight);
+  else picks.set(flight, record);
+}
+
+// The picks that would change something, as changes for planMatches(): one for each person, and one for what is cleared.
+export function flightChanges(book, name, picks) {
+  const key = nameKey(name);
+  const has = new Set(book.flights.filter(f => passengerNames(f).some(one => one.key === key)).map(f => f.id));
+  const people = new Map();
+  const off = [];
+  for (const [flight, person] of picks) {
+    const stored = storedOn(book, key, flight);
+    if (!has.has(flight) || (person?.id ?? null) === stored) continue;
+    if (!person) off.push(flight);
+    else if (people.has(person.id)) people.get(person.id).flights.push(flight);
+    else people.set(person.id, { name, person, flights: [flight] });
+  }
+  return [...people.values(), ...(off.length ? [{ name, unmatch: true, flights: off }] : [])];
+}
+
+// Who may be on the flights of a name, as [{name, person}]: the suggestions of the names list, and whoever has one of
+// its flights already.
+export function likelyFor(book, name, full) {
+  const key = nameKey(name);
+  const match = matcher(book);
+  const who = match.everywhere(key);
+  const found = suggestionsFor(book, { name, saved: who?.how === 'own' ? who.person : null }, full);
+  for (const flight of book.flights) {
+    const id = passengerNames(flight).some(one => one.key === key) ? storedOn(book, key, flight.id) : null;
+    const person = id && match.people.get(id);
+    if (person && !found.some(one => one.person?.id === id)) found.push({ name: person.name, person });
+  }
+  return found;
 }

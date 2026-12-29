@@ -4,7 +4,7 @@ import { el, dialog } from './dom.js';
 import { lineFields, lineTitles, stays, wouldDouble } from '../undo.js';
 
 const PAGE = 50;
-const KINDS = { added: 'Added', changed: 'Changed', deleted: 'Deleted', marks: 'Import page', matches: 'Names' };
+const KINDS = { added: 'Added', changed: 'Changed', deleted: 'Deleted', marks: 'Import page', matches: 'Names', pins: 'Changed' };
 const LONG = 160;
 
 // Kept while the pilot visits other pages, and while the page is drawn again after an undo.
@@ -40,7 +40,7 @@ function firstLine({ lines, count, drive, rest }) {
   if (lines) {
     if (!lines.length && rest) return `Your entries are as they were at your last save, but ${REST}`;
     if (!lines.length) return 'Nothing has changed since your last save.';
-    const kinds = Object.entries({ added: 'added', changed: 'changed', deleted: 'deleted', marks: 'from the import page', matches: 'of names' })
+    const kinds = Object.entries({ added: 'added', changed: 'changed', deleted: 'deleted', marks: 'from the import page', matches: 'of names', pins: 'of pinned calculators' })
       .map(([kind, word]) => [lines.filter(line => line.kind === kind).length, word]).filter(([n]) => n);
     return `${kinds.map(([n, word]) => `${n.toLocaleString('en-US')} ${word}`).join(', ')}. The latest is first.${rest ? ` Also, ${REST}` : ''}`;
   }
@@ -111,6 +111,9 @@ export function render(root, ctx) {
     if (line.kind === 'matches') {
       return { title: 'Undo this match of a name?', actions, body: el('p', {}, `${title}. It goes back to how it was at your last save. What you typed is not changed.`) };
     }
+    if (line.kind === 'pins') {
+      return { title: 'Undo this change of the pinned calculators?', actions, body: [el('p', {}, 'They go back to what they were at your last save.'), table(fields)] };
+    }
     if (line.kind === 'marks') {
       return { title: 'Undo these marks?', actions, body: el('p', {}, `${title}. These go back to what they were at your last save.`) };
     }
@@ -146,7 +149,7 @@ export function render(root, ctx) {
       el('div', { class: 'change-head' },
         el('p', {}, el('span', { class: `kind kind-${kind}` }, rename ? 'Renamed' : KINDS[kind]), ' ', title),
         !why && el('button', { type: 'button', class: 'button', 'data-undo': key, 'aria-label': `Undo: ${title}`, onclick: () => press(line, title) }, 'Undo')),
-      kind === 'changed' && table(lineFields(line, book, saved)),
+      (kind === 'changed' || kind === 'pins') && table(lineFields(line, book, saved)),
       kind === 'marks' && el('p', { class: 'note' }, 'Undo sets these marks back to what they were at your last save.'),
       kind === 'matches' && el('p', { class: 'note' }, 'Undo makes this name count as it did at your last save. What you typed is not changed.'),
       rename && el('p', { class: 'note' }, 'A rename changes more than one airport, so it is not undone here. ',

@@ -34,6 +34,7 @@ import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
 import { TOOLS as CALCULATORS } from '../calculator/tools/index.js';
 import { pinMemory } from '../calculator/pins.js';
+import { reconcile, withPins } from './pinsync.js';
 import { MARK as TOOL_MARK, PAGE as CALC_MARK, onStep } from '../calculator/menu.js';
 import { createFront } from '../calculator/front.js';
 import { createToolPopup } from '../calculator/popup.js';
@@ -261,7 +262,8 @@ function showNudge() {
   if (state.book && state.store) {
     const { lines, count } = state.store.unsaved(state.book, savePlace());
     // Those from before the page was opened are as old as the latest of them, at least.
-    const began = !nudged && lines?.length ? Date.parse(lines[0].updated) : time;
+    // Pins from before they had a time are at zero, which says nothing of how long.
+    const began = (!nudged && lines?.length && Date.parse(lines[0].updated)) || time;
     nudged = true;
     nudge.update({ count: isSample(state.book) ? 0 : count, known: lines !== null }, time, began);
   } else if (state.store) {
@@ -1399,8 +1401,68 @@ function toolStep(entry) {
     && JSON.stringify(entry.params ?? {}) === JSON.stringify(state.params ?? {});
 }
 
+// Brings the pins on this device and in the logbook together, the newest change winning. Only the header is drawn
+// again, so that whatever is open or being typed stays.
+let syncing = false;
+async function syncPins() {
+  if (syncing || state.busy || !state.book || !state.store || state.failure || state.broken) return;
+  const action = reconcile(state.book, pins.record());
+  if (!action) return;
+  if (action.device) {
+    pins.adopt(action.device);
+    paintPinButtons();
+    return;
+  }
+  syncing = true;
+  let kept = false;
+  try {
+    // Whether the page showed the book in hand. Another tab may have saved more than pins, which it is yet to show.
+    const drawn = state.book === state.drawnBook && state.book;
+    // Asked again of what is stored at this moment: another tab may have saved.
+    const { book } = await state.store.change(latest => {
+      const still = reconcile(latest, pins.record());
+      return still?.book ? withPins(latest, still.book) : null;
+    });
+    setBook(book);
+    if (drawn && samePinsApart(drawn, book)) state.drawnBook = book;
+    kept = true;
+  } catch {
+    // They stay on the device, and go in at the next chance.
+  } finally {
+    syncing = false;
+  }
+  if (!kept) return;
+  if (state.view === 'changes') render();
+  else redrawHeader();
+  // What is stored may have held a newer change.
+  if (reconcile(state.book, pins.record())?.device) syncPins();
+}
+
+// Whether two books differ in nothing but the pins.
+const samePinsApart = (a, b) => {
+  const without = book => JSON.stringify(withPins(book, { ids: [], updated: '' }));
+  return without(a) === without(b);
+};
+
+// The header alone, with the focus where it was in it.
+function redrawHeader() {
+  const drawn = root.querySelector('header');
+  if (!drawn || state.broken) return;
+  const held = drawn.contains(document.activeElement) ? document.activeElement : null;
+  const { pin, action: name, tab } = held?.dataset ?? {};
+  keepingMenu(() => drawn.replaceWith(header()));
+  const selector = pin ? `[data-pin="${pin}"]` : name ? `[data-action="${name}"]` : tab ? `[data-tab="${tab}"]` : null;
+  if (selector) root.querySelector(`header ${selector}`)?.focus({ preventScroll: true });
+  showNudge();
+}
+
 // Changes only the pinned buttons, so that the focus and whatever is being typed stay where they are.
 function redrawPins() {
+  paintPinButtons();
+  syncPins();
+}
+
+function paintPinButtons() {
   front?.paintPins();
   const tools = root.querySelector('.brand-tools');
   if (!tools) return;
@@ -1601,6 +1663,8 @@ function render() {
   redrawDrill();
   showNudge();
   if (at !== null) window.scrollTo(0, at);
+  // The logbook may hold other pins than this device now: opened, merged, saved or undone.
+  syncPins();
 }
 
 function go(view, params = {}) {

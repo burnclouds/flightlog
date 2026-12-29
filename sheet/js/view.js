@@ -13,6 +13,7 @@ import { GROUPS, SEQUENCES, TWO_DECIMALS, isBare, readStored, timeLabel } from '
 import { APPROACHES, PEOPLE } from './rows.js';
 import { afterOff, countsAs, flightCount, matchChanges, matcher, matchFacts, passengerNames } from './people.js';
 import { knownZone } from './zones.js';
+import { pinFields, pinList, pinRecord, samePins } from './pinsync.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CATEGORIES = ['SEL', 'MEL', 'SES', 'MES', 'ROTO', 'SIM'];
@@ -369,6 +370,13 @@ function matchLines(before, after) {
 
 // What merge (or saveBook) changed in `before`. A save's conflicts carry both versions;
 // a merge's are looked up, with `incoming` as the other side.
+// Pinned calculators that a merge changed, as an entry replaced. Ones where there were none replace nothing.
+function pinsReplaced(before, after) {
+  const [was, now] = [pinRecord(before), pinRecord(after)];
+  return was && now && !samePins(pinList(was), pinList(now))
+    ? [{ title: 'Pinned calculators', fields: pinFields(was, now) }] : [];
+}
+
 export function describeChanges(result, before, incoming) {
   const books = [result.book, before, ...(incoming ? [incoming] : [])];
   const entry = (old, next) => ({ title: title(next, books), fields: differences(old, next, books) });
@@ -382,8 +390,11 @@ export function describeChanges(result, before, incoming) {
     doubled: newIn(entryClashes),
     stripped: strippedLines(result),
     dropped: droppedLines(result),
-    replaced: result.replaced.map(({ id }) => entry(findRecord(before, id), findRecord(result.book, id)))
-      .filter(change => change.fields.length),
+    replaced: [
+      ...result.replaced.map(({ id }) => entry(findRecord(before, id), findRecord(result.book, id)))
+        .filter(change => change.fields.length),
+      ...pinsReplaced(before, result.book),
+    ],
     removed: RECORD_LISTS.flatMap(list => before[list])
       .filter(record => !findRecord(result.book, record.id))
       .map(record => title(record, books)),

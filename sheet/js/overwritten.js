@@ -5,6 +5,7 @@
 
 import { same } from './merge.js';
 import { LISTS } from './model.js';
+import { pinFields, pinList, pinRecord, samePins } from './pinsync.js';
 import { afterOff, countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
 import { alike, namer } from './undo.js';
 import { differences } from './view.js';
@@ -31,6 +32,14 @@ function matchedOver(book, file, mine, saved) {
       fields: [{ label: 'Person', before: said(from), after: to === null ? afterOff(said(from), countsAs(book, name, flights)) : said(to) }],
     };
   });
+}
+
+// The same for the pinned calculators.
+function pinsOver(book, file, mine, saved) {
+  const [was, now, own, known] = [file, book, mine, saved].map(pinRecord);
+  if (!was || !now || samePins(pinList(was), pinList(now)) || (known && samePins(pinList(was), pinList(known)))) return [];
+  if (now.updated !== own?.updated || !(Date.parse(was.updated) < Date.parse(now.updated))) return [];
+  return [{ title: 'Pinned calculators', fields: pinFields(was, now) }];
 }
 
 // `book` is what was written and `seen` the logbooks that the file held before, `mine` this device's logbook, and
@@ -67,7 +76,9 @@ export function overwritten({ book, seen = [] }, mine, saved) {
     }
   }
   for (const file of seen) {
-    for (const one of matchedOver(book, file, mine, saved)) replaced.set(JSON.stringify(one), one);
+    for (const one of [...matchedOver(book, file, mine, saved), ...pinsOver(book, file, mine, saved)]) {
+      replaced.set(JSON.stringify(one), one);
+    }
   }
   return { replaced: [...replaced.values()], removed: [...removed], restored: [...restored] };
 }

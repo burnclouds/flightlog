@@ -4,7 +4,7 @@
 import { IMPORT_SOURCES } from './fields.js';
 import { carryCodes, codesLost, keptOfRings } from './carry.js';
 import { carriedId, codeId, joiner, renamedId, same } from './keep.js';
-import { LISTS, findAirport, isFlight, withoutK } from './model.js';
+import { LISTS, findAirport, isBlank, isFlight, withoutK } from './model.js';
 
 export { same };
 
@@ -18,8 +18,6 @@ const TIMES = ['total', 'night', 'pic', 'sic', 'safety', 'actInst', 'simInst', '
   'examiner', 'nvg', 'simTime', 'groundReceived', 'groundGiven'];
 
 const isNewer = (a, b) => Date.parse(a.updated) > Date.parse(b.updated);
-
-const isBlank = book => LISTS.every(list => book[list].length === 0) && Date.parse(book.pilot.updated) === 0;
 
 // Changed at the same moment but not alike, so neither is known to be the right one.
 const conflicting = (a, b) => Date.parse(a.updated) === Date.parse(b.updated)

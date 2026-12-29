@@ -28,6 +28,13 @@ export const ROLES = { studentIds: 'student', instructorIds: 'instructor', safet
 // A blank pilot profile must never win a merge against a real one.
 const NEVER_EDITED = new Date(0).toISOString();
 
+// The record in `deleted` that holds the pinned calculators. See pinsync.js.
+export const PINS_ID = 'pins:calculator';
+
+// Nothing in it and no pilot details. The pins are no entry.
+export const isBlank = book => LISTS.every(list => book[list].every(one => one.id === PINS_ID))
+  && Date.parse(book.pilot.updated) === 0;
+
 export function emptyBook() {
   return {
     app: 'flightlog',

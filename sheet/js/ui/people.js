@@ -1,11 +1,12 @@
-// People and names: passenger names still to be matched to a person, the flights of one name to be assigned one by
-// one, and what is matched now. Matches are collected, shown with their counts, and only then stored. What was typed
+// People and names: passenger names still to be matched to a person, the flights of one name each given their own
+// person, and what is matched now. Matches are collected, shown with their counts, and only then stored. What was typed
 // is never rewritten: see people.js.
 
 import { el, dialog, ask, field, textInput } from './dom.js';
 import {
   nameKey, passengerNames, matcher, aboard, aboardList, unmatchedNames, candidates, suggestionsFor, planMatches,
-  matchedList, flightCount, asWritten, savedAs, shadowed, countsAs, asItIs,
+  matchedList, flightCount, asWritten, savedAs, shadowed, countsAs, asItIs, flightChoice, flightPicked, flightChanges,
+  likelyFor, settled,
 } from '../people.js';
 import { makePerson } from '../flightform.js';
 import { dateText } from '../view.js';
@@ -14,7 +15,9 @@ const PAGE = 50;
 const FLIGHT_PAGE = 100;
 
 // Kept while the pilot visits other pages. Nothing here is stored until confirmed.
-let staged = []; // changes for planMatches()
+let staged = []; // changes for planMatches(), each a whole name
+// By name key: {name, picks, offered}, the person chosen for each flight (see people.js) and those with a button.
+const chosenFlights = new Map();
 let choosing = null;
 let query = '';
 let limit = PAGE;
@@ -23,6 +26,7 @@ let said = '';
 
 export function resetPage() {
   staged = [];
+  chosenFlights.clear();
   choosing = null;
   query = '';
   limit = PAGE;
@@ -30,53 +34,37 @@ export function resetPage() {
   said = '';
 }
 
-export const hasStaged = () => staged.length > 0;
+export const hasStaged = () => staged.length > 0 || [...chosenFlights.values()].some(one => one.picks.size > 0);
 
 const plural = (n, word) => `${n.toLocaleString('en-US')} ${n === 1 ? word : `${word}s`}`;
 const button = (label, onclick, attrs = {}) => el('button', { type: 'button', class: 'button', onclick, ...attrs }, label);
 
-// The people of the book, and those waiting to be added.
-const known = book => [...book.people, ...staged.map(one => one.person)
+// The people of the book, those waiting to be added, and those with a button on the flights of a name.
+const known = (book, offered = []) => [...book.people, ...[...staged.map(one => one.person), ...offered]
   .filter((p, i, all) => !book.people.some(b => b.id === p.id) && all.findIndex(o => o.id === p.id) === i)];
 
 // A saved person, or the record that a new one will have.
-const personFor = (book, name) => makePerson(name, known(book)).record;
+const personFor = (book, name, offered) => makePerson(name, known(book, offered)).record;
 
 function stage(change) {
   const key = nameKey(change.name);
-  if (!change.flights) {
-    staged = staged.filter(one => one.flights || nameKey(one.name) !== key);
-    staged.push(change);
-    return;
-  }
-  // A flight goes to one person for a name: the latest choice.
-  const taken = new Set(change.flights);
-  let joined = change;
-  staged = staged.flatMap(one => {
-    if (!one.flights || nameKey(one.name) !== key) return [one];
-    if (one.person.id === change.person.id) {
-      joined = { ...change, flights: [...new Set([...one.flights, ...change.flights])] };
-      return [];
-    }
-    const left = one.flights.filter(id => !taken.has(id));
-    return left.length ? [{ ...one, flights: left }] : [];
-  });
-  staged.push(joined);
+  staged = staged.filter(one => nameKey(one.name) !== key);
+  staged.push(change);
 }
 
 // Asks who a name is: someone saved, a full name already written, or a new person.
-async function askWho(book, name, full) {
+async function askWho(book, name, full, offered = [], title = `Who is “${name}”?`) {
   const input = textInput('match-person', { list: 'match-people' });
   // As the passenger box would have them, so that "Sample, Tam" is picked as Tam Sample and not added again.
-  const names = new Map([...known(book).map(p => p.name), ...full.map(one => one.name)].map(one => [asWritten(one), one]));
+  const names = new Map([...known(book, offered).map(p => p.name), ...full.map(one => one.name)].map(one => [asWritten(one), one]));
   names.delete(asWritten(name));
   const list = el('datalist', { id: 'match-people' }, [...names].sort(([a], [b]) => a.localeCompare(b))
     .map(([value, stored]) => el('option', { value }, stored)));
-  const record = await ask(`Who is “${name}”?`, [
+  const record = await ask(title, [
     field('Full name: choose one or type a new one', input), list,
   ], () => {
-    const saved = savedAs(known(book), input.value);
-    return saved ? { record: { id: saved.id, name: saved.name } } : makePerson(input.value, known(book));
+    const saved = savedAs(known(book, offered), input.value);
+    return saved ? { record: { id: saved.id, name: saved.name } } : makePerson(input.value, known(book, offered));
   }, { action: 'Use this person' });
   return record?.id ? record : null;
 }
@@ -147,29 +135,88 @@ async function unmatch(ctx, entry, done) {
   done();
 }
 
-// ---- Choosing flights ----
+// ---- A person for each flight ----
 
 function choose(name, done) {
-  choosing = { name, key: nameKey(name), person: null, from: '', to: '', with: '', selected: new Set(), limit: FLIGHT_PAGE };
+  choosing = { name, key: nameKey(name), from: '', to: '', with: '', limit: FLIGHT_PAGE };
   done();
   window.scrollTo(0, 0);
   document.getElementById('people-title')?.focus({ preventScroll: true });
 }
 
+function choicesFor(name) {
+  const key = nameKey(name);
+  if (!chosenFlights.has(key)) chosenFlights.set(key, { name, picks: new Map(), offered: new Map() });
+  return chosenFlights.get(key);
+}
+
+const changedFlights = (book, { name, picks }) => flightChanges(book, name, picks).reduce((sum, one) => sum + one.flights.length, 0);
+
+const flightText = (flight, tails) => `${dateText(flight.date)}, ${tails.get(flight.aircraftId) ?? 'Unknown aircraft'}, ${flight.from || '?'} to ${flight.to || '?'}`;
+
+// Shows what is chosen, a list of flights for each person, and stores it if confirmed.
+async function reviewFlights(ctx, name, done) {
+  const { picks } = choicesFor(name);
+  const { book } = ctx;
+  const changes = flightChanges(book, name, picks);
+  const plan = planMatches(book, changes);
+  if (plan.problem) {
+    await dialog({ title: 'Not stored', body: el('p', {}, plan.problem), actions: [['Back', null]] });
+    return;
+  }
+  const n = changes.reduce((sum, one) => sum + one.flights.length, 0);
+  const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
+  const flights = new Map(book.flights.map(f => [f.id, f]));
+  const after = matcher(plan.book);
+  const group = ({ person, unmatch, flights: ids }, line) => {
+    const then = unmatch && countsAs(plan.book, name, ids);
+    const items = el('ul', {}, ids.map(id => flights.get(id)).sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .map(f => el('li', {}, flightText(f, tails))));
+    return [
+      el('h3', {}, `${unmatch ? 'Cleared' : after.people.get(person.id).name}: ${flightCount(ids.length)}`),
+      unmatch && el('p', {}, then === 'unmatched' ? 'These will not be matched to anyone.' : `These will then count as: ${then}.`),
+      !unmatch && line.moved.length > 0 && el('p', {}, `Taken from ${line.moved.join(', ')}.`),
+      ids.length > 10 ? el('details', {}, el('summary', {}, `Show the ${ids.length} flights`), items) : items,
+    ];
+  };
+  const yes = await dialog({
+    title: `Store who was on ${flightCount(n)} of “${name}”?`,
+    fromTop: true,
+    body: [
+      el('div', { 'data-list': 'plan' }, changes.map((change, i) => group(change, plan.lines[i]))),
+      plan.added.length > 0 && el('p', {}, `New in your people: ${plan.added.map(p => p.name).join('; ')}.`),
+      el('p', { class: 'note' }, 'Your flights are not rewritten. You can undo this under the unsaved changes until you save.'),
+    ],
+    actions: [['Cancel', null], ['Store', true, 'button primary']],
+  });
+  if (!yes) return;
+  const kept = await ctx.commit(latest => {
+    const now = planMatches(latest, flightChanges(latest, name, picks));
+    if (now.problem || told(now) !== told(plan)) {
+      throw new Error('The logbook changed while this was open, so nothing was stored. Check it again.');
+    }
+    return now.book;
+  });
+  if (!kept) return;
+  chosenFlights.delete(nameKey(name));
+  choosing = null;
+  said = `Stored who was on ${flightCount(n)} of “${name}”.`;
+  done();
+}
+
 function choosePage(ctx, done) {
   const { book } = ctx;
   const state = choosing;
+  const mine = choicesFor(state.name);
   // As it will be once what is collected is matched, so that "also aboard" finds those too.
   const view = (staged.length && planMatches(book, staged).book) || book;
-  const match = matcher(view);
+  const match = matcher(book);
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
   const flights = book.flights.filter(f => passengerNames(f).some(one => one.key === state.key))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const present = new Set(flights.map(f => f.id));
-  for (const id of state.selected) if (!present.has(id)) state.selected.delete(id);
   const rows = flights.map(flight => {
-    const who = match.of(flight, state.name)?.person ?? null;
-    const self = who ? `id:${who.id}` : `name:${state.key}`;
+    const who = match.of(flight, state.name);
+    const self = who ? `id:${who.person.id}` : `name:${state.key}`;
     const all = aboard(view, flight);
     return { flight, who, all, others: [...all].filter(([key]) => key !== self).map(([, label]) => label) };
   });
@@ -179,44 +226,131 @@ function choosePage(ctx, done) {
   const shownRows = () => rows.filter(({ flight, all }) => (!state.from || flight.date >= state.from)
     && (!state.to || flight.date <= state.to) && (!state.with || all.has(state.with)));
 
+  // Who has a button on every row: the likely ones, then anyone else chosen here.
+  const full = candidates(book, unmatchedNames(book));
+  const offer = ({ id, name }) => {
+    if (!mine.offered.has(id)) mine.offered.set(id, { id, name });
+    return mine.offered.get(id);
+  };
+  for (const { name, person } of likelyFor(book, state.name, full)) offer(person ?? personFor(book, name, [...mine.offered.values()]));
+  const isNew = id => !book.people.some(p => p.id === id);
+
+  const everywhere = match.everywhere(state.key)?.person.name ?? null;
+  const unassigned = row => !settled(row.who) && !mine.picks.has(row.flight.id);
   const list = el('ul', { class: 'people-flights' });
   const count = el('p', { class: 'count', role: 'status' });
   const more = el('div', {});
-  const who = el('strong', {}, state.person?.name ?? 'not chosen');
-  const problem = el('p', { class: 'warning', role: 'alert' });
-  const all = button('', () => {
-    for (const row of shownRows()) state.selected.add(row.flight.id);
-    draw();
-  }, { 'data-action': 'select-shown' });
+  const waiting = el('p', { class: 'staged', role: 'status' });
+  const drawn = new Map(); // flight ID to {row, item, note, buttons, other}
 
-  const tally = shown => {
-    const visible = shown.filter(row => state.selected.has(row.flight.id)).length;
-    const hidden = state.selected.size - visible;
-    count.textContent = `${flightCount(shown.length)} shown of ${rows.length}. ${state.selected.size} selected`
-      + `${hidden ? `, ${hidden} of them not shown` : ''}.`;
-  };
-  function draw() {
+  function paint({ row, note, buttons }) {
+    const { flight, who, others } = row;
+    const { id } = flightChoice(book, state.name, mine.picks, flight.id);
+    for (const [person, node] of buttons) node.setAttribute('aria-pressed', String(person === id));
+    const cleared = mine.picks.get(flight.id) === null;
+    note.textContent = [others.length ? `With ${others.join(', ')}.` : 'Nobody else named.',
+      who && (!settled(who) ? `Not yet matched; counts as the saved person ${who.person.name}.`
+        : who.how === 'flight' ? `Now ${who.person.name}.` : `Now ${who.person.name}, from the name.`),
+      cleared && `To be cleared${everywhere ? `: then ${everywhere}, from the name` : ''}.`].filter(Boolean).join(' ');
+  }
+
+  // The counts, not the rows.
+  const bulk = button('', () => setRest(), { 'data-action': 'set-rest' });
+  const confirm = button('', () => reviewFlights(ctx, state.name, done), { class: 'button primary', 'data-action': 'confirm-flights' });
+  const clear = button('Clear choices', () => {
+    mine.picks.clear();
+    for (const one of drawn.values()) paint(one);
+    tally();
+    bulk.focus({ preventScroll: true });
+  }, { 'data-action': 'clear-choices' });
+  function tally() {
     const shown = shownRows();
-    all.textContent = `Select all ${shown.length} shown`;
-    all.disabled = !shown.length;
-    list.replaceChildren(...shown.slice(0, state.limit).map(({ flight, who: person, others }) => {
-      const box = el('input', { type: 'checkbox', 'data-flight': flight.id });
-      box.checked = state.selected.has(flight.id);
-      box.addEventListener('change', () => {
-        state.selected[box.checked ? 'add' : 'delete'](flight.id);
-        problem.textContent = '';
-        tally(shown);
-      });
-      return el('li', {}, el('label', { class: 'check' }, box, el('span', {},
-        `${dateText(flight.date)}, ${tails.get(flight.aircraftId) ?? 'Unknown aircraft'}, ${flight.from || '?'} to ${flight.to || '?'}`,
-        el('span', { class: 'note' }, [others.length ? ` With ${others.join(', ')}.` : ' Nobody else named.',
-          person && ` Now ${person.name}.`].filter(Boolean).join('')))));
-    }));
+    const rest = shown.filter(unassigned).length;
+    const n = changedFlights(book, mine);
+    count.textContent = `${flightCount(shown.length)} shown of ${rows.length}.`;
+    bulk.textContent = `Set all ${rest} unassigned to…`;
+    bulk.disabled = !rest;
+    waiting.textContent = n ? `${flightCount(n)} chosen, not yet stored.` : 'Nothing chosen yet.';
+    confirm.textContent = `Check and confirm ${flightCount(n)}`;
+    confirm.disabled = !n;
+    clear.disabled = !mine.picks.size;
+  }
+
+  const personButton = (one, person) => {
+    const { flight } = one.row;
+    const node = button(`${person.name}${isNew(person.id) ? ' (new)' : ''}`, () => {
+      flightPicked(book, state.name, mine.picks, flight.id, person);
+      paint(one);
+      tally();
+    }, { 'data-person': person.id, 'aria-label': `${person.name} for ${flightText(flight, tails)}` });
+    one.buttons.set(person.id, node);
+    return node;
+  };
+
+  // A new person gets a button on every row drawn, and the row acted on stays where it was on the screen.
+  function add(record, from) {
+    const top = from?.getBoundingClientRect().top;
+    const person = offer(record);
+    for (const one of drawn.values()) {
+      if (!one.buttons.has(person.id)) one.other.before(personButton(one, person));
+    }
+    if (from) window.scrollBy(0, from.getBoundingClientRect().top - top);
+    return person;
+  }
+
+  async function other(flight) {
+    const record = await askWho(book, state.name, full, [...mine.offered.values()]);
+    if (!record) return;
+    const one = drawn.get(flight.id);
+    const person = add(record, one.item);
+    if (flightChoice(book, state.name, mine.picks, flight.id).id !== person.id) {
+      flightPicked(book, state.name, mine.picks, flight.id, person);
+    }
+    paint(one);
+    tally();
+    one.buttons.get(person.id).focus({ preventScroll: true });
+  }
+
+  async function setRest() {
+    const record = await askWho(book, state.name, full, [...mine.offered.values()], `Who is “${state.name}” on the rest?`);
+    if (!record) return;
+    const rest = shownRows().filter(unassigned);
+    const person = add(record);
+    for (const { flight } of rest) flightPicked(book, state.name, mine.picks, flight.id, person);
+    for (const one of drawn.values()) paint(one);
+    tally();
+    confirm.focus({ preventScroll: true });
+  }
+
+  function item(row) {
+    const { flight } = row;
+    const note = el('span', { class: 'note' });
+    const one = { row, note, buttons: new Map() };
+    one.other = button('Other…', () => other(flight), { 'data-action': 'other', 'aria-label': `Other person for ${flightText(flight, tails)}` });
+    const actions = el('div', { class: 'people-actions', role: 'group', 'aria-label': `Who, on ${flightText(flight, tails)}` }, one.other);
+    for (const person of mine.offered.values()) one.other.before(personButton(one, person));
+    one.item = el('li', { 'data-flight': flight.id }, el('p', {}, flightText(flight, tails), note), actions);
+    drawn.set(flight.id, one);
+    paint(one);
+    return one.item;
+  }
+
+  // Appends what is not there yet, so that the rows that are stay put.
+  function extend() {
+    const shown = shownRows();
+    list.append(...shown.slice(list.childElementCount, state.limit).map(item));
     more.replaceChildren(...shown.length > state.limit ? [button(`Show more (${shown.length - state.limit})`, () => {
+      const next = state.limit;
       state.limit += FLIGHT_PAGE;
-      draw();
+      extend();
+      list.children[next]?.querySelector('button')?.focus({ preventScroll: true });
     }, { 'data-action': 'more-flights' })] : []);
-    tally(shown);
+  }
+  function draw() {
+    drawn.clear();
+    list.replaceChildren();
+    extend();
+    tally();
   }
 
   const bound = (key, node, event) => {
@@ -228,38 +362,24 @@ function choosePage(ctx, done) {
     });
     return node;
   };
-  const back = () => {
-    choosing = null;
-    done();
-  };
   draw();
   return el('section', { class: 'pilot people-page', 'aria-labelledby': 'people-title' },
     el('div', { class: 'section-head' },
       el('h2', { id: 'people-title', tabindex: '-1' }, `Which flights of “${state.name}”?`),
-      button('Back to names', back, { 'data-action': 'back-names' })),
-    el('p', {}, 'Who they are on these flights: ', who, ' ', button('Choose person…', async () => {
-      const record = await askWho(book, state.name, candidates(book, unmatchedNames(book)));
-      if (!record) return;
-      state.person = record;
-      who.textContent = record.name;
-      problem.textContent = '';
-    }, { 'data-action': 'choose-person' })),
+      button('Back to names', () => {
+        choosing = null;
+        done();
+      }, { 'data-action': 'back-names' })),
+    el('p', {}, 'Choose a person on each flight, then check and confirm. Press a chosen one again to clear it. Flights you '
+      + 'leave alone stay as they are.'),
     el('div', { class: 'fields' },
       field('From date', bound('from', el('input', { type: 'date', name: 'people-from' }), 'input')),
       field('To date', bound('to', el('input', { type: 'date', name: 'people-to' }), 'input')),
       field('Also aboard', bound('with', el('select', { name: 'people-with' }, el('option', { value: '' }, 'Anyone or nobody'),
         options.map(one => el('option', { value: one.key }, one.label))), 'change'))),
-    el('div', { class: 'people-actions' }, all, button('Clear selection', () => {
-      state.selected.clear();
-      draw();
-    }, { 'data-action': 'select-none' })),
+    el('div', { class: 'people-actions' }, bulk, clear),
     count, list, more,
-    el('div', { class: 'people-bar' }, problem, button('Add these flights', () => {
-      problem.textContent = !state.person ? 'Choose the person first.' : !state.selected.size ? 'Select some flights first.' : '';
-      if (problem.textContent) return;
-      stage({ name: state.name, person: state.person, flights: [...state.selected] });
-      back();
-    }, { class: 'button primary', 'data-action': 'add-flights' })));
+    el('div', { class: 'people-bar' }, waiting, confirm));
 }
 
 // ---- The names ----
@@ -278,7 +398,7 @@ function namesPage(ctx, done) {
   const has = (...texts) => wanted().every(word => texts.join(' ').toLowerCase().includes(word));
 
   const chosen = (change, redraw) => el('p', { class: 'staged' },
-    `Waiting: ${change.person.name}${change.flights ? ` on ${flightCount(change.flights.length)}` : ''} `,
+    `Waiting: ${change.person.name} `,
     button('Clear', () => {
       staged = staged.filter(one => one !== change);
       done();
@@ -295,7 +415,7 @@ function namesPage(ctx, done) {
 
   function item(entry) {
     const mine = staged.filter(one => nameKey(one.name) === entry.key);
-    const whole = mine.find(one => !one.flights);
+    const [whole] = mine;
     const itself = asItIs(known(book), entry.name);
     return el('li', { 'data-name': entry.key },
       el('p', {}, el('strong', {}, entry.name), ` ${flightCount(entry.count)}`,
@@ -345,6 +465,9 @@ function namesPage(ctx, done) {
     }, { 'data-action': 'more-matched' })] : []);
   }
 
+  // Flights chosen for a name and left without confirming.
+  const unconfirmed = [...chosenFlights.values()].map(one => ({ ...one, n: changedFlights(book, one) })).filter(one => one.n);
+
   const find = el('input', { type: 'search', name: 'find-name', autocomplete: 'off', value: query });
   find.addEventListener('input', () => {
     query = find.value;
@@ -364,6 +487,14 @@ function namesPage(ctx, done) {
       el('li', {}, 'Press the check button, which appears at the foot of the list once you have chosen.'),
       el('li', {}, 'Confirm, then Quick Save.')),
     el('p', { class: 'undone', role: 'status' }, said),
+    unconfirmed.length > 0 && el('ul', { class: 'people-names', 'data-list': 'unconfirmed' }, unconfirmed.map(({ name, n }) => el('li', {},
+      el('p', { class: 'staged' }, `“${name}”: ${flightCount(n)} chosen, not yet stored.`),
+      el('div', { class: 'people-actions' },
+        button('Continue', () => choose(name, done), { 'aria-label': `Continue with the flights of ${name}` }),
+        button('Clear', () => {
+          chosenFlights.delete(nameKey(name));
+          done();
+        }, { 'aria-label': `Clear the flights chosen for ${name}` }))))),
     field('Find a name', find),
     el('h3', {}, `Names not yet matched (${entries.length.toLocaleString('en-US')})`),
     list, more,
