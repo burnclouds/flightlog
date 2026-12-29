@@ -6,7 +6,8 @@ import { groups } from './menu.js';
 import { el } from '../js/ui/dom.js';
 
 // `popup()` is the tools' pop-up, `open(id)` opens one. `update` is a notice to go above the tools, if any.
-export function createFront({ pins, popup, open, update = null }) {
+// `paintTimers` puts a running timer's count on its pinned button.
+export function createFront({ pins, popup, open, paintTimers, update = null }) {
   const pinned = el('nav', { id: 'pins', class: 'calc-pins', 'aria-label': 'Pinned tools', hidden: true });
   const cleared = el('p', { id: 'cleared', role: 'status', hidden: true });
   const openers = {};
@@ -52,6 +53,7 @@ export function createFront({ pins, popup, open, update = null }) {
         onclick: () => open(id),
       }, tool.short);
     }));
+    paintTimers(pinned);
   }
   paintPins();
 

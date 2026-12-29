@@ -29,21 +29,39 @@ const tools = createToolPopup({
     if (left === 'back') history.back();
     else if (left === 'replace') history.replaceState(null, '', location.pathname + location.search);
     const chip = fromChip && !fromChip.closest('[hidden]') ? fromChip : null;
-    const back = chip ?? (fromPin === shown && front.pin(shown));
+    // A timer pinned or unpinned in the pop-up has its button in the other place.
+    const pinButton = (fromPin === shown || fromChip) && front.pin(shown);
+    const own = fromPin === shown && document.querySelector(`[data-action="show-${shown}"]:not([hidden])`);
+    const back = chip || pinButton || own;
     fromPin = null;
     fromChip = null;
     (back || front.opener(shown))?.focus();
   },
-  onPins: () => front.paintPins(),
+  onPins: () => paintPins(),
 });
+
+// The pinned buttons, and the header's own for the timers that have none.
+function paintPins() {
+  front.paintPins();
+  watch.paint();
+}
 
 function openTool(id) {
   history.pushState({ [MARK]: true }, '', hashFor(id));
   render();
 }
 
+const watch = createTimerWatch({
+  clock: id => tools.clock(id),
+  pinned: () => pins.read(),
+  open: id => {
+    fromChip = document.activeElement;
+    openTool(id);
+  },
+});
 const front = createFront({
   pins,
+  paintTimers: watch.paintPins,
   popup: () => tools,
   open: id => {
     fromPin = document.activeElement?.dataset.pinned ?? null;
@@ -54,13 +72,6 @@ const front = createFront({
 });
 document.querySelector('main').append(front.node);
 
-const watch = createTimerWatch({
-  clock: id => tools.clock(id),
-  open: id => {
-    fromChip = document.activeElement;
-    openTool(id);
-  },
-});
 document.querySelector('header .brand-row').append(watch.chips());
 
 // Shows what the address names: a tool's pop-up, or the front alone.
@@ -77,10 +88,10 @@ watch.tick();
 tools.takeAirports();
 
 window.addEventListener('storage', event => {
-  if (event.key === null || event.key === pins.key) front.paintPins();
+  if (event.key === null || event.key === pins.key) paintPins();
 });
 window.addEventListener('pageshow', event => {
-  if (event.persisted) front.paintPins();
+  if (event.persisted) paintPins();
 });
 
 // The app's own offline copy, so that a calculator opened from the front page works offline too. Taking a

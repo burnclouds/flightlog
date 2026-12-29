@@ -1283,14 +1283,20 @@ let calculator = null;
 let toolFrom = null;
 let toolBack = false;
 // The running timers, in both headers, and the alarm when a countdown ends.
-const watch = createTimerWatch({ clock: id => calculator?.clock(id) ?? null, open: openTool });
+const watch = createTimerWatch({
+  clock: id => calculator?.clock(id) ?? null, open: openTool, pinned: () => pins.read(),
+});
 
 const pinButtons = () => pins.read().map(id => {
   const tool = CALCULATORS.find(t => t.id === id);
-  return el('button', {
+  const button = el('button', {
     type: 'button', class: 'button pinned', 'data-pin': id, 'aria-label': tool.title, 'aria-haspopup': 'dialog',
     onclick: () => openTool(id),
   }, tool.short);
+  // A running timer's count is on it from the start, with no plain name shown first.
+  const holder = el('span', {}, button);
+  watch.paintPins(holder);
+  return button;
 });
 
 function toolPopup() {
@@ -1319,9 +1325,11 @@ function toolClosed() {
   const { id, node, onPage } = toolFrom;
   // Back has left the calculator too: the focus is already where the pilot came from.
   if (onPage !== Boolean(calcFrom)) return;
+  // A timer pinned or unpinned in the pop-up has its button in the other place.
+  const chip = (onPage ? calcBox : root).querySelector(`[data-action="show-${id}"]:not([hidden])`);
   const back = node?.isConnected && node !== document.body && !node.closest('[hidden]') ? node
-    : onPage ? front.pin(id) ?? front.opener(id)
-      : root.querySelector(`[data-pin="${id}"]`) ?? root.querySelector('[data-action="e6b"]');
+    : onPage ? front.pin(id) ?? chip ?? front.opener(id)
+      : root.querySelector(`[data-pin="${id}"]`) ?? chip ?? root.querySelector('[data-action="e6b"]');
   back?.focus({ preventScroll: true });
 }
 
@@ -1335,7 +1343,7 @@ let calcLeaving = false;
 
 function calculatorBox() {
   if (calcBox) return calcBox;
-  front = createFront({ pins, popup: toolPopup, open: openTool });
+  front = createFront({ pins, popup: toolPopup, open: openTool, paintTimers: watch.paintPins });
   calcBox = el('div', { id: 'calculator', hidden: true },
     el('header', { class: 'top' },
       el('div', { class: 'brand-row' },
@@ -1374,6 +1382,7 @@ function showCalculator() {
   box.hidden = false;
   document.documentElement.classList.add('calculating');
   front.paintPins();
+  watch.paint();
   front.forgetCleared();
   calculator.takeUp();
   calculator.takeAirports();
@@ -1497,6 +1506,12 @@ function redrawPins() {
 
 function paintPinButtons() {
   front?.paintPins();
+  paintHeaderPins();
+  // The header's own timer buttons make way for pinned ones, or come back.
+  watch.paint();
+}
+
+function paintHeaderPins() {
   const tools = root.querySelector('.brand-tools');
   if (!tools) return;
   const drawn = [...tools.querySelectorAll('[data-pin]')];

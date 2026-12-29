@@ -1,7 +1,7 @@
-// The stopwatch and countdown outside their pop-up: the figures in the header, the alarm when a countdown
+// The stopwatch and countdown outside their pop-up: the figures in the header or on a pinned button, the alarm when a countdown
 // ends, and keeping the screen awake until then. The app and the calculator page share it.
 
-import { expiry, overdue, decide, ago, face, BEEPS, SERIES, ALARM_WARNING } from './math/alarm.js';
+import { expiry, overdue, decide, ago, BEEPS, SERIES, ALARM_WARNING, places } from './math/alarm.js';
 import { clockText } from './math/timer.js';
 import { el } from '../js/ui/dom.js';
 
@@ -76,8 +76,38 @@ function ring(sounded) {
   };
 }
 
-// `clock(id)` is a timer's clock as it stands, `open(id)` shows its pop-up.
-export function createTimerWatch({ clock, open }) {
+// The words of a running or paused timer's button: its name, the figure and, if so, that it is paused.
+const words = name => [el('span', {}, name), el('span', { class: 'timer-figure' }), el('span', { hidden: true }, 'paused')];
+
+// Writes a timer's face into those words. Only what differs changes, so that nothing being typed is disturbed.
+function fill(button, found) {
+  const [, figure, state] = button.children;
+  if (figure.textContent !== found.text) figure.textContent = found.text;
+  state.hidden = !found.paused;
+  button.classList.toggle('timer-over', found.over);
+}
+
+// A pinned tool's button: the timer's count on it while there is one, else its plain name. The button itself
+// stays, and keeps the focus. While counting, its words are its accessible name, so that the figure is in it.
+function paintPin(button, name, found) {
+  const counting = button.classList.contains('timer-chip');
+  if (found) {
+    if (!counting) {
+      button.replaceChildren(...words(name));
+      button.removeAttribute('aria-label');
+      button.classList.add('timer-chip');
+    }
+    fill(button, found);
+  } else if (counting) {
+    button.textContent = name;
+    button.setAttribute('aria-label', name);
+    button.classList.remove('timer-chip', 'timer-over');
+  }
+}
+
+// `clock(id)` is a timer's clock as it stands, `open(id)` shows its pop-up, `pinned()` the pinned tools' ids.
+// A pinned button is marked data-pin (the app's header) or data-pinned (the calculator's front).
+export function createTimerWatch({ clock, open, pinned }) {
   // Kept here too, for a browser that will not store it.
   let memory = null;
   let unstored = false;
@@ -102,21 +132,36 @@ export function createTimerWatch({ clock, open }) {
   };
   const visible = () => document.visibilityState === 'visible';
 
-  // The header's buttons. Only their words change, so that nothing being typed is disturbed.
-  function paintChips(node, now) {
+  const current = now => places(Object.fromEntries(TIMERS.map(([id]) => [id, clock(id)])), pinned(), now);
+
+  // The header's own buttons, for the timers with no pinned button.
+  function paintChips(node, at) {
     let any = false;
-    for (const [id, kind] of TIMERS) {
+    for (const [id] of TIMERS) {
       const button = node.querySelector(`[data-action="show-${id}"]`);
-      const found = face(kind, clock(id), now);
+      const found = at[id].chip;
       button.hidden = !found;
       if (!found) continue;
       any = true;
-      const [, figure, state] = button.children;
-      if (figure.textContent !== found.text) figure.textContent = found.text;
-      state.hidden = !found.paused;
-      button.classList.toggle('timer-over', found.over);
+      fill(button, found);
     }
     node.hidden = !any;
+  }
+
+  // The pinned buttons under `root`, which may be one not yet on the page.
+  function paintPins(root, at = current(Date.now())) {
+    for (const [id, , name] of TIMERS) {
+      for (const button of root.querySelectorAll(`[data-pin="${id}"], [data-pinned="${id}"]`)) {
+        paintPin(button, name, at[id].pin);
+      }
+    }
+  }
+
+  // Every timer button on the page, at once: after a change of pins too.
+  function paint(now = Date.now()) {
+    const at = current(now);
+    for (const node of document.querySelectorAll('[data-timers]')) paintChips(node, at);
+    paintPins(document, at);
   }
 
   function chips() {
@@ -124,8 +169,8 @@ export function createTimerWatch({ clock, open }) {
       el('button', {
         type: 'button', class: 'button timer-chip', 'data-action': `show-${id}`, 'aria-haspopup': 'dialog',
         hidden: true, onclick: () => open(id),
-      }, el('span', {}, name), el('span', { class: 'timer-figure' }), el('span', { hidden: true }, 'paused')))));
-    paintChips(node, Date.now());
+      }, words(name)))));
+    paintChips(node, current(Date.now()));
     return node;
   }
 
@@ -245,7 +290,7 @@ export function createTimerWatch({ clock, open }) {
 
   function tick() {
     const now = Date.now();
-    for (const node of document.querySelectorAll('[data-timers]')) paintChips(node, now);
+    paint(now);
     const down = clock('countdown');
     wake(counting(down, now));
     const id = expiry(down);
@@ -284,6 +329,8 @@ export function createTimerWatch({ clock, open }) {
 
   return {
     chips,
+    paint,
+    paintPins,
     tick,
     // Whether a countdown is under way, which a reload would rob of its sound.
     get counting() {

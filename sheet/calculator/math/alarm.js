@@ -52,6 +52,16 @@ export function face(kind, clock, now) {
   return { text: clockText(seconds), paused: clock.since === null, over: kind === 'down' && seconds <= 0 };
 }
 
+// Where each timer is counted: on its pinned button if the tool is pinned, else on a button of its own.
+// `clocks` is {stopwatch, countdown}; `pinned` the pinned tools' ids.
+export function places(clocks, pinned, now) {
+  const one = (id, kind) => {
+    const found = face(kind, clocks[id], now);
+    return pinned.includes(id) ? { pin: found, chip: null } : { pin: null, chip: found };
+  };
+  return { stopwatch: one('stopwatch', 'up'), countdown: one('countdown', 'down') };
+}
+
 // Said wherever a countdown is set or goes off (owner's words).
 export const ALARM_WARNING = 'This alarm cannot sound if your phone is locked or muted, or if Flightlog is closed. '
   + 'Do not rely on it for anything safety-critical.';
