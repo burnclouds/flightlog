@@ -847,8 +847,24 @@ main > div:empty { display: none; }
 .people-flights li { contain-intrinsic-size: auto 8rem; }
 .people-flights p { margin: 0 0 .35rem; }
 .people-flights .note { display: block; }
-.people-flights .button { max-width: 100%; overflow-wrap: anywhere; scroll-margin-bottom: 8rem; }
+.people-flights .button, .people-flights .row-link { max-width: 100%; overflow-wrap: anywhere; scroll-margin-bottom: 8rem; }
 .people-flights [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.context-list { list-style: none; margin: .5rem 0; padding: 0; }
+.context-list > li { border-bottom: 1px solid var(--rule); padding: .35rem 0; overflow-wrap: anywhere; }
+.context-list > li[aria-current] { border: 2px solid var(--blue); border-radius: 8px; padding: .35rem .5rem; }
+.context-head { min-height: 44px; border: 0; padding: .25rem 0; background: none; text-align: left; }
+.context-summary > span { display: block; }
+.context-flight { font-weight: 700; color: var(--blue); text-decoration: underline; text-underline-offset: .2em; }
+.context-mark { font-weight: 700; }
+.context-remarks { white-space: pre-line; }
+.context-control p { margin: .25rem 0 .35rem; }
+.context-control .note { display: block; }
+.context-control [aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.context-facts .facts { margin-top: 0; }
+.context-facts .facts div { flex-wrap: wrap; gap: 0 .75rem; }
+.context-facts .facts dd { margin-left: auto; max-width: 100%; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.context-facts .facts dt { min-width: 0; overflow-wrap: anywhere; }
+.context-facts summary { min-height: 44px; padding: .6rem .1rem; }
 .people-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .people-actions .button { text-align: left; }
 .people-page .staged { font-weight: 600; color: var(--magenta); }

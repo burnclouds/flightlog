@@ -29,6 +29,7 @@ import * as historyPage from './ui/history.js';
 import { drillPopped, dropDrill, bindDrill, redrawDrill, reopenDrill, forgetDrill } from './ui/drill.js';
 import * as reports from './ui/reports.js';
 import * as peoplePage from './ui/people.js';
+import { contextStep } from './ui/flightcontext.js';
 import { planMatches, shadowed } from './people.js';
 import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
@@ -1909,6 +1910,8 @@ function go(view, params = {}, returning = false) {
 }
 
 window.addEventListener('popstate', event => {
+  // Shutting the window of a flight in context leaves the page under it as it is.
+  if (contextStep() && (event.state?.view ?? 'summary') === state.view) return;
   const popupOnly = toolStep(event.state);
   const showing = Boolean(calcFrom);
   const { page, draw } = onStep(event.state, showing, state);

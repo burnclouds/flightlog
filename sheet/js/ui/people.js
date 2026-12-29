@@ -9,6 +9,7 @@ import {
   likelyFor, settled,
 } from '../people.js';
 import { makePerson } from '../flightform.js';
+import { openFlightContext } from './flightcontext.js';
 import { dateText } from '../view.js';
 
 const PAGE = 50;
@@ -154,6 +155,20 @@ const changedFlights = (book, { name, picks }) => flightChanges(book, name, pick
 
 const flightText = (flight, tails) => `${dateText(flight.date)}, ${tails.get(flight.aircraftId) ?? 'Unknown aircraft'}, ${flight.from || '?'} to ${flight.to || '?'}`;
 
+// The book with all that is chosen and not yet stored, as far as it can be matched.
+function pendingBook(book) {
+  const picked = [...chosenFlights.values()].flatMap(one => flightChanges(book, one.name, one.picks));
+  return planMatches(book, [...staged, ...picked]).book ?? planMatches(book, picked).book ?? book;
+}
+
+// A flight's line, which opens the flight and those around it.
+const flightButton = (book, flight, tails, extra = {}) => {
+  const node = button(flightText(flight, tails), () => openFlightContext({
+    book, view: () => pendingBook(book), flightId: flight.id, opener: node, ...extra,
+  }), { class: 'row-link', 'data-context': flight.id, 'aria-haspopup': 'dialog' });
+  return node;
+};
+
 // Shows what is chosen, a list of flights for each person, and stores it if confirmed.
 async function reviewFlights(ctx, name, done) {
   const { picks } = choicesFor(name);
@@ -171,7 +186,7 @@ async function reviewFlights(ctx, name, done) {
   const group = ({ person, unmatch, flights: ids }, line) => {
     const then = unmatch && countsAs(plan.book, name, ids);
     const items = el('ul', {}, ids.map(id => flights.get(id)).sort((a, b) => String(b.date).localeCompare(String(a.date)))
-      .map(f => el('li', {}, flightText(f, tails))));
+      .map(f => el('li', {}, flightButton(book, f, tails))));
     return [
       el('h3', {}, `${unmatch ? 'Cleared' : after.people.get(person.id).name}: ${flightCount(ids.length)}`),
       unmatch && el('p', {}, then === 'unmatched' ? 'These will not be matched to anyone.' : `These will then count as: ${then}.`),
@@ -241,7 +256,18 @@ function choosePage(ctx, done) {
   const count = el('p', { class: 'count', role: 'status' });
   const more = el('div', {});
   const waiting = el('p', { class: 'staged', role: 'status' });
-  const drawn = new Map(); // flight ID to {row, item, note, buttons, other}
+  const drawn = new Map(); // flight ID to {row, item, note, buttons, other, actions}
+  let copy = null; // the same controls, for the flight shown in context
+  const controlled = () => [...drawn.values(), ...(copy ? [copy] : [])];
+  const repaint = id => controlled().filter(one => one.row.flight.id === id).forEach(paint);
+  // After a choice, also one made in the window over the page.
+  function chose(one) {
+    repaint(one.row.flight.id);
+    tally();
+    one.changed?.();
+    // The page was drawn again behind the window.
+    if (!list.isConnected) done();
+  }
 
   function paint({ row, note, buttons }) {
     const { flight, who, others } = row;
@@ -280,8 +306,7 @@ function choosePage(ctx, done) {
     const { flight } = one.row;
     const node = button(`${person.name}${isNew(person.id) ? ' (new)' : ''}`, () => {
       flightPicked(book, state.name, mine.picks, flight.id, person);
-      paint(one);
-      tally();
+      chose(one);
     }, { 'data-person': person.id, 'aria-label': `${person.name} for ${flightText(flight, tails)}` });
     one.buttons.set(person.id, node);
     return node;
@@ -291,24 +316,25 @@ function choosePage(ctx, done) {
   function add(record, from) {
     const top = from?.getBoundingClientRect().top;
     const person = offer(record);
-    for (const one of drawn.values()) {
+    for (const one of controlled()) {
       if (!one.buttons.has(person.id)) one.other.before(personButton(one, person));
     }
     if (from) window.scrollBy(0, from.getBoundingClientRect().top - top);
     return person;
   }
 
-  async function other(flight) {
+  async function other(one) {
+    const { flight } = one.row;
     const record = await askWho(book, state.name, full, [...mine.offered.values()]);
     if (!record) return;
-    const one = drawn.get(flight.id);
-    const person = add(record, one.item);
+    const person = add(record, drawn.get(flight.id)?.item);
     if (flightChoice(book, state.name, mine.picks, flight.id).id !== person.id) {
       flightPicked(book, state.name, mine.picks, flight.id, person);
     }
-    paint(one);
-    tally();
-    one.buttons.get(person.id).focus({ preventScroll: true });
+    chose(one);
+    // The window may have been shut behind the question, and the button is then only on the row.
+    (copy === one || drawn.get(flight.id) === one ? one : drawn.get(flight.id))?.buttons.get(person.id)
+      ?.focus({ preventScroll: true });
   }
 
   async function setRest() {
@@ -322,16 +348,29 @@ function choosePage(ctx, done) {
     confirm.focus({ preventScroll: true });
   }
 
+  function controls(row) {
+    const { flight } = row;
+    const one = { row, note: el('span', { class: 'note' }), buttons: new Map() };
+    one.other = button('Other…', () => other(one), { 'data-action': 'other', 'aria-label': `Other person for ${flightText(flight, tails)}` });
+    one.actions = el('div', { class: 'people-actions', role: 'group', 'aria-label': `Who, on ${flightText(flight, tails)}` }, one.other);
+    for (const person of mine.offered.values()) one.other.before(personButton(one, person));
+    paint(one);
+    return one;
+  }
+
   function item(row) {
     const { flight } = row;
-    const note = el('span', { class: 'note' });
-    const one = { row, note, buttons: new Map() };
-    one.other = button('Other…', () => other(flight), { 'data-action': 'other', 'aria-label': `Other person for ${flightText(flight, tails)}` });
-    const actions = el('div', { class: 'people-actions', role: 'group', 'aria-label': `Who, on ${flightText(flight, tails)}` }, one.other);
-    for (const person of mine.offered.values()) one.other.before(personButton(one, person));
-    one.item = el('li', { 'data-flight': flight.id }, el('p', {}, flightText(flight, tails), note), actions);
+    const one = controls(row);
+    const line = flightButton(book, flight, tails, {
+      control: changed => {
+        copy = controls(row);
+        copy.changed = changed;
+        return [el('p', {}, `Who is “${state.name}” here?`, copy.note), copy.actions];
+      },
+      onClose: () => { copy = null; },
+    });
+    one.item = el('li', { 'data-flight': flight.id }, el('p', {}, line, one.note), one.actions);
     drawn.set(flight.id, one);
-    paint(one);
     return one.item;
   }
 

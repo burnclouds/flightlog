@@ -7,6 +7,9 @@ import { aboard } from './people.js';
 
 const newestFirst = (a, b) => b.date.localeCompare(a.date) || Date.parse(b.updated) - Date.parse(a.updated);
 
+// The order of the logbook as listed: reversed first, so that of two that tie, the later one in the book comes first.
+export const logbookOrder = flights => [...flights].reverse().sort(newestFirst);
+
 export const isFiltered = filter => Object.entries(filter)
   .some(([key, value]) => (key === 'airport' ? code(value) : value));
 
@@ -22,8 +25,7 @@ export function listFlights(book, filter = {}, figure = null) {
   const unknown = new Set(flights.filter(f => derive(f, book).xcUnknown).map(f => f.id));
   if (filter.unknownOnly) flights = flights.filter(f => unknown.has(f.id));
   return {
-    // Reversed first: of two that tie, the later one in the book comes first.
-    flights: [...flights].reverse().sort(newestFirst),
+    flights: logbookOrder(flights),
     unknown,
     totals: totals(book, flights, { prior: false }),
   };
