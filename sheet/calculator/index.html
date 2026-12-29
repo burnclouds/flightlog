@@ -16,6 +16,7 @@
   </header>
   <main class="calc">
     <section class="pilot">
+      <nav id="pins" class="calc-pins" aria-label="Pinned tools" hidden></nav>
       <p>A planning aid. Check against your aircraft’s handbook and current weather.</p>
       <p id="update" class="warning" role="status" data-notice="update" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
       <p class="warning" role="status" data-notice="unkept" hidden>This browser is not keeping what you enter: it will be gone if you reload or leave this page.</p>
@@ -29,18 +30,6 @@
       </div>
     </section>
   </main>
-  <dialog id="tool" class="calc-dialog" aria-labelledby="tool-title">
-    <div class="calc-head">
-      <div class="section-head">
-        <h2 id="tool-title" tabindex="-1"></h2>
-        <button type="button" class="button" id="close">Close</button>
-      </div>
-      <div id="tool-switch" class="calc-switch" role="group" aria-label="Tools"></div>
-      <p class="warning" role="status" data-notice="update" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
-      <p class="warning" role="status" data-notice="unkept" hidden>This browser is not keeping what you enter: it will be gone if you reload or leave this page.</p>
-    </div>
-    <div id="tool-body" class="calc-body"></div>
-  </dialog>
   <noscript>The calculator needs JavaScript.</noscript>
   <script type="module" src="main.js"></script>
 </body>

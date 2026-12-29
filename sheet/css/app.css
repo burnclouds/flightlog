@@ -58,7 +58,9 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 /* With no logbook open nothing follows this row, so Help needs its own room above the border. */
 .brand-row:last-child:has(.help) { padding-bottom: .75rem; }
 h1 { font-size: 1.6rem; letter-spacing: .01em; }
-.brand-tools { align-self: center; display: flex; gap: .5rem; }
+.brand-tools { align-self: center; display: flex; flex-wrap: wrap; gap: .5rem; }
+/* The pinned calculators: narrow, so that three and the rest take two rows at most on the smallest phone. */
+.pinned { min-width: 44px; padding-inline: .6rem; white-space: nowrap; }
 .unshared { margin: 0; color: var(--ink-soft); font-size: .9rem; }
 .target { margin: 0; flex-basis: 100%; text-align: right; color: var(--ink-soft); font-size: .85rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .5rem; padding-top: .6rem; padding-bottom: .6rem; }
@@ -708,6 +710,10 @@ th[aria-sort='descending'] .sort::after { content: ' ▼'; }
 .calc-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .6rem; margin-top: .5rem; }
 .calc-buttons .button { min-height: 64px; font-size: 1.15rem; }
 /* Apart from the tool buttons, so that it is not pressed for one of them. */
+.calc-pins { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
+.calc-pins[hidden] { display: none; }
+.calc-pins .button { min-height: 48px; min-width: 48px; }
+.calc-head [hidden] { display: none; }
 .calc-all { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
 html:has(.calc-dialog[open]) { overflow: hidden; }
 .calc-dialog { padding: 0; overflow: hidden; }

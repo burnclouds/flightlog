@@ -32,6 +32,10 @@ import * as peoplePage from './ui/people.js';
 import { planMatches, shadowed } from './people.js';
 import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
+import { TOOLS as CALCULATORS } from '../calculator/tools/index.js';
+import { pinMemory } from '../calculator/pins.js';
+import { MARK as TOOL_MARK } from '../calculator/menu.js';
+import { createToolPopup } from '../calculator/popup.js';
 import { createNudge } from './nudge.js';
 import { keptOver, overwritten } from './overwritten.js';
 import { chooseDriveFile, confirmNewFile, askFileName } from './ui/drivefiles.js';
@@ -1215,6 +1219,7 @@ function header() {
           class: 'button', href: 'calculator/', target: '_blank', rel: 'noopener', 'data-action': 'e6b',
           'aria-label': 'E6B+ flight calculator',
         }, 'E6B+'),
+        pinButtons(),
         el('a', { class: 'button help', href: 'help/', target: '_blank', rel: 'noopener', 'data-action': 'help' }, 'Help')),
       state.update && el('button', {
         type: 'button', class: 'button update', 'data-action': 'update', onclick: applyUpdate,
@@ -1234,6 +1239,87 @@ function header() {
       onclick: () => go(view),
     }, label))));
 }
+
+// The pinned calculators, beside E6B+. Each opens in a pop-up over the page, which is left as it is: nothing is
+// drawn again, and no address is changed. An entry is added to the history so that Back closes the pop-up.
+const pins = pinMemory(() => window.localStorage, CALCULATORS);
+let calculator = null;
+// What the pin was pressed from, to go back to, and whether the next step in the history is our own.
+let toolFrom = null;
+let toolBack = false;
+
+const pinButtons = () => pins.read().map(id => {
+  const tool = CALCULATORS.find(t => t.id === id);
+  return el('button', {
+    type: 'button', class: 'button pinned', 'data-pin': id, 'aria-label': tool.title, 'aria-haspopup': 'dialog',
+    onclick: () => openTool(id),
+  }, tool.short);
+});
+
+function openTool(id) {
+  calculator ??= createToolPopup({
+    pins, go: other => calculator.show(other), onClose: toolClosed, onPins: redrawPins,
+  });
+  calculator.takeUp();
+  toolFrom = { id, node: document.activeElement, scrolling: history.scrollRestoration };
+  // Back must not move the page.
+  history.scrollRestoration = 'manual';
+  history.pushState({ ...history.state, [TOOL_MARK]: true }, '');
+  calculator.show(id);
+}
+
+function toolClosed() {
+  calculator.node.remove();
+  if (history.state?.[TOOL_MARK]) {
+    toolBack = true;
+    history.back();
+  }
+  const { id, node } = toolFrom;
+  const back = node?.isConnected && node !== document.body ? node
+    : root.querySelector(`[data-pin="${id}"]`) ?? root.querySelector('[data-action="e6b"]');
+  back?.focus({ preventScroll: true });
+}
+
+// Whether a step in the history was only about the pop-up, so that the page is not to be drawn again.
+function toolStep(entry) {
+  const restore = () => {
+    if (toolFrom) history.scrollRestoration = toolFrom.scrolling;
+  };
+  if (toolBack) {
+    toolBack = false;
+    restore();
+    return true;
+  }
+  // Back with the pop-up open.
+  if (calculator?.open) {
+    calculator.close();
+    restore();
+    return !entry?.[TOOL_MARK];
+  }
+  // Forward again onto the entry the pop-up had, with the same page under it.
+  return Boolean(entry?.[TOOL_MARK]) && (entry.view ?? 'summary') === state.view
+    && JSON.stringify(entry.params ?? {}) === JSON.stringify(state.params ?? {});
+}
+
+// Changes only the pinned buttons, so that the focus and whatever is being typed stay where they are.
+function redrawPins() {
+  const tools = root.querySelector('.brand-tools');
+  if (!tools) return;
+  const drawn = [...tools.querySelectorAll('[data-pin]')];
+  if (drawn.map(button => button.dataset.pin).join() === pins.read().join()) return;
+  const held = drawn.includes(document.activeElement) ? document.activeElement.dataset.pin : null;
+  for (const button of drawn) button.remove();
+  const buttons = pinButtons();
+  tools.querySelector('.help').before(...buttons);
+  if (held) {
+    (buttons.find(button => button.dataset.pin === held) ?? tools.querySelector('[data-action="e6b"]'))
+      .focus({ preventScroll: true });
+  }
+}
+window.addEventListener('storage', ({ key }) => {
+  if (key === null || key === pins.key) redrawPins();
+});
+window.addEventListener('focus', redrawPins);
 
 // A reload for a new version must not take anything the pilot has open or typed.
 // A page that could not be drawn has nothing open, and a stored draft survives the reload.
@@ -1429,6 +1515,7 @@ function go(view, params = {}) {
 }
 
 window.addEventListener('popstate', event => {
+  if (toolStep(event.state)) return;
   const view = event.state?.view ?? 'summary';
   // A step within a History pop-up, or out of it, leaves the page under it as it is.
   if (view === 'history' && state.view === 'history' && drillPopped()) return;
