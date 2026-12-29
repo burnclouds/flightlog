@@ -5,12 +5,15 @@ import { MARK, hashFor, toolFor, onClosed } from './menu.js';
 import { createFront } from './front.js';
 import { pinMemory } from './pins.js';
 import { createToolPopup } from './popup.js';
+import { createTimerWatch } from './alarm.js';
 import { el } from '../js/ui/dom.js';
 import { watchForUpdate } from '../js/update.js';
 
 const pins = pinMemory(() => window.localStorage, TOOLS);
 // The pinned button a tool was opened from, to give the focus back to.
 let fromPin = null;
+// The header's timer button it was opened from, the same.
+let fromChip = null;
 
 const tools = createToolPopup({
   pins,
@@ -25,8 +28,10 @@ const tools = createToolPopup({
     const left = onClosed(location.hash, history.state, TOOLS);
     if (left === 'back') history.back();
     else if (left === 'replace') history.replaceState(null, '', location.pathname + location.search);
-    const back = fromPin === shown && front.pin(shown);
+    const chip = fromChip && !fromChip.closest('[hidden]') ? fromChip : null;
+    const back = chip ?? (fromPin === shown && front.pin(shown));
     fromPin = null;
+    fromChip = null;
     (back || front.opener(shown))?.focus();
   },
   onPins: () => front.paintPins(),
@@ -49,6 +54,15 @@ const front = createFront({
 });
 document.querySelector('main').append(front.node);
 
+const watch = createTimerWatch({
+  clock: id => tools.clock(id),
+  open: id => {
+    fromChip = document.activeElement;
+    openTool(id);
+  },
+});
+document.querySelector('header .brand-row').append(watch.chips());
+
 // Shows what the address names: a tool's pop-up, or the front alone.
 function render() {
   const tool = toolFor(location.hash, TOOLS);
@@ -59,6 +73,7 @@ window.addEventListener('popstate', render);
 window.addEventListener('hashchange', render);
 
 render();
+watch.tick();
 tools.takeAirports();
 
 window.addEventListener('storage', event => {

@@ -3,7 +3,7 @@
 import { el, dialog, hours } from './dom.js';
 import { factGroup } from './facts.js';
 import { dateText, FIGURES, figures, detailFacts, soloNote } from '../view.js';
-import { listFlights, isFiltered } from '../flightlist.js';
+import { listFlights, isFiltered, hiddenBy } from '../flightlist.js';
 import { readZone } from '../zones.js';
 import { remove } from '../merge.js';
 import { discardDraft } from './entry.js';
@@ -11,18 +11,41 @@ import { offerAirport } from './records.js';
 import { searchBox, aircraftFilter, aircraftProblem } from './searchbox.js';
 import { matchAirports } from '../search.js';
 import { aboardList } from '../people.js';
+import { passengerWho, storePick } from './flightnames.js';
 import { airportWarnings, isFlight } from '../model.js';
 
 const PAGE = 50;
 const SHOWN = [['total', 'Total'], ['pic', 'PIC'], ['night', 'Night'], ['xc', 'Cross-country'],
   ['instrument', 'Instrument']];
-// Kept while the pilot visits other pages.
-let filter = {};
-let limit = PAGE;
+// Kept until cleared, while the pilot visits other pages and edits flights. The plain list and the list behind
+// each figure have their own: {filter, limit, personLabel}.
+const lists = new Map();
+// The rows open, so that a change to the logbook does not close the one being worked on.
+const opened = new Set();
+
+function listState(figure = '') {
+  if (!lists.has(figure)) lists.set(figure, { filter: {}, limit: PAGE, personLabel: '' });
+  return lists.get(figure);
+}
 
 export function resetFilter() {
-  filter = {};
-  limit = PAGE;
+  lists.clear();
+  opened.clear();
+}
+
+// One list only: a figure newly opened, or a filter the pilot clears from a message.
+export function resetList(figure = '') {
+  lists.delete(figure);
+}
+
+export const hides = (book, id, figure = '') => hiddenBy(book, id, listState(figure).filter, figure || null);
+
+// Shows rows down to this flight, where it is further down than those shown.
+export function reveal(book, id, figure = '') {
+  const state = listState(figure);
+  const at = listFlights(book, state.filter, figure || null).flights.findIndex(f => f.id === id);
+  if (at >= state.limit) state.limit = at + 1;
+  opened.add(id);
 }
 
 async function deleteFlight(ctx, flight, title) {
@@ -57,10 +80,13 @@ function row(ctx, flight, { unknown, figure, tails, sims }) {
       unknown && el('span', { class: 'row-flag' }, '! Unknown airport')),
     more);
   // Filled when first opened, which keeps a long list quick.
-  details.addEventListener('toggle', () => {
-    if (!details.open || more.childElementCount) return;
+  const fill = () => {
+    if (more.childElementCount) return;
     more.append(
       ...detailFacts(flight, ctx.book, readZone(storage)).map(factGroup),
+      ...[passengerWho({ book: ctx.book, flight, add: async (pick, shown) => {
+        if (await storePick(ctx, flight.id, pick, shown)) ctx.flightChanged(flight.id);
+      } })].filter(Boolean),
       el('div', { class: 'row-actions' },
         [flight.from, flight.to].filter((airport, i, both) => airport && both.indexOf(airport) === i
           && airportWarnings({ from: airport }, ctx.book).length).map(airport => el('button', {
@@ -69,19 +95,30 @@ function row(ctx, flight, { unknown, figure, tails, sims }) {
         }, `Add ${airport}`)),
         el('button', {
           type: 'button', class: 'button', 'data-action': 'edit-flight',
-          onclick: () => ctx.go('entry', { id: flight.id }),
+          onclick: () => ctx.go('entry', { id: flight.id, back: { view: 'flights', params: figure ? { figure: figure.key } : {} } }),
         }, 'Edit'),
         el('button', {
           type: 'button', class: 'button', 'data-action': 'delete-flight',
           onclick: () => deleteFlight(ctx, flight, title),
         }, 'Delete')));
+  };
+  details.addEventListener('toggle', () => {
+    if (details.open) {
+      opened.add(flight.id);
+      fill();
+    } else opened.delete(flight.id);
   });
+  if (opened.has(flight.id)) {
+    details.open = true;
+    fill();
+  }
   return el('li', {}, details);
 }
 
 export function render(root, ctx, params) {
   const { book } = ctx;
   const figure = FIGURES.find(f => f.key === params.figure);
+  const state = listState(figure?.key);
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
   const sims = new Set(book.aircraft.filter(a => a.category === 'SIM').map(a => a.id));
   const results = el('div', { class: 'results' });
@@ -90,7 +127,7 @@ export function render(root, ctx, params) {
   const reset = el('button', {
     type: 'button', class: 'button', 'data-action': 'reset-all',
     onclick: () => {
-      resetFilter();
+      Object.assign(state, { filter: {}, limit: PAGE, personLabel: '' });
       for (const node of [dateFrom, dateTo]) node.value = '';
       for (const box of [aircraft, airport]) box.set('');
       person.value = '';
@@ -102,6 +139,7 @@ export function render(root, ctx, params) {
   }, 'Reset filters and sorting');
 
   const draw = () => {
+    const { filter, limit } = state;
     const filtered = isFiltered(filter);
     reset.hidden = !filtered;
     heading.textContent = filtered ? 'Filter (on)' : 'Filter';
@@ -134,7 +172,7 @@ export function render(root, ctx, params) {
       n > limit && el('button', {
         type: 'button', class: 'button more', 'data-action': 'show-more',
         onclick: () => {
-          limit += PAGE * 2;
+          state.limit += PAGE * 2;
           draw();
         },
       }, `Show more (${n - limit} older)`),
@@ -142,35 +180,40 @@ export function render(root, ctx, params) {
   };
 
   const applyAll = changes => {
-    filter = { ...filter, ...changes };
-    limit = PAGE;
+    state.filter = { ...state.filter, ...changes };
+    state.limit = PAGE;
     draw();
   };
   const apply = (key, value) => applyAll({ [key]: value });
   const bound = (key, node, event = 'input') => {
-    node.value = filter[key] ?? '';
+    node.value = state.filter[key] ?? '';
     node.addEventListener(event, () => apply(key, node.value));
     return node;
   };
   const dateFrom = bound('from', el('input', { type: 'date', name: 'filter-from' }));
   const dateTo = bound('to', el('input', { type: 'date', name: 'filter-to' }));
-  const aircraft = aircraftFilter(book, 'filter-aircraft', filter, applyAll);
+  const aircraft = aircraftFilter(book, 'filter-aircraft', state.filter, applyAll);
   aircraft.text.placeholder = 'All aircraft';
   const airport = searchBox({
-    name: 'filter-airport', label: 'Airport', value: filter.airport, free: true, attrs: { class: 'code' },
+    name: 'filter-airport', label: 'Airport', value: state.filter.airport, free: true, attrs: { class: 'code' },
     options: query => matchAirports(book.airports, null, query),
   });
   airport.field.addEventListener('input', () => apply('airport', airport.field.value));
   const aboard = aboardList(book);
-  if (!aboard.some(one => one.key === filter.person)) delete filter.person;
+  // A person filtered on stays chosen when no flight has them any more, until the pilot clears it.
+  const chosen = state.filter.person;
+  const there = aboard.find(one => one.key === chosen);
+  if (there) state.personLabel = there.label;
   const person = bound('person', el('select', { name: 'filter-person' }, el('option', { value: '' }, 'Anyone'),
-    aboard.map(one => el('option', { value: one.key }, one.label))), 'change');
+    aboard.map(one => el('option', { value: one.key }, one.label)),
+    chosen && !there && el('option', { value: chosen }, `${state.personLabel || 'Someone'} (on no flight now)`)), 'change');
+  person.addEventListener('change', () => { state.personLabel = person.selectedOptions[0]?.textContent ?? ''; });
   const unknownOnly = el('input', { type: 'checkbox', name: 'filter-unknown' });
-  unknownOnly.checked = !!filter.unknownOnly;
+  unknownOnly.checked = !!state.filter.unknownOnly;
   unknownOnly.addEventListener('change', () => apply('unknownOnly', unknownOnly.checked));
   const field = (label, control) => el('label', { class: 'field' }, el('span', {}, label), control);
 
-  const bar = el('details', { class: 'filter', open: isFiltered(filter) },
+  const bar = el('details', { class: 'filter', open: isFiltered(state.filter) },
     heading,
     el('div', { class: 'fields' }, field('From date', dateFrom), field('To date', dateTo),
       aircraft.node, airport.node, field('Person aboard', person)),

@@ -58,6 +58,13 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 /* With nothing under this row, as with no logbook open or on the calculator, its button needs its own room above the border. */
 .brand-row:last-child:has(.help, .back) { padding-bottom: .75rem; }
 h1 { font-size: 1.6rem; letter-spacing: .01em; }
+/* The running timers, on a line of their own under the title. */
+.timer-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: .35rem; }
+.timer-chips[hidden], .timer-chip[hidden], .timer-chip [hidden] { display: none; }
+.timer-chip { display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-content: center; column-gap: .35rem; min-width: 8rem; padding: .2rem .6rem; font-size: .75rem; line-height: 1.15; white-space: nowrap; }
+.timer-chip > * { grid-row: 1; }
+.timer-chip .timer-figure { grid-row: 2; grid-column: 1 / -1; font-family: var(--figures); font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-over { border-color: #a40000; color: #a40000; }
 .brand-tools { align-self: center; display: flex; flex-wrap: wrap; gap: .5rem; }
 /* The pinned calculators: narrow, so that three and the rest take two rows at most on the smallest phone. */
 .pinned { min-width: 44px; padding-inline: .6rem; white-space: nowrap; }
@@ -363,6 +370,7 @@ summary { cursor: pointer; }
 .sums dd { margin: 0; font-family: var(--figures); font-weight: 700; color: var(--blue); }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
 .rows li { border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-size: auto 3.6rem; }
+.rows.placed li { content-visibility: visible; }
 .rows summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; padding: .5rem .1rem; list-style: none; }
 .rows summary::-webkit-details-marker { display: none; }
 .rows summary:hover { background: #f0f5f9; }
@@ -380,7 +388,7 @@ summary { cursor: pointer; }
 .fact-group h3, .rows .fact-group > summary { margin: 0; font-family: var(--figures); font-size: 1.05rem; font-weight: 700; color: var(--blue); }
 .rows .fact-group > summary { display: list-item; list-style: revert; min-height: 44px; padding: .6rem .1rem; }
 .rows .fact-group > summary::-webkit-details-marker { display: revert; }
-.row-actions { display: flex; gap: .5rem; margin-top: .75rem; }
+.row-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .more { width: 100%; margin-top: .75rem; }
 
 /* 8710 */
@@ -833,3 +841,28 @@ main > div:empty { display: none; }
 .people-bar .staged { margin: 0 0 .35rem; }
 .people-bar { position: sticky; bottom: 0; padding: .5rem 0; background: var(--sheet); border-top: 1px solid var(--rule); }
 .people-bar .warning:empty { display: none; }
+
+/* The alarm at the end of a countdown: the whole screen. It flashes once a second while it sounds. */
+.alarm { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 1.5rem 1rem; border: 0; border-radius: 0; background: var(--ink); color: #fff; text-align: center; }
+.alarm[open] { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: .5rem; }
+.alarm h2 { font-size: clamp(2.2rem, 11vw, 4rem); }
+.alarm p { font-size: 1.25rem; }
+.alarm .note { color: inherit; font-size: 1rem; }
+.alarm .warning { color: var(--ink); font-size: 1rem; max-width: 28rem; }
+.alarm .button { min-height: 96px; width: min(22rem, 100%); margin-top: 1.5rem; flex: none; border: 3px solid #fff; background: #fff; color: var(--ink); font-size: 2rem; }
+.alarm.flashing { animation: alarm-flash 1s steps(1, end) 5; }
+@keyframes alarm-flash {
+  0% { background: #a40000; }
+  50% { background: var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alarm.flashing { animation: none; background: #a40000; }
+}
+
+/* Read out, not seen. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Who each passenger name counts as, on one flight. */
+.pax-who ul { list-style: none; margin: 0.5rem 0; padding: 0; }
+.pax-who li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.25rem 0; }
+.pax-who li > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }

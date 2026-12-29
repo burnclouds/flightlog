@@ -40,3 +40,9 @@ export async function watchForUpdate(container, { onReady, canReload, reload }) 
   announce();
   return update;
 }
+
+// Why Update ready did nothing.
+export const notUpdatedText = ({ counting }) => (counting
+  ? 'A countdown is running, and a reload would stop its alarm sounding until you tap the page. Stop or reset it, or '
+    + 'wait for it to end, then press Update ready again.'
+  : 'Save or cancel the flight you are typing (see New flight), then press Update ready again.');

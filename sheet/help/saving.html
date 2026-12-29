@@ -30,6 +30,7 @@
 <p>Opening a Drive file makes <strong>Quick Save</strong> use Google Drive, also if <strong>This device</strong> was chosen.</p>
 <p>The header says where <strong>Quick Save</strong> will write, such as <strong>Saves to logbook.json in Google Drive</strong> or <strong>Quick Save downloads logbook.json</strong>. If another tab changes this, the header follows. To change between Drive and this device, choose <strong>Google Drive</strong> or <strong>This device</strong> under <strong>Quick Save goes to:</strong> in the <strong>File</strong> menu. That is a setting: it saves nothing by itself.</p>
 <p>With Drive, <strong>Open from Google Drive</strong> in the <strong>File</strong> menu opens the file you used last (or lists the files if there is none), and <strong>Quick Save</strong> rereads that file, merges and writes it. See <a href="drive.html">Google Drive</a>.</p>
+<p>When a save has nothing more to tell you, no message is shown: the <strong>Quick Save</strong> button, the header and the count of unsaved changes show it, and a screen reader says it. A message still appears for anything you need to know, such as changes written over or brought in, possible duplicates, a failure, a download to confirm, or a new file that <strong>Quick Save</strong> now uses.</p>
 <h2 id="the-file-menu">The File menu</h2>
 <p>The <strong>File</strong> button in the header, beside <strong>Quick Save</strong>, is there whenever a logbook is open. The menu closes when you choose from it, press Escape, or press outside it; changing where <strong>Quick Save</strong> goes leaves it open. It cannot be opened while something is being opened or saved. It has, in this order:</p>
 <ul>
@@ -59,7 +60,7 @@
 <ul>
 <li><strong>Blue:</strong> nothing is unsaved. The header says <strong>All changes saved</strong>.</li>
 <li><strong>Yellow:</strong> something is not saved yet. An orange button beside it says how many changes, such as <strong>3 unsaved changes</strong>, or <strong>Undone or removed, not saved yet</strong> (see <a href="#undoing-a-change">below</a>).</li>
-<li><strong>Green with a floppy disk:</strong> a save is under way. After a save to Google Drive the button stays green and fades back to blue in 18 seconds.</li>
+<li><strong>Green with a floppy disk:</strong> a save is under way. After a save the button stays green and fades back to blue in 18 seconds.</li>
 <li><strong>With an outline:</strong> a save is overdue, after 20 unsaved changes or 15 minutes. On a phone a bar at the foot of the page says so too, with <strong>Quick Save</strong> and <strong>Later</strong>. <strong>Later</strong> starts both counts again. When <strong>Quick Save</strong> uses Google Drive, saving a file on this device does not end the wait.</li>
 </ul>
 <p>When <strong>Quick Save</strong> uses Google Drive and the device is offline, the header says that saving to Drive needs a connection. Your changes stay on the device until then.</p>

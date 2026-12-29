@@ -14,7 +14,8 @@ import {
   hasAdditions, nightWithoutTime, nightRaisedFrom, notStored, rolesOverTotal, unreadableSolo,
   holdingTicked, holdingPressed, fullStopsShown,
 } from '../flightform.js';
-import { matcher } from '../people.js';
+import { matcher, nameKey, planPicks, readPicks, stalePicks } from '../people.js';
+import { passengerWho, picked as withPick } from './flightnames.js';
 import {
   GROUPS, SIGNED, detailValues, readDetails, timeLabel, shownDates, switchZone, datedBy, stillExact,
 } from '../detailform.js';
@@ -25,7 +26,6 @@ import { ZONES, knownZone, zoneName, readZone, writeZone } from '../zones.js';
 import { writeDraft, readDraft, clearDraft, holdsDraft } from '../draft.js';
 import { rowTable } from './rowtable.js';
 import { searchBox, aircraftBox, afterPress } from './searchbox.js';
-import { resetFilter } from './flights.js';
 
 const NEW = 'new';
 
@@ -404,7 +404,23 @@ function build(ctx, id, original) {
   // Set from a keyboard pick until the box is typed in or left.
   let picked = false;
   const suggestions = el('div', { class: 'chips suggestions', role: 'group', 'aria-label': 'Passenger suggestions' });
-  const showSuggestions = () => suggestions.replaceChildren(
+  // Who each name counts as, with choices that wait for Save. Not in `controls`: it is no box.
+  let picks = [];
+  const who = el('div', {});
+  const showWho = () => {
+    const list = passengerWho({
+      book: draft.ctx.book, flight: { id: flightId, passengers: [passengers.value] }, picks, later: true,
+      offered: [...added.people, ...picks.flatMap(one => (one.person ? [one.person] : []))],
+      add: pick => {
+        picks = withPick(picks, pick);
+        showWho();
+        keep();
+        [...who.querySelectorAll('li')].find(li => li.dataset.name === pick.name.toLowerCase())?.querySelector('button').focus();
+      },
+    });
+    who.replaceChildren(...list ? [list] : []);
+  };
+  const showSuggestions = () => (showWho(), suggestions.replaceChildren(
     ...passengerSuggestions(draft.ctx.book.flights, passengers.value, 6, matcher(draft.ctx.book)).map(({ name, text }) => el('button', {
       type: 'button', class: 'chip', 'data-passenger': name, 'aria-label': `Add passenger ${name}`,
       // The box keeps the focus, and a phone its keyboard.
@@ -418,7 +434,7 @@ function build(ctx, id, original) {
           picked = true;
         }
       },
-    }, `+ ${name}`)));
+    }, `+ ${name}`))));
   passengers.addEventListener('input', () => {
     picked = false;
     showSuggestions();
@@ -587,6 +603,7 @@ function build(ctx, id, original) {
     aircraftText: aircraft.unresolved() ? aircraft.text.value : '',
     ...Object.fromEntries(Object.entries(chosen).map(([key, ids]) => [key, [...ids]])),
     correction: correction.checked ? 'yes' : '',
+    matches: picks.length ? JSON.stringify(picks) : '',
     holding: holdingValue,
     tracking: heldTracking,
     solo: heldSolo,
@@ -772,7 +789,14 @@ function build(ctx, id, original) {
       }
       let lost = [];
       let changed = true;
+      const seen = draft.ctx.messages();
+      let stale = [];
+      const changedElsewhere = () => `Who ${stale.map(name => `“${name}”`).join(' and ')} is on this flight was `
+        + 'changed elsewhere after you chose. Nothing was saved, and your choice was taken off. Check the name, '
+        + 'choose again if needed, and save.';
       const stored = await draft.ctx.commit(latest => {
+        stale = stalePicks(latest, flightId, readPicks(values.matches), values.passengers);
+        if (stale.length) throw new Error(changedElsewhere());
         // Another tab may have changed the flight since. The other columns are stored as one, so they are
         // put together again from what is there now.
         const now = latest.flights.find(f => f.id === flightId);
@@ -783,30 +807,38 @@ function build(ctx, id, original) {
         const { custom: earlier, ...patch } = form.patch;
         const entry = { id: flightId, isNew, ...form, patch: { ...patch, ...custom.patch }, added };
         lost = notStored(latest, entry);
-        const next = saveFlight(latest, entry);
+        const saved = saveFlight(latest, entry);
+        // After the flight is in the book. Who the names are may be all that changed.
+        const withNames = planPicks(saved ?? latest, flightId, readPicks(values.matches));
+        if (withNames.problem) throw new Error(withNames.problem);
+        const next = withNames.book === (saved ?? latest) ? saved : withNames.book;
         changed = next !== null || isNew;
         return next;
       });
       if (!stored) {
         // So that the next press sees what is really stored.
         await draft.ctx.refresh();
+        if (stale.length) {
+          const off = new Set(stale.map(nameKey));
+          picks = picks.filter(one => !off.has(nameKey(one.name)));
+          draft.refreshBook();
+          keep();
+          showProblems([changedElsewhere()]);
+        }
         return;
       }
       // Read before the draft goes.
       const unsaved = unreadableSolo(values.solo);
       forget();
-      // A filter left on could hide the flight just saved.
-      resetFilter();
-      draft.ctx.go('flights');
-      draft.ctx.notify('info', changed ? 'Flight saved' : 'No changes to the flight', el('p', {},
-        `${dateText(flight.date)}, ${flight.from} to ${flight.to}, ${hours(flight.total)} h.`));
-      if (unsaved) draft.ctx.notify('warning', 'Solo not saved', el('p', {}, unsaved));
+      const warnings = [];
+      if (unsaved) warnings.push(['Solo not saved', el('p', {}, unsaved)]);
       if (lost.length) {
-        draft.ctx.notify('warning', 'Not everything typed was stored', lost.map(({ name, held, fields }) => el('p', {},
+        warnings.push(['Not everything typed was stored', lost.map(({ name, held, fields }) => el('p', {},
           held ? `${name} was already in your logbook and was kept as it is. `
             : `${name} was not added, because this flight does not use it. `,
-          `Not stored: ${fields.map(([key, value]) => typedText(key, value)).join('; ')}.`)));
+          `Not stored: ${fields.map(([key, value]) => typedText(key, value)).join('; ')}.`))]);
       }
+      draft.ctx.flightSaved(flight, draft.back, changed, { seen, warnings });
     } finally {
       saving = false;
       save.disabled = false;
@@ -823,7 +855,7 @@ function build(ctx, id, original) {
       if (!discard) return;
     }
     forget();
-    draft.ctx.go('flights');
+    draft.ctx.goBack(draft.back);
   };
 
   const discardRestored = async () => {
@@ -893,6 +925,7 @@ function build(ctx, id, original) {
       customFields),
     field('Passengers, separated by commas', passengers),
     suggestions,
+    who,
     field('Notes', notes),
     offered && el('label', { class: 'check' }, correction, 'Correction entry (adds to totals, not a flight)'),
     // In the bar that is always on screen, so a refusal is never out of sight.
@@ -928,6 +961,8 @@ function build(ctx, id, original) {
     for (const draw of draws) draw();
     showSafety();
     showSuggestions();
+    picks = readPicks(restored.values.matches);
+    showSuggestions();
     for (const [key, table] of Object.entries(tables)) table.fill(restoreRows(restored.values[key], TABLES[key]));
     counter.restore(typeof restored.ownApproaches === 'string' ? restored.ownApproaches : approaches.input.value,
       approaches.input.value, approachRows());
@@ -948,7 +983,8 @@ function build(ctx, id, original) {
   return draft;
 }
 
-export function render(root, ctx, { id = NEW } = {}) {
+// `back` is where the form was opened from, to return to: {view, params, drill}.
+export function render(root, ctx, { id = NEW, back = { view: 'flights', params: {} } } = {}) {
   let draft = drafts.get(id);
   // An untouched form is made again from the book, and in the zone, as they are now.
   if (!draft || ((draft.book !== ctx.book || draft.deviceZone !== readZone(storage)) && !draft.dirty())) {
@@ -964,6 +1000,7 @@ export function render(root, ctx, { id = NEW } = {}) {
     drafts.set(id, draft);
   }
   draft.ctx = ctx;
+  draft.back = back;
   draft.checkStale();
   // An edit, another tab or a merge may have changed the aircraft or airports.
   draft.refreshBook();

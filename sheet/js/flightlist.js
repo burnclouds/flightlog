@@ -10,6 +10,10 @@ const newestFirst = (a, b) => b.date.localeCompare(a.date) || Date.parse(b.updat
 export const isFiltered = filter => Object.entries(filter)
   .some(([key, value]) => (key === 'airport' ? code(value) : value));
 
+// Whether the list under `filter` and `figure` leaves a flight out. Aircraft text that names none shows no flights.
+export const hiddenBy = (book, id, filter = {}, figure = null) => !!filter.aircraftText
+  || !listFlights(book, filter, figure).flights.some(f => f.id === id);
+
 // `filter` is {from, to, aircraftId, airport, unknownOnly, person}, the last a key of aboard() in people.js; `figure` is a key of the totals.
 export function listFlights(book, filter = {}, figure = null) {
   let flights = filterFlights(book, { ...filter, airport: code(filter.airport) });

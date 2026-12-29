@@ -10,6 +10,8 @@ import { refusal } from './pins.js';
 import { setAirports } from './tools/navigate.js';
 import { createAircraft, planeFrom, fillFrom, loadedWords } from './aircraft.js';
 import { start, stop, advance, elapsed, remaining, clockText, readClock } from './math/timer.js';
+import { ALARM_WARNING } from './math/alarm.js';
+import { unlockAudio } from './alarm.js';
 import { listLoader } from '../js/airports.js';
 import { el } from '../js/ui/dom.js';
 
@@ -285,6 +287,7 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
     // Read out: not every second, only when the countdown gets to nothing.
     const said = el('p', { class: 'calc-said' });
     go.addEventListener('click', () => {
+      if (tool.timer === 'down') unlockAudio();
       const clock = running(tool.id);
       const span = tool.timer === 'down' ? state.view()[tool.id].span : null;
       if (!clock && span === undefined) return;
@@ -298,7 +301,8 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
       title.focus({ preventScroll: true });
     });
     return {
-      node: el('div', {}, figure, note, el('div', { class: 'calc-clock-buttons' }, go, reset), old),
+      node: el('div', {}, figure, note, el('div', { class: 'calc-clock-buttons' }, go, reset), old,
+        tool.timer === 'down' && el('p', { class: 'warning alarm-limit' }, ALARM_WARNING)),
       figure, note, old, go, reset, said,
     };
   }
@@ -606,6 +610,8 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
     takeUp,
     takeAirports,
     close: () => popup.close(),
+    // A timer's clock as it stands, for the header and the alarm.
+    clock: id => running(id),
     get open() {
       return popup.open;
     },

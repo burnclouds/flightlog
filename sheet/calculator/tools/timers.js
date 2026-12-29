@@ -3,7 +3,8 @@
 import { result } from './common.js';
 
 const GROUP = 'Timers';
-const NOTE = 'It keeps time while the screen sleeps or the page is closed. It makes no sound.';
+const NOTE = 'It keeps time while the screen sleeps or the page is closed.';
+const SOUND = 'At zero it beeps and shows an alert while Flightlog is open.';
 
 const stopwatch = {
   id: 'stopwatch',
@@ -11,7 +12,7 @@ const stopwatch = {
   short: 'Stopwatch',
   title: 'Stopwatch',
   timer: 'up',
-  note: NOTE,
+  note: `${NOTE} It makes no sound.`,
   fields: [],
   compute: () => ({ lines: [], problems: [] }),
 };
@@ -31,7 +32,7 @@ const countdown = {
   short: 'Countdown',
   title: 'Countdown',
   timer: 'down',
-  note: `${NOTE} Past zero it goes on counting, with a minus sign. A new time counts after Reset.`,
+  note: `${NOTE} ${SOUND} Past zero it goes on counting, with a minus sign. A new time counts after Reset.`,
   fields: [{ name: 'minutes', label: 'Minutes' }, { name: 'seconds', label: 'Seconds' }],
   compute(values) {
     const problems = [];

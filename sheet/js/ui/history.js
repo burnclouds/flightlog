@@ -10,6 +10,7 @@ import { patternsSection, trendsSection, resetPatterns } from './patterns.js';
 import { historyData } from '../history.js';
 import { monthText } from '../drill.js';
 import { dateText } from '../view.js';
+import { hiddenBy } from '../flightlist.js';
 import { aircraftFilter, aircraftProblem } from './searchbox.js';
 
 // Kept while the pilot visits other pages.
@@ -20,6 +21,10 @@ export function resetFilter() {
   resetMap();
   resetPatterns();
 }
+
+// Whether the filter leaves a flight out of the page.
+export const hides = (book, id) => hiddenBy(book, id, filter);
+export const clearFilter = () => { filter = {}; };
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const YEAR_SERIES = [

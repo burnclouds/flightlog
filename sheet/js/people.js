@@ -13,6 +13,7 @@ const squash = text => String(text ?? '').trim().replace(/\s+/g, ' ');
 export const nameKey = text => squash(text).toLowerCase();
 
 const PREFIX = 'match:';
+const NOTHING = 'Nothing would change.';
 const markId = (key, flight) => (flight === undefined ? `${PREFIX}name:${key}` : `${PREFIX}flight:${flight}:${key}`);
 
 // A record this module can use, or one it wrote and has taken off.
@@ -308,7 +309,7 @@ export function planMatches(book, changes, now = new Date()) {
       else line.count += 1;
     }
   }
-  if (!set.size && !added.length) return { problem: 'Nothing would change.' };
+  if (!set.size && !added.length) return { problem: NOTHING };
   return {
     lines, added,
     book: {
@@ -462,4 +463,61 @@ export function likelyFor(book, name, full) {
     if (person && !found.some(one => one.person?.id === id)) found.push({ name: person.name, person });
   }
   return found;
+}
+
+// ---- A choice made on a flight itself ----
+// A pick is {name, person} with person {id, name}, or {name, unmatch: true} to take the flight's own choice off.
+
+const isPick = one => typeof one?.name === 'string'
+  && (one.unmatch === true || (typeof one.person?.id === 'string' && typeof one.person.name === 'string'));
+
+// The picks kept as text with a half-typed flight.
+export function readPicks(text) {
+  try {
+    const picks = JSON.parse(text);
+    return Array.isArray(picks) && picks.every(isPick) ? picks : [];
+  } catch {
+    return [];
+  }
+}
+
+// `book` with the picks of one flight stored, those for names it no longer has left out: {book}, or {problem}.
+export function planPicks(book, flightId, picks, now = new Date()) {
+  const flight = book.flights.find(f => f.id === flightId);
+  const has = new Set(flight ? passengerNames(flight).map(one => one.key) : []);
+  const changes = picks.filter(one => has.has(nameKey(one.name))).map(one => ({ ...one, flights: [flightId] }));
+  if (!changes.length) return { book };
+  const plan = planMatches(book, changes, now);
+  if (plan.problem === NOTHING) return { book };
+  return plan.problem ? { problem: plan.problem } : { book: plan.book };
+}
+
+// The names whose stored answer on the flight is no longer the one a pick was made from, `was`, as when another tab
+// has chosen since. A pick that asks for what is now stored is not one. `passengers` is what the flight is to hold.
+export function stalePicks(book, flightId, picks, passengers) {
+  const has = new Set(passengerNames({ passengers: [passengers] }).map(one => one.key));
+  const match = matcher(book);
+  return picks.filter(one => {
+    if (one.was === undefined || !has.has(nameKey(one.name))) return false;
+    const stored = match.of({ id: flightId }, one.name)?.person.id ?? null;
+    return stored !== one.was && stored !== one.person?.id;
+  }).map(one => one.name);
+}
+
+// On how many other flights a passenger name counts as someone else in `next` than in `book`.
+export function countedElsewhere(book, next, flightId) {
+  const [was, is] = [matcher(book), matcher(next)];
+  return book.flights.filter(f => f.id !== flightId
+    && passengerNames(f).some(({ name }) => was.of(f, name)?.person.id !== is.of(f, name)?.person.id)).length;
+}
+
+// All that a choice on a flight does, to tell whether it is still what the pilot was shown.
+export function pickOutcome(book, next, flightId) {
+  const match = matcher(next);
+  const flight = next.flights.find(f => f.id === flightId);
+  return JSON.stringify([
+    flight && passengerNames(flight).map(({ key, name }) => [key, match.of(flight, name)?.person.id ?? null]),
+    countedElsewhere(book, next, flightId),
+    next.people.filter(p => !book.people.some(b => b.id === p.id)).map(p => [p.id, p.name]),
+  ]);
 }

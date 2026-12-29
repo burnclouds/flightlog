@@ -18,6 +18,23 @@ let from = null;
 let after = null;
 let escaped = false;
 let shutting = false;
+// The pop-up as it was left for the flight form.
+let stashed = null;
+
+export const forgetDrill = () => { stashed = null; };
+
+// Once History is drawn again: the same levels, one step in the browser's history each, as closing expects.
+export function reopenDrill() {
+  const was = stashed;
+  stashed = null;
+  if (!was || !page || box) return;
+  from = { node: null, key: JSON.stringify(was.nodes[0]) };
+  was.nodes.forEach((node, i) => history.pushState({ view: 'history', params: {}, drill: was.nodes.slice(0, i + 1) }, ''));
+  within = true;
+  levels = was.levels.map(one => ({ ...one, book: null, content: null, focus: null }));
+  showing = levels.length - 1;
+  draw();
+}
 
 const path = () => history.state?.drill ?? [];
 
@@ -103,7 +120,7 @@ const scrollers = () => [box, parts.body];
 
 function remember() {
   const level = levels[showing];
-  if (!level || !box?.contains(level.content)) return;
+  if (!level?.content || !box?.contains(level.content)) return;
   level.scroll = scrollers().map(node => node.scrollTop);
   level.focus = parts.body.contains(document.activeElement) ? document.activeElement : null;
 }
@@ -121,7 +138,10 @@ function level(node, depth) {
     state,
     open: openDrill,
     edit: id => {
-      after = () => ctx.go('entry', { id });
+      // What the pop-up is now, to be opened so again on coming back from the form.
+      remember();
+      stashed = { nodes: path(), levels: levels.slice(0, path().length).map(({ key, state, scroll }) => ({ key, state, scroll })) };
+      after = () => ctx.go('entry', { id, back: { view: 'history', params: {}, drill: true } });
       shut();
     },
   }));

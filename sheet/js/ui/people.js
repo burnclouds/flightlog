@@ -53,7 +53,7 @@ function stage(change) {
 }
 
 // Asks who a name is: someone saved, a full name already written, or a new person.
-async function askWho(book, name, full, offered = [], title = `Who is “${name}”?`) {
+export async function askWho(book, name, full, offered = [], title = `Who is “${name}”?`) {
   const input = textInput('match-person', { list: 'match-people' });
   // As the passenger box would have them, so that "Sample, Tam" is picked as Tam Sample and not added again.
   const names = new Map([...known(book, offered).map(p => p.name), ...full.map(one => one.name)].map(one => [asWritten(one), one]));

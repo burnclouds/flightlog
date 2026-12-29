@@ -6,6 +6,7 @@ import { dataTable } from './datatable.js';
 import { factGroup } from './facts.js';
 import { detailFacts } from '../view.js';
 import { readZone } from '../zones.js';
+import { passengerWho, storePick } from './flightnames.js';
 
 const column = (key, label, type) => ({
   key,
@@ -57,6 +58,7 @@ function flightFacts(ctx, id, edit) {
   const flight = ctx.book.flights.find(f => f.id === id);
   return [
     detailFacts(flight, ctx.book, readZone(() => window.localStorage)).map(factGroup),
+    passengerWho({ book: ctx.book, flight, add: (pick, shown) => storePick(ctx, id, pick, shown) }),
     el('div', { class: 'row-actions' },
       el('button', { type: 'button', class: 'button', 'data-action': 'edit-flight', onclick: () => edit(id) }, 'Edit')),
   ];

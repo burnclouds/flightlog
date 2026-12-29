@@ -9,24 +9,24 @@ import {
   place as placeFor, wantsDrive, choiceMemory, becomesTarget, targetText, deviceFileText, removalLines, planMerge,
   joinOptions,
 } from './where.js';
-import { el, dialog } from './ui/dom.js';
+import { el, dialog, hours } from './ui/dom.js';
 import { fileMenu } from './filemenu.js';
 import { startChoices } from './startscreen.js';
-import { watchForUpdate } from './update.js';
+import { watchForUpdate, notUpdatedText } from './update.js';
 import { discardAllDrafts } from './draft.js';
 import { createDrive, readConfig } from './drive.js';
 import {
   openFromDrive, saveToDrive, saveFirstToDrive, saveAsOnDrive, saveCopyToDrive, driveName, nameTaken, pendingName,
   freeName, driveMemory,
 } from './drivebook.js';
-import { describeChanges, droppedLines, strippedLines, newDuplicates, saveStatus, addNotice } from './view.js';
+import { describeChanges, droppedLines, strippedLines, newDuplicates, saveStatus, addNotice, dateText } from './view.js';
 import * as summary from './ui/summary.js';
 import * as form8710 from './ui/form8710.js';
 import * as entry from './ui/entry.js';
 import * as flights from './ui/flights.js';
 // Not "history": that is the browser's, used by go().
 import * as historyPage from './ui/history.js';
-import { drillPopped, dropDrill, bindDrill, redrawDrill } from './ui/drill.js';
+import { drillPopped, dropDrill, bindDrill, redrawDrill, reopenDrill, forgetDrill } from './ui/drill.js';
 import * as reports from './ui/reports.js';
 import * as peoplePage from './ui/people.js';
 import { planMatches, shadowed } from './people.js';
@@ -38,6 +38,7 @@ import { reconcile, withPins } from './pinsync.js';
 import { MARK as TOOL_MARK, PAGE as CALC_MARK, onStep } from '../calculator/menu.js';
 import { createFront } from '../calculator/front.js';
 import { createToolPopup } from '../calculator/popup.js';
+import { createTimerWatch } from '../calculator/alarm.js';
 import { createNudge } from './nudge.js';
 import { keptOver, overwritten } from './overwritten.js';
 import { chooseDriveFile, confirmNewFile, askFileName } from './ui/drivefiles.js';
@@ -221,6 +222,19 @@ const keptList = (kept, saved, next) => kept.length > 0 && el('section', { 'data
 
 const counts = ({ added, replaced, removed }) => (
   `${added} added, ${replaced.length} replaced, ${removed} removed.`);
+
+// Said to a screen reader where no card is shown. On the body, as render() replaces everything in the app.
+const live = el('div', { class: 'sr-only', role: 'status' });
+document.body.append(live);
+function announce(text) {
+  // Cleared first, so that the same words said again are heard.
+  live.textContent = '';
+  // Behind a modal window nothing is read, so it goes into the one that is open.
+  (document.querySelector('dialog[open]') ?? document.body).append(live);
+  setTimeout(() => { live.textContent = text; }, 100);
+}
+
+const anything = parts => [parts].flat(Infinity).some(Boolean);
 
 // Whether a save has waited too long, for the outline of Save and, on a phone, the bar at the foot of the page.
 const nudge = createNudge();
@@ -543,12 +557,19 @@ function askAboutDownload(written, explanation) {
       deviceSaved();
     });
     if (failure) notify('warning', 'Saved, but not recorded here', failure);
-    else render();
+    else {
+      if (!countsDrive()) flashSaved();
+      announce('Marked as saved.');
+      render();
+    }
   }]]);
 }
 
+const NOT_SAVED = 'The logbook was not saved';
+const OPEN_FIRST = 'Open your logbook file first?';
+
 function writeFile() {
-  run('The logbook was not saved', async () => {
+  run(NOT_SAVED, async () => {
     const before = state.book;
     const handle = state.handle;
     const saved = state.store.lastSaved(before);
@@ -572,7 +593,9 @@ function writeFile() {
     });
     const duplicates = newDuplicates(before, kept);
     persist();
-    notify(failure || over.length || changes.conflicts.length || changes.stripped.length || changes.dropped.length || changes.matches.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, () => [
+    state.notices = state.notices.filter(n => ![NOT_SAVED, OPEN_FIRST].includes(n.title));
+    if (!failure && !countsDrive()) flashSaved();
+    const body = () => [
       failure,
       notInDrive(),
       (result.added || result.replaced.length || result.removed) > 0
@@ -580,11 +603,15 @@ function writeFile() {
       duplicateList(duplicates),
       over,
       changeReport(changes, SAVE_SIDES),
-    ]);
+    ];
+    // A card only for what the pilot must know: the button and the header say that it saved.
+    if (anything(body())) {
+      notify(failure || over.length || changes.conflicts.length || changes.stripped.length || changes.dropped.length
+        || changes.matches.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, body);
+    } else announce(`Saved to ${handle.name}.`);
   }, { saving: true });
 }
 
-const OPEN_FIRST = 'Open your logbook file first?';
 
 function save() {
   // A browser that can save over a file only needs to be shown which one.
@@ -724,7 +751,7 @@ async function savedToDrive(before, result, startedWith, saveAs = null) {
   const warn = failure || moved || result.unreadable?.length || result.oldGone || over.length || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
     || changes.dropped.length || changes.matches.length
     || result.doubled || result.unsearched || duplicates.length;
-  notify(warn ? 'warning' : 'info', `Saved to ${result.file.name} in Google Drive`, [
+  const body = [
     saveAs && switched && el('p', {}, `Quick Save and Open now use ${result.file.name}.`
       + (old ? ` ${old.name} stays in Drive unchanged, and other devices keep using it until they choose the new one.` : '')),
     saveAs && !switched && el('p', { class: 'warning' }, `${result.file.name} was made in Google Drive, but this device `
@@ -763,7 +790,13 @@ async function savedToDrive(before, result, startedWith, saveAs = null) {
     duplicateList(duplicates),
     over,
     changeReport(changes, SAVE_SIDES),
-  ]);
+  ];
+  // As above. A file newly made, or one Quick Save did not use before, is said too.
+  const newTarget = startedWith !== result.file.id;
+  const title = `Saved to ${result.file.name} in Google Drive`;
+  if (newTarget && !anything(body)) body.push(el('p', {}, `Quick Save and Open now use ${result.file.name}.`));
+  if (anything(body)) notify(warn ? 'warning' : 'info', title, body);
+  else announce(`${title}.`);
 }
 
 const saveHere = [insteadLabel(false), writeFile];
@@ -1015,12 +1048,8 @@ async function removeBook() {
     // Not signed out: that would reach the pilot's other devices.
     state.drive?.forget();
     entry.discardAll();
-    flights.resetFilter();
-    historyPage.resetFilter();
-    reports.resetFilter();
-    peoplePage.resetPage();
+    resetPages();
     warned.clear();
-    unsavedList.resetList();
     Object.assign(state, { book: null, handle: null, view: 'summary', params: {}, notices: [], newFile: {}, named: { as: {}, copy: {} }, menuOpen: false });
   });
 }
@@ -1230,7 +1259,8 @@ function header() {
         type: 'button', class: 'button update', 'data-action': 'update', onclick: applyUpdate,
       }, 'Update ready'),
       status && !status.pending && el('p', { class: 'unshared' }, status.text),
-      target && el('p', { class: 'target' }, target)),
+      target && el('p', { class: 'target' }, target),
+      watch.chips()),
     state.book && el('div', { class: 'actions' },
       fileButtonAndMenu(),
       saveButton(status),
@@ -1252,6 +1282,8 @@ let calculator = null;
 // What the pin was pressed from, to go back to, and whether the next step in the history is our own.
 let toolFrom = null;
 let toolBack = false;
+// The running timers, in both headers, and the alarm when a countdown ends.
+const watch = createTimerWatch({ clock: id => calculator?.clock(id) ?? null, open: openTool });
 
 const pinButtons = () => pins.read().map(id => {
   const tool = CALCULATORS.find(t => t.id === id);
@@ -1287,7 +1319,7 @@ function toolClosed() {
   const { id, node, onPage } = toolFrom;
   // Back has left the calculator too: the focus is already where the pilot came from.
   if (onPage !== Boolean(calcFrom)) return;
-  const back = node?.isConnected && node !== document.body ? node
+  const back = node?.isConnected && node !== document.body && !node.closest('[hidden]') ? node
     : onPage ? front.pin(id) ?? front.opener(id)
       : root.querySelector(`[data-pin="${id}"]`) ?? root.querySelector('[data-action="e6b"]');
   back?.focus({ preventScroll: true });
@@ -1310,7 +1342,8 @@ function calculatorBox() {
         el('h1', { tabindex: '-1' }, 'Flight calculator'),
         el('button', {
           type: 'button', class: 'button back', 'data-action': 'calc-back', onclick: leaveCalculator,
-        }, 'Back to app'))),
+        }, 'Back to app'),
+        watch.chips())),
     el('main', { class: 'calc' }, front.node));
   document.body.append(calcBox);
   return calcBox;
@@ -1364,7 +1397,7 @@ function hideCalculator() {
   root.hidden = false;
   document.documentElement.classList.remove('calculating');
   // Not what it was on the way in: after Forward or a reload that was already the calculator's own.
-  history.scrollRestoration = 'auto';
+  history.scrollRestoration = 'manual';
   for (const [node, top, left] of from.scrolled) {
     node.scrollTop = top;
     node.scrollLeft = left;
@@ -1484,13 +1517,12 @@ window.addEventListener('focus', redrawPins);
 
 // A reload for a new version must not take anything the pilot has open or typed.
 // A page that could not be drawn has nothing open, and a stored draft survives the reload.
-const canReload = () => state.broken || (!state.busy && !calcFrom && !document.querySelector('dialog') && state.view !== 'entry'
+const canReload = () => state.broken || (!state.busy && !calcFrom && !watch.counting && !document.querySelector('dialog') && state.view !== 'entry'
   && !entry.hasUnsaved(state.book) && !peoplePage.hasStaged());
 
 function applyUpdate() {
   if (state.update.apply()) return;
-  notify('warning', 'Not updated yet', el('p', {},
-    'Save or cancel the flight you are typing (see New flight), then press Update ready again.'));
+  notify('warning', 'Not updated yet', el('p', {}, notUpdatedText({ counting: watch.counting })));
 }
 
 // Draws again only what depends on where opening and Quick Save go, so that whoever is typing keeps their place.
@@ -1596,8 +1628,22 @@ const changesContext = () => ({
   unsaved: { ...state.store.unsaved(state.book, savePlace()), saved: state.store.lastSaved(state.book, savePlace()), drive: countsDrive() },
 });
 
+// Reads the stored logbook again, also with a window open, which refresh() leaves alone.
+async function reload() {
+  try {
+    const stored = await state.store.load();
+    if (stored) setBook(stored);
+  } catch {
+    // The one in hand stays; the next return to the tab says so.
+    return;
+  }
+  render();
+}
+
 const context = () => ({
-  book: state.book, today: state.today, commit, go, refresh, notify, refreshView: render,
+  book: state.book, today: state.today, commit, go, goBack, flightSaved, flightChanged, refresh, notify, refreshView: render,
+  messages: () => [...state.notices],
+  reload,
 });
 
 // Stays on every page while the sample is what is loaded, however it came to be.
@@ -1634,6 +1680,10 @@ function warnShadowed() {
 
 function render() {
   state.today = localToday();
+  if (state.book && state.book.bookId !== filtersFor) {
+    if (filtersFor) resetPages();
+    filtersFor = state.book.bookId;
+  }
   warnShadowed();
   state.drawnBook = state.book;
   // Bound again by History, if that is what is drawn.
@@ -1659,7 +1709,11 @@ function render() {
   }
   // Behind the calculator, a page that scrolls itself into place must not move the calculator.
   const at = calcFrom ? window.scrollY : null;
+  const key = pageKey(state.view, state.params);
+  const place = key === drawnPage && !calcFrom ? placeNow() : null;
+  drawnPage = key;
   keepingMenu(() => root.replaceChildren(header(), main));
+  if (place?.rows.length) placeAt(place);
   redrawDrill();
   showNudge();
   if (at !== null) window.scrollTo(0, at);
@@ -1667,11 +1721,128 @@ function render() {
   syncPins();
 }
 
-function go(view, params = {}) {
-  // A figure from the Summary covers every flight, so the list must too.
-  if (params.figure) flights.resetFilter();
-  if (view === 'changes') unsavedList.resetList();
-  state.notices = state.notices.filter(n => n.title !== 'Flight saved');
+// Where each page was scrolled to. The form and the list of changes always start at the top.
+const scrolls = new Map();
+const pageKey = (view, params) => (view === 'flights' ? `flights:${params.figure ?? ''}` : view);
+// A place is the scroll position and the flight rows then on screen. The rows are what is gone back to: a row not yet
+// shown is only given an estimated height, so in a list drawn anew the same position is another flight.
+function placeNow() {
+  const rows = [...root.querySelectorAll('main details[data-flight]')].map(node => [node.dataset.flight, node.getBoundingClientRect()])
+    .filter(([, box]) => box.bottom > 0 && box.top < window.innerHeight).map(([id, box]) => [id, box.top]);
+  return { y: window.scrollY, rows };
+}
+
+function placeAt({ y, rows }) {
+  // The first of them still in the list.
+  const [node, top] = rows.map(([id, at]) => [root.querySelector(`main details[data-flight="${CSS.escape(id)}"]`), at])
+    .find(([found]) => found) ?? [];
+  // Every row at its real height, or the page is too short, or too long, for the place to be found.
+  if (node && y) node.closest('ul').classList.add('placed');
+  window.scrollTo(0, y);
+  if (node && y) window.scrollBy(0, node.getBoundingClientRect().top - top);
+}
+
+const keepScroll = () => scrolls.set(pageKey(state.view, state.params), calcFrom ? { y: calcFrom.y, rows: [] } : placeNow());
+const placeOf = (view, params) => (['entry', 'changes'].includes(view) ? null : scrolls.get(pageKey(view, params)))
+  ?? { y: 0, rows: [] };
+// The page last drawn, to keep its place when it is drawn again.
+let drawnPage = '';
+
+// The filters, sorts and places kept belong to one logbook.
+let filtersFor = null;
+function resetPages() {
+  flights.resetFilter();
+  historyPage.resetFilter();
+  reports.resetFilter();
+  peoplePage.resetPage();
+  unsavedList.resetList();
+  forgetDrill();
+  scrolls.clear();
+}
+
+const HIDDEN = 'That flight is outside the current filter';
+const NOT_LISTED = 'That flight is not in this list';
+const NO_CHANGES = 'No changes to the flight';
+
+// After the reset: the row is brought to where it is seen.
+function showRow(id) {
+  const node = root.querySelector(`main details[data-flight="${CSS.escape(id)}"]`);
+  if (!node) return;
+  node.closest('ul').classList.add('placed');
+  node.scrollIntoView({ block: 'start' });
+  node.querySelector('summary').focus({ preventScroll: true });
+}
+
+// A flight just saved or changed must not seem to be gone. `view` is the page now drawn.
+function sayIfHidden(flight, view, params = {}) {
+  const figure = params.figure ?? '';
+  const onList = view === 'flights';
+  if (!onList && view !== 'history') return;
+  if (!(onList ? flights.hides(state.book, flight.id, figure) : historyPage.hides(state.book, flight.id))) return;
+  // A figure's list may leave it out with no filter set.
+  const listed = onList && figure;
+  notify('info', listed ? NOT_LISTED : HIDDEN, el('p', {}, `The flight of ${dateText(flight.date)}, ${flight.from} to ${flight.to}, `
+    + `${hours(flight.total)} h, is saved. ${listed ? 'This list' : 'Your filter'} does not show it.`),
+  [[listed ? 'Show it' : 'Reset filters and show it', () => {
+    if (!onList) {
+      historyPage.clearFilter();
+      render();
+      return;
+    }
+    let shown = figure;
+    flights.resetList(figure);
+    // Not behind this figure at all: it is shown in the list of all flights.
+    if (figure && flights.hides(state.book, flight.id, figure)) {
+      shown = '';
+      if (flights.hides(state.book, flight.id)) flights.resetList();
+      flights.reveal(state.book, flight.id);
+      go('flights');
+    } else {
+      flights.reveal(state.book, flight.id, shown);
+      render();
+    }
+    showRow(flight.id);
+  }]]);
+}
+
+// From the flight form to where it was opened from.
+function goBack(back = { view: 'flights', params: {} }) {
+  go(back.view, back.params, true);
+  if (back.drill) reopenDrill();
+}
+
+// `notes.seen` are the messages there before the save, and `notes.warnings` what the form has to say of it, as
+// [title, body]. A History pop-up is not opened again over a message, which could not be read behind it.
+function flightSaved(flight, back, changed, { seen, warnings }) {
+  const { view = 'flights', params = {}, drill } = back ?? {};
+  // Further down than the rows shown is not a filter's doing.
+  if (view === 'flights' && !flights.hides(state.book, flight.id, params.figure)) flights.reveal(state.book, flight.id, params.figure);
+  go(view, params, true);
+  if (!changed) notify('info', NO_CHANGES, el('p', {}, `${dateText(flight.date)}, ${flight.from} to ${flight.to}.`));
+  for (const [title, body] of warnings) notify('warning', title, body);
+  sayIfHidden(flight, view, params);
+  if (drill && state.notices.every(n => seen.includes(n) || n.title === NO_CHANGES)) reopenDrill();
+  else forgetDrill();
+  if (changed) announce('Flight saved.');
+}
+
+function flightChanged(id) {
+  const flight = state.book.flights.find(f => f.id === id);
+  if (flight) sayIfHidden(flight, state.view, state.params);
+}
+
+function go(view, params = {}, returning = false) {
+  // A figure newly opened covers every flight, so its list must too.
+  if (params.figure && !returning) {
+    flights.resetList(params.figure);
+    scrolls.delete(pageKey(view, params));
+  }
+  keepScroll();
+  // Pressing the tab of the page shown goes to its top.
+  const again = pageKey(view, params) === pageKey(state.view, state.params);
+  if (view === 'changes') unsavedList.clearSaid();
+  if (view === 'entry' ? !params.back?.drill : view !== 'history') forgetDrill();
+  state.notices = state.notices.filter(n => ![HIDDEN, NOT_LISTED, NO_CHANGES].includes(n.title));
   state.menuOpen = false;
   state.view = view;
   state.params = params;
@@ -1679,7 +1850,10 @@ function go(view, params = {}) {
   if (calcFrom) calcFrom.moved = true;
   else history.pushState({ view, params }, '');
   render();
-  if (!calcFrom) window.scrollTo(0, 0);
+  if (!calcFrom) {
+    if (again) window.scrollTo(0, 0);
+    else placeAt(placeOf(view, params));
+  }
 }
 
 window.addEventListener('popstate', event => {
@@ -1705,10 +1879,17 @@ window.addEventListener('popstate', event => {
   if (view === 'history' && state.view === 'history' && drillPopped()) return;
   if (view !== 'history') dropDrill();
   state.menuOpen = false;
+  keepScroll();
+  const fromForm = state.view === 'entry';
   state.view = view;
   state.params = event.state?.params ?? {};
   render();
-  if (view === 'history') drillPopped();
+  placeAt(placeOf(view, state.params));
+  if (view === 'history') {
+    drillPopped();
+    // Back from the form is Cancel: the pop-up it was opened from comes back.
+    if (fromForm) reopenDrill();
+  }
 });
 
 // Coming back to the tab: another may have saved, or the day may have changed.
@@ -1764,6 +1945,8 @@ async function setUpDrive() {
 }
 
 async function start() {
+  // Each page's place is kept here, and not by the browser.
+  history.scrollRestoration = 'manual';
   // Before anything that could fail, and not waited for. Without it the app works as before.
   watchForUpdate(navigator.serviceWorker, {
     onReady: updateReady, canReload, reload: () => location.reload(),
@@ -1776,8 +1959,15 @@ async function start() {
   } catch (error) {
     state.failure = error?.message ?? 'This browser did not allow the app to use its storage.';
   }
+  // Made at once, and not at the first pin pressed, as a timer may be running.
+  try {
+    toolPopup();
+  } catch {
+    // The calculator will say so when it is opened; the logbook does not wait on it.
+  }
   try {
     render();
+    watch.tick();
     // Reloaded while the calculator showed.
     if (history.state?.[CALC_MARK]) showCalculator();
   } catch (error) {

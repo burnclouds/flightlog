@@ -20,6 +20,9 @@ export function resetList() {
   said = null;
 }
 
+// On coming to the page: the search stays, what the last press said does not.
+export const clearSaid = () => { said = null; };
+
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 // A long value, such as an imported entry, is closed until it is asked for.
@@ -185,7 +188,7 @@ export function render(root, ctx) {
   // On its line, unless that has gone from the list.
   const apart = said && !lines?.some(line => line.key === said.key);
   if (named.length <= PAGE) query = '';
-  const find = named.length > PAGE && el('input', { type: 'search', name: 'find-change', autocomplete: 'off', value: query, oninput: event => {
+  const find = (named.length > PAGE || query) && el('input', { type: 'search', name: 'find-change', autocomplete: 'off', value: query, oninput: event => {
     query = event.target.value;
     limit = PAGE;
     draw();
