@@ -6,11 +6,12 @@ const NOTES = {
   lost: 'Google Drive cannot be used now: its settings could not be read from this site.',
 };
 
-// A tool opens in a tab of its own, so that the opened file and a half-typed flight stay as they are here.
+// A tool opens in a tab of its own, so that the opened file and a half-typed flight stay as they are here. The
+// calculator has no address: the app shows it itself, over the page.
 const TOOL_PAGES = [
   { action: 'exchange', href: 'exchange/', label: 'Import, export and convert' },
   { action: 'convert', href: 'convert/', label: 'Three-file converter' },
-  { action: 'calculator', href: 'calculator/', label: 'Flight calculator' },
+  { action: 'calculator', label: 'Flight calculator' },
 ];
 
 // {notes, open, save, choice, more, last}. `open`, `save` and `more` are lists of {action, label, href?}, and `last`

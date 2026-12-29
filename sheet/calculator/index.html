@@ -12,24 +12,9 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand-row"><h1>Flight calculator</h1></div>
+    <div class="brand-row"><h1>Flight calculator</h1><a class="button back" href="../">Back to app</a></div>
   </header>
-  <main class="calc">
-    <section class="pilot">
-      <nav id="pins" class="calc-pins" aria-label="Pinned tools" hidden></nav>
-      <p>A planning aid. Check against your aircraft’s handbook and current weather.</p>
-      <p id="update" class="warning" role="status" data-notice="update" hidden>Update ready: <a href="../">open Flightlog</a> to update.</p>
-      <p class="warning" role="status" data-notice="unkept" hidden>This browser is not keeping what you enter: it will be gone if you reload or leave this page.</p>
-      <div id="menu" class="calc-menu"></div>
-      <p class="note">Results change as you type. What you enter is kept on this device until you clear it; nothing is
-        sent anywhere, and your logbook is not read or changed.</p>
-      <p><a href="../">Back to the app</a></p>
-      <div class="calc-all">
-        <button type="button" class="button" id="clear-all">Clear all</button>
-        <p id="cleared" role="status" hidden>Every tool is cleared.</p>
-      </div>
-    </section>
-  </main>
+  <main class="calc"></main>
   <noscript>The calculator needs JavaScript.</noscript>
   <script type="module" src="main.js"></script>
 </body>

@@ -34,7 +34,8 @@ import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
 import { TOOLS as CALCULATORS } from '../calculator/tools/index.js';
 import { pinMemory } from '../calculator/pins.js';
-import { MARK as TOOL_MARK } from '../calculator/menu.js';
+import { MARK as TOOL_MARK, PAGE as CALC_MARK, onStep } from '../calculator/menu.js';
+import { createFront } from '../calculator/front.js';
 import { createToolPopup } from '../calculator/popup.js';
 import { createNudge } from './nudge.js';
 import { keptOver, overwritten } from './overwritten.js';
@@ -89,8 +90,9 @@ function notify(kind, title, body = [], actions = []) {
   const key = `${kind}|${title}|${el('div', {}, now(body)).textContent}`;
   state.notices = addNotice(state.notices, { key, kind, title, body, actions });
   render();
-  // Messages sit at the top; the pilot may be far down the page.
-  window.scrollTo(0, 0);
+  // Messages sit at the top; the pilot may be far down the page. Behind the calculator, on the way back.
+  if (calcFrom) calcFrom.y = 0;
+  else window.scrollTo(0, 0);
 }
 
 const dismiss = notice => {
@@ -1092,6 +1094,7 @@ function menuActions(shown) {
       }
     },
     'device-open': openDevice,
+    calculator: openCalculator,
     'device-copy': saveDeviceCopy,
     'drive-save-as': () => nameDriveFile('as'),
     'drive-copy': () => nameDriveFile('copy'),
@@ -1213,11 +1216,11 @@ function header() {
   return el('header', { class: 'top' },
     el('div', { class: 'brand-row' },
       el('h1', {}, 'Flightlog'),
-      // Each in a tab of its own, as is Help on the start screen: nothing open or typed is left behind.
+      // The calculator is shown over the page, and Help opens in a tab of its own: nothing open or typed is left behind.
       el('span', { class: 'brand-tools' },
-        el('a', {
-          class: 'button', href: 'calculator/', target: '_blank', rel: 'noopener', 'data-action': 'e6b',
-          'aria-label': 'E6B+ flight calculator',
+        el('button', {
+          type: 'button', class: 'button', 'data-action': 'e6b', 'aria-label': 'E6B+ flight calculator',
+          onclick: openCalculator,
         }, 'E6B+'),
         pinButtons(),
         el('a', { class: 'button help', href: 'help/', target: '_blank', rel: 'noopener', 'data-action': 'help' }, 'Help')),
@@ -1256,12 +1259,17 @@ const pinButtons = () => pins.read().map(id => {
   }, tool.short);
 });
 
-function openTool(id) {
+function toolPopup() {
   calculator ??= createToolPopup({
     pins, go: other => calculator.show(other), onClose: toolClosed, onPins: redrawPins,
+    onShow: () => front?.forgetCleared(),
   });
-  calculator.takeUp();
-  toolFrom = { id, node: document.activeElement, scrolling: history.scrollRestoration };
+  return calculator;
+}
+
+function openTool(id) {
+  toolPopup().takeUp();
+  toolFrom = { id, node: document.activeElement, scrolling: history.scrollRestoration, onPage: Boolean(calcFrom) };
   // Back must not move the page.
   history.scrollRestoration = 'manual';
   history.pushState({ ...history.state, [TOOL_MARK]: true }, '');
@@ -1274,10 +1282,100 @@ function toolClosed() {
     toolBack = true;
     history.back();
   }
-  const { id, node } = toolFrom;
+  const { id, node, onPage } = toolFrom;
+  // Back has left the calculator too: the focus is already where the pilot came from.
+  if (onPage !== Boolean(calcFrom)) return;
   const back = node?.isConnected && node !== document.body ? node
-    : root.querySelector(`[data-pin="${id}"]`) ?? root.querySelector('[data-action="e6b"]');
+    : onPage ? front.pin(id) ?? front.opener(id)
+      : root.querySelector(`[data-pin="${id}"]`) ?? root.querySelector('[data-action="e6b"]');
   back?.focus({ preventScroll: true });
+}
+
+// The whole calculator, shown in place of the page. The page is hidden and not drawn over, so that what is
+// open, unsaved or half typed stays as it is. An entry in the history lets Back return to it.
+let calcBox = null;
+let front = null;
+// While the calculator shows: what the pilot came from. `moved` is set if another page was drawn under it.
+let calcFrom = null;
+let calcLeaving = false;
+
+function calculatorBox() {
+  if (calcBox) return calcBox;
+  front = createFront({ pins, popup: toolPopup, open: openTool });
+  calcBox = el('div', { id: 'calculator', hidden: true },
+    el('header', { class: 'top' },
+      el('div', { class: 'brand-row' },
+        el('h1', { tabindex: '-1' }, 'Flight calculator'),
+        el('button', {
+          type: 'button', class: 'button back', 'data-action': 'calc-back', onclick: leaveCalculator,
+        }, 'Back to app'))),
+    el('main', { class: 'calc' }, front.node));
+  document.body.append(calcBox);
+  return calcBox;
+}
+
+// The page under the calculator, to be found again if it is drawn anew meanwhile.
+function sameControl(node) {
+  if (node?.isConnected && node !== document.body) return node;
+  const { action: name, pin, tab } = node?.dataset ?? {};
+  const selector = pin ? `[data-pin="${pin}"]` : tab ? `[data-tab="${tab}"]` : name ? `[data-action="${name}"]`
+    : node?.id ? `#${CSS.escape(node.id)}` : node?.name ? `main [name="${CSS.escape(node.name)}"]` : null;
+  return selector && root.querySelector(selector);
+}
+
+function showCalculator() {
+  if (calcFrom) return;
+  const box = calculatorBox();
+  calcFrom = {
+    node: document.activeElement,
+    y: window.scrollY,
+    // Hiding the page forgets where its own scrolling parts were.
+    scrolled: [...root.querySelectorAll('*')].filter(n => n.scrollTop || n.scrollLeft)
+      .map(n => [n, n.scrollTop, n.scrollLeft]),
+  };
+  history.scrollRestoration = 'manual';
+  toolPopup();
+  root.hidden = true;
+  box.hidden = false;
+  document.documentElement.classList.add('calculating');
+  front.paintPins();
+  front.forgetCleared();
+  calculator.takeUp();
+  calculator.takeAirports();
+  window.scrollTo(0, 0);
+  box.querySelector('h1').focus({ preventScroll: true });
+}
+
+function openCalculator() {
+  if (calcFrom) return;
+  // Written out, as the entry the app was opened with says nothing, and Back must find this page.
+  history.replaceState({ ...history.state, view: state.view, params: state.params }, '');
+  showCalculator();
+  history.pushState({ ...history.state, [CALC_MARK]: true }, '');
+}
+
+function hideCalculator() {
+  const from = calcFrom;
+  calcFrom = null;
+  calcLeaving = false;
+  calcBox.hidden = true;
+  root.hidden = false;
+  document.documentElement.classList.remove('calculating');
+  // Not what it was on the way in: after Forward or a reload that was already the calculator's own.
+  history.scrollRestoration = 'auto';
+  for (const [node, top, left] of from.scrolled) {
+    node.scrollTop = top;
+    node.scrollLeft = left;
+  }
+  window.scrollTo(0, from.moved ? 0 : from.y);
+  sameControl(from.node)?.focus({ preventScroll: true });
+}
+
+// The button: the same as Back, which may have a tool's entry to pass as well.
+function leaveCalculator() {
+  if (calcLeaving) return;
+  calcLeaving = true;
+  history.go(history.state?.[TOOL_MARK] ? -2 : -1);
 }
 
 // Whether a step in the history was only about the pop-up, so that the page is not to be drawn again.
@@ -1303,6 +1401,7 @@ function toolStep(entry) {
 
 // Changes only the pinned buttons, so that the focus and whatever is being typed stay where they are.
 function redrawPins() {
+  front?.paintPins();
   const tools = root.querySelector('.brand-tools');
   if (!tools) return;
   const drawn = [...tools.querySelectorAll('[data-pin]')];
@@ -1323,7 +1422,7 @@ window.addEventListener('focus', redrawPins);
 
 // A reload for a new version must not take anything the pilot has open or typed.
 // A page that could not be drawn has nothing open, and a stored draft survives the reload.
-const canReload = () => state.broken || (!state.busy && !document.querySelector('dialog') && state.view !== 'entry'
+const canReload = () => state.broken || (!state.busy && !calcFrom && !document.querySelector('dialog') && state.view !== 'entry'
   && !entry.hasUnsaved(state.book) && !peoplePage.hasStaged());
 
 function applyUpdate() {
@@ -1496,9 +1595,12 @@ function render() {
     else if (state.view === 'entry') entry.render(main, context(), state.params);
     else flights.render(main, context(), state.params);
   }
+  // Behind the calculator, a page that scrolls itself into place must not move the calculator.
+  const at = calcFrom ? window.scrollY : null;
   keepingMenu(() => root.replaceChildren(header(), main));
   redrawDrill();
   showNudge();
+  if (at !== null) window.scrollTo(0, at);
 }
 
 function go(view, params = {}) {
@@ -1509,13 +1611,31 @@ function go(view, params = {}) {
   state.menuOpen = false;
   state.view = view;
   state.params = params;
-  history.pushState({ view, params }, '');
+  // Work finished behind the calculator: the history is the calculator's until the pilot goes back.
+  if (calcFrom) calcFrom.moved = true;
+  else history.pushState({ view, params }, '');
   render();
-  window.scrollTo(0, 0);
+  if (!calcFrom) window.scrollTo(0, 0);
 }
 
 window.addEventListener('popstate', event => {
-  if (toolStep(event.state)) return;
+  const popupOnly = toolStep(event.state);
+  const showing = Boolean(calcFrom);
+  const { page, draw } = onStep(event.state, showing, state);
+  if (page) {
+    showCalculator();
+    return;
+  }
+  if (showing) {
+    const { moved } = calcFrom;
+    hideCalculator();
+    // The entry gone back to is the page as it was; what is drawn has moved on since.
+    if (moved && !event.state?.[TOOL_MARK]) {
+      history.replaceState({ view: state.view, params: state.params }, '');
+      return;
+    }
+    if (!draw) return;
+  } else if (popupOnly) return;
   const view = event.state?.view ?? 'summary';
   // A step within a History pop-up, or out of it, leaves the page under it as it is.
   if (view === 'history' && state.view === 'history' && drillPopped()) return;
@@ -1594,6 +1714,8 @@ async function start() {
   }
   try {
     render();
+    // Reloaded while the calculator showed.
+    if (history.state?.[CALC_MARK]) showCalculator();
   } catch (error) {
     renderFailure(error);
   }

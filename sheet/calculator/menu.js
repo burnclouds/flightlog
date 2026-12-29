@@ -3,6 +3,18 @@
 // Set in history.state on the entry added when a tool is opened from the front.
 export const MARK = 'calculatorTool';
 
+// Set in history.state on the entry under which the app shows the calculator.
+export const PAGE = 'calculatorPage';
+
+// What a step in the history does in the app. `page`: the calculator is to be shown. `draw`: the page under it
+// is to be drawn from `entry`. `showing` is whether the calculator was up, `under` the {view, params} drawn.
+export function onStep(entry, showing, under) {
+  if (entry?.[PAGE]) return { page: true, draw: false };
+  const same = (entry?.view ?? 'summary') === under.view
+    && JSON.stringify(entry?.params ?? {}) === JSON.stringify(under.params ?? {});
+  return { page: false, draw: !(showing && same) };
+}
+
 // Not the id of the tool's section, which the browser would scroll to on a reload.
 export const hashFor = id => `#tool-${id}`;
 
