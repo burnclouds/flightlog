@@ -6,6 +6,7 @@
 import { PINS_ID, isBlank } from './model.js';
 import { isSample } from './sample.js';
 import { TOOLS } from '../calculator/tools/index.js';
+import { shownPins } from '../calculator/pins.js';
 
 // The record, or null where there is none that can be read.
 export const pinRecord = book => book?.deleted.find(mark => mark.id === PINS_ID && Array.isArray(mark.pins)) ?? null;
@@ -19,7 +20,7 @@ export const pinList = record => (record?.pins ?? []).filter(id => typeof id ===
 
 export const samePins = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);
 
-export const pinTitles = record => pinList(record)
+export const pinTitles = record => shownPins(pinList(record), TOOLS)
   .map(id => TOOLS.find(tool => tool.id === id)?.title ?? id).join(', ') || 'None';
 
 export const pinFields = (was, now) => [{ label: 'Pinned', before: pinTitles(was), after: pinTitles(now) }];

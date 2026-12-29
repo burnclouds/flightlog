@@ -1,10 +1,25 @@
 // The calculators pinned to the header: at most three. This is the working copy, kept on this device for this folder
 // of the app as {ids, updated}; the app brings it and the open logbook together (js/pinsync.js). No DOM.
 
+import { wholeOf } from './menu.js';
+
 export const MAX_PINS = 3;
 const NEVER = new Date(0).toISOString();
 
 // The app's folder is the one above this file's, so the app and the calculator page come to the same key.
+// Unpinning a tool made of parts leaves the old pins of its parts stored, with this to say they no longer count.
+const off = id => `${id}-off`;
+
+// Stored ids as the tools they mean now: an old pin of a part counts as one of the whole. Unknown ids stay.
+export function shownPins(ids, tools) {
+  const found = ids.flatMap(id => {
+    if (tools.some(tool => tool.parts && off(tool.id) === id)) return [];
+    const whole = wholeOf(id, tools);
+    return whole !== id && ids.includes(off(whole)) ? [] : [whole];
+  });
+  return [...new Set(found)];
+}
+
 export const pinsKey = (url = import.meta.url) => `flightlog:calculator:pins:${new URL('../', url).pathname}`;
 
 export function pinMemory(storage, tools, key = pinsKey()) {
@@ -39,7 +54,7 @@ export function pinMemory(storage, tools, key = pinsKey()) {
     return !held;
   }
 
-  const read = () => [...new Set(record()?.ids)].filter(known).slice(0, MAX_PINS);
+  const read = () => shownPins(record()?.ids ?? [], tools).filter(known).slice(0, MAX_PINS);
 
   // Pins or unpins. A full row is left as it is. Names this version does not know are kept for one that does.
   function toggle(id) {
@@ -50,7 +65,11 @@ export function pinMemory(storage, tools, key = pinsKey()) {
     const ids = before?.ids ?? [];
     // Later than the change before, even on a slow clock.
     const time = Math.max(Date.now(), before ? Date.parse(before.updated) + 1 : 0);
-    const kept = adopt({ ids: on ? ids.filter(x => x !== id) : [...ids, id], updated: new Date(time).toISOString() });
+    // An old pin of a part is never removed: unpinning the whole marks it as off.
+    const parts = ids.some(x => x !== id && wholeOf(x, tools) === id);
+    const rest = ids.filter(x => x !== id && x !== off(id));
+    const next = on ? [...rest, ...parts ? [off(id)] : []] : [...rest, id];
+    const kept = adopt({ ids: next, updated: new Date(time).toISOString() });
     return { refused: false, kept };
   }
 

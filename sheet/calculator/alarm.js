@@ -1,14 +1,14 @@
-// The stopwatch and countdown outside their pop-up: the figures in the header or on a pinned button, the alarm when a countdown
-// ends, and keeping the screen awake until then. The app and the calculator page share it.
+// The timers outside their pop-up: the figures on one button in the header, the pinned one if Timers is pinned,
+// the alarm when a countdown ends, and keeping the screen awake until then. The app and the calculator page share it.
 
-import { expiry, overdue, decide, ago, BEEPS, SERIES, ALARM_WARNING, places } from './math/alarm.js';
+import { expiry, overdue, decide, ago, BEEPS, SERIES, ALARM_WARNING, headerFace } from './math/alarm.js';
 import { clockText } from './math/timer.js';
 import { el } from '../js/ui/dom.js';
 
 // What has been told of on this device, so that a reload or another tab does not tell it again. Its name is
 // not under the calculator's, whose changes make other tabs read their figures again.
 const TOLD = 'flightlog:alarm';
-const TIMERS = [['stopwatch', 'up', 'Stopwatch'], ['countdown', 'down', 'Countdown']];
+const PARTS = ['flighttimer', 'stopwatch', 'countdown'];
 const VIBRATE = Array.from({ length: SERIES * 2 }, () => [300, 200]).flat();
 
 let context = null;
@@ -76,31 +76,43 @@ function ring(sounded) {
   };
 }
 
-// The words of a running or paused timer's button: its name, the figure and, if so, that it is paused.
-const words = name => [el('span', {}, name), el('span', { class: 'timer-figure' }), el('span', { hidden: true }, 'paused')];
+// The cells of a counting button: one for each timer, with its name, figure and, if so, that it has stopped.
+const cells = () => PARTS.map(id => el('span', { class: 'timer-part', 'data-part': id, hidden: true },
+  el('span', {}), el('span', { class: 'timer-figure' }), el('span', { hidden: true })));
 
-// Writes a timer's face into those words. Only what differs changes, so that nothing being typed is disturbed.
+// Writes the timers' faces into those cells. Only what differs changes, so that nothing being typed is disturbed.
 function fill(button, found) {
-  const [, figure, state] = button.children;
-  if (figure.textContent !== found.text) figure.textContent = found.text;
-  state.hidden = !found.paused;
-  button.classList.toggle('timer-over', found.over);
+  const write = (node, text) => {
+    if (node.textContent !== text) node.textContent = text;
+  };
+  for (const cell of button.querySelectorAll('[data-part]')) {
+    const part = found.parts.find(p => p.id === cell.dataset.part);
+    cell.hidden = !part;
+    if (!part) continue;
+    const [name, figure, state] = cell.children;
+    write(name, part.name);
+    write(figure, part.text);
+    write(state, part.word ?? 'paused');
+    state.hidden = !part.paused;
+    cell.classList.toggle('timer-over', part.over);
+  }
+  button.classList.toggle('timer-over', found.parts.some(p => p.over));
+  if (button.getAttribute('aria-label') !== found.label) button.setAttribute('aria-label', found.label);
 }
 
-// A pinned tool's button: the timer's count on it while there is one, else its plain name. The button itself
-// stays, and keeps the focus. While counting, its words are its accessible name, so that the figure is in it.
-function paintPin(button, name, found) {
+// The pinned Timers button: the timers' figures on it while there are any, else its plain name. The button
+// itself stays, and keeps the focus.
+function paintPin(button, found) {
   const counting = button.classList.contains('timer-chip');
   if (found) {
     if (!counting) {
-      button.replaceChildren(...words(name));
-      button.removeAttribute('aria-label');
+      button.replaceChildren(...cells());
       button.classList.add('timer-chip');
     }
     fill(button, found);
   } else if (counting) {
-    button.textContent = name;
-    button.setAttribute('aria-label', name);
+    button.textContent = 'Timers';
+    button.setAttribute('aria-label', 'Timers');
     button.classList.remove('timer-chip', 'timer-over');
   }
 }
@@ -132,44 +144,33 @@ export function createTimerWatch({ clock, open, pinned }) {
   };
   const visible = () => document.visibilityState === 'visible';
 
-  const current = now => places(Object.fromEntries(TIMERS.map(([id]) => [id, clock(id)])), pinned(), now);
+  const current = now => headerFace(Object.fromEntries(PARTS.map(id => [id, clock(id)])), now);
 
-  // The header's own buttons, for the timers with no pinned button.
-  function paintChips(node, at) {
-    let any = false;
-    for (const [id] of TIMERS) {
-      const button = node.querySelector(`[data-action="show-${id}"]`);
-      const found = at[id].chip;
-      button.hidden = !found;
-      if (!found) continue;
-      any = true;
-      fill(button, found);
-    }
-    node.hidden = !any;
+  // The header's own button, for when Timers is not pinned: never both.
+  function paintChips(node, found) {
+    const shown = pinned().includes('timers') ? null : found;
+    node.firstElementChild.hidden = !shown;
+    node.hidden = !shown;
+    if (shown) fill(node.firstElementChild, shown);
   }
 
-  // The pinned buttons under `root`, which may be one not yet on the page.
-  function paintPins(root, at = current(Date.now())) {
-    for (const [id, , name] of TIMERS) {
-      for (const button of root.querySelectorAll(`[data-pin="${id}"], [data-pinned="${id}"]`)) {
-        paintPin(button, name, at[id].pin);
-      }
-    }
+  // The pinned button under `root`, which may be one not yet on the page.
+  function paintPins(root, found = current(Date.now())) {
+    for (const button of root.querySelectorAll('[data-pin="timers"], [data-pinned="timers"]')) paintPin(button, found);
   }
 
   // Every timer button on the page, at once: after a change of pins too.
   function paint(now = Date.now()) {
-    const at = current(now);
-    for (const node of document.querySelectorAll('[data-timers]')) paintChips(node, at);
-    paintPins(document, at);
+    const found = current(now);
+    for (const node of document.querySelectorAll('[data-timers]')) paintChips(node, found);
+    paintPins(document, found);
   }
 
   function chips() {
-    const node = el('div', { class: 'timer-chips', 'data-timers': true, hidden: true }, TIMERS.map(([id, , name]) => (
-      el('button', {
-        type: 'button', class: 'button timer-chip', 'data-action': `show-${id}`, 'aria-haspopup': 'dialog',
-        hidden: true, onclick: () => open(id),
-      }, words(name)))));
+    const node = el('div', { class: 'timer-chips', 'data-timers': true, hidden: true }, el('button', {
+      type: 'button', class: 'button timer-chip', 'data-action': 'show-timers', 'aria-haspopup': 'dialog',
+      hidden: true, onclick: () => open('timers'),
+    }, cells()));
     paintChips(node, current(Date.now()));
     return node;
   }

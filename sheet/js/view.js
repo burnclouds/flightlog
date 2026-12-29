@@ -404,6 +404,14 @@ export function describeChanges(result, before, incoming) {
   };
 }
 
+// Whether all that a save has to tell is what the file added, which needs no card. `rest` is every other part of the
+// message. An entry deleted here that the file put back counts as added, but is told.
+export function onlyAdditions(result, before, rest) {
+  return result.added > 0 && !result.replaced.length && !result.removed
+    && !before.deleted.some(({ id }) => findRecord(result.book, id))
+    && ![rest].flat(Infinity).some(Boolean);
+}
+
 // The pairs of flights that may be one, and were not both in `before`, one line each. Two that do not read
 // alike are both named, so that the pilot can find either.
 export function newDuplicates(before, after) {

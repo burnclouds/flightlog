@@ -2,7 +2,7 @@
 // data is never requested through it, and no other request is answered or stored.
 // Change VERSION whenever a listed file changes; tests/sw.test.js says what to set it to.
 
-const VERSION = '771a5614b0df';
+const VERSION = '6bab64da1366';
 const LIST = 'data/airports.json';
 // The Google Drive settings, typed by hand on the server, so they are no part of a version.
 const SETTINGS = 'drive-config.json';
@@ -30,10 +30,12 @@ const FILES = [
   'calculator/aircraft.js',
   'calculator/alarm.js',
   'calculator/front.js',
+  'calculator/flighttimer.js',
   'calculator/state.js',
   'calculator/math/air.js',
   'calculator/math/alarm.js',
   'calculator/math/convert.js',
+  'calculator/math/flight.js',
   'calculator/math/fuel.js',
   'calculator/math/nav.js',
   'calculator/math/timer.js',
@@ -121,6 +123,7 @@ const FILES = [
   'js/services.js',
   'js/store.js',
   'js/tablefilter.js',
+  'js/timerfill.js',
   'js/trends.js',
   'js/undo.js',
   'js/update.js',

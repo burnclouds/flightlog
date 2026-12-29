@@ -194,10 +194,14 @@ export function changedSince(original, book) {
   return !!now && now.updated !== original.updated;
 }
 
-export const duplicatesOf = (flight, book) => (
-  possibleDuplicates([flight, ...book.flights.filter(f => f.id !== flight.id)], book.airports)
-    .filter(pair => pair.includes(flight.id))
-);
+export function duplicatesOf(flight, book) {
+  const others = book.flights.filter(f => f.id !== flight.id);
+  const pairs = possibleDuplicates([flight, ...others], book.airports).filter(pair => pair.includes(flight.id));
+  // The same date and the same Time out, off, on or in too, whatever else differs: no time happens to two flights.
+  const timed = others.filter(f => f.date === flight.date && !pairs.some(pair => pair.includes(f.id))
+    && ['timeOut', 'timeOff', 'timeOn', 'timeIn'].some(key => flight[key] && f[key] === flight[key]));
+  return [...pairs, ...timed.map(f => [flight.id, f.id])];
+}
 
 // New aircraft, airports and people. The IDs are the importer's, so both name a thing alike.
 // Each returns {record} without a change time, or {problem}.

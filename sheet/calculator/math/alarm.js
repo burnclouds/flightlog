@@ -1,6 +1,7 @@
 // What is told when a countdown ends, and what the header shows of a clock. All times in milliseconds.
 
 import { elapsed, remaining, clockText } from './timer.js';
+import { flightFace } from './flight.js';
 
 // A countdown found this soon after its end still sounds; later than this it is only said.
 export const FRESH = 60000;
@@ -52,14 +53,17 @@ export function face(kind, clock, now) {
   return { text: clockText(seconds), paused: clock.since === null, over: kind === 'down' && seconds <= 0 };
 }
 
-// Where each timer is counted: on its pinned button if the tool is pinned, else on a button of its own.
-// `clocks` is {stopwatch, countdown}; `pinned` the pinned tools' ids.
-export function places(clocks, pinned, now) {
-  const one = (id, kind) => {
-    const found = face(kind, clocks[id], now);
-    return pinned.includes(id) ? { pin: found, chip: null } : { pin: null, chip: found };
-  };
-  return { stopwatch: one('stopwatch', 'up'), countdown: one('countdown', 'down') };
+// The one header button: {parts, label} for every timer with something to show, or null. `clocks` is
+// {flighttimer, stopwatch, countdown}. Each part is a face with its id and a short name; `label` says it all.
+export function headerFace(clocks, now) {
+  const parts = [
+    ['flighttimer', 'Flight', flightFace(clocks.flighttimer ?? {}, now)],
+    ['stopwatch', 'Stopwatch', face('up', clocks.stopwatch, now)],
+    ['countdown', 'Countdown', face('down', clocks.countdown, now)],
+  ].filter(([, , found]) => found).map(([id, name, found]) => ({ id, name, ...found }));
+  if (!parts.length) return null;
+  const word = part => (part.paused ? ` ${part.word ?? 'paused'}` : part.over ? ' past zero' : '');
+  return { parts, label: `Timers: ${parts.map(part => `${part.name} ${part.text}${word(part)}`).join(', ')}` };
 }
 
 // Said wherever a countdown is set or goes off (owner's words).

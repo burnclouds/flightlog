@@ -25,6 +25,7 @@ export function createFront({ pins, popup, open, paintTimers, update = null }) {
     type: 'button', class: 'button', id: 'clear-all',
     onclick: () => {
       const kept = popup().clearAll();
+      if (kept === null) return;
       cleared.textContent = `Every tool is cleared.${kept ? ' Saved aircraft are kept.' : ''}`;
       cleared.hidden = false;
     },

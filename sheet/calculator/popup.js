@@ -12,6 +12,8 @@ import { createAircraft, planeFrom, fillFrom, loadedWords } from './aircraft.js'
 import { start, stop, advance, elapsed, remaining, clockText, readClock } from './math/timer.js';
 import { ALARM_WARNING } from './math/alarm.js';
 import { unlockAudio } from './alarm.js';
+import { createFlightFace, rememberTaxi } from './flighttimer.js';
+import { readStamps, savedAll } from './math/flight.js';
 import { listLoader } from '../js/airports.js';
 import { el } from '../js/ui/dom.js';
 
@@ -19,8 +21,8 @@ import { el } from '../js/ui/dom.js';
 const BASE = new URL('../', import.meta.url);
 
 // `pins` is the pinned tools' memory. `go(id)` switches tool; `onShow` is called as one is shown, `onClose`
-// with the tool that was up, `onPins` after a pin changes.
-export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {}, onPins = () => {} }) {
+// with the tool that was up, `onPins` after a pin changes. `onLog` puts the flight timer's times on a new flight.
+export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {}, onPins = () => {}, onLog = null }) {
   const state = createState(TOOLS, () => window.localStorage);
   const aircraft = createAircraft(() => window.localStorage);
   const unkept = () => el('p', { class: 'warning', role: 'status', 'data-notice': 'unkept', hidden: true },
@@ -215,7 +217,14 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
   const switches = {};
   const listed = {};
 
-  const forms = TOOLS.map(tool => {
+  // A tool's parts come before it, so that their sections are there for it to hold.
+  const forms = [];
+  for (const whole of TOOLS) {
+    for (const part of whole.parts ?? []) forms.push(build(part, whole));
+    forms.push(build(whole));
+  }
+
+  function build(tool, whole = null) {
     const boxes = tool.fields.map(field => {
       const input = control(tool, field);
       const label = el('span', {}, field.label);
@@ -227,23 +236,28 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
     });
     const problems = el('div', {});
     const lines = el('dl', { class: 'facts' });
-    const timer = tool.timer ? face(tool) : null;
+    const timer = !tool.timer ? null : tool.timer !== 'flight' ? face(tool)
+      : createFlightFace({ state, takeUp: () => state.reload(), update, onLog, app: BASE.pathname });
     const rows = tool.rows ? rowSet(tool, boxes) : null;
     const saved = tool.id === 'balance' ? hangar(tool) : null;
     // Above the boxes, so that a phone shows them while typing. A running clock is kept out of what is read
     // aloud as it changes.
     const results = el('div', { class: 'calc-results', 'aria-live': timer ? null : 'polite' },
-      timer ? [timer.node, el('div', { 'aria-live': 'polite' }, timer.said, problems, lines)] : [problems, lines]);
+      timer ? [timer.node, el('div', { 'aria-live': 'polite' }, timer.said ?? null, problems, lines)] : [problems, lines]);
     const grid = wanted => el('div', { class: 'fields' }, boxes.filter(wanted).map(box => box.node));
-    const section = el('section', { id: tool.id, hidden: true, 'aria-label': tool.title },
+    const section = el('section', {
+      id: tool.id, hidden: !whole, 'aria-label': tool.title, class: whole && 'timer-section',
+    },
+      whole && el('h3', {}, tool.title),
       results,
+      (tool.parts ?? []).map(part => forms.find(form => form.tool === part).section),
       grid(box => !box.field.row && !box.field.foot),
       rows?.node,
       boxes.some(box => box.field.foot) && grid(box => box.field.foot),
       tool.note && el('p', { class: 'note' }, tool.note),
       saved?.node,
-      // At the foot, well away from Close.
-      el('button', {
+      // At the foot, well away from Close. The flight timer has its Reset, which asks first.
+      !tool.parts && tool.timer !== 'flight' && el('button', {
         type: 'button', class: 'button calc-clear', 'data-action': `clear-${tool.id}`,
         onclick: () => {
           state.clear(tool.id);
@@ -251,9 +265,9 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
           update();
         },
       }, `Clear ${tool.title.toLowerCase()}`));
-    body.append(section);
-    return { tool, section, results, boxes, problems, lines, timer, rows, saved };
-  });
+    if (!whole) body.append(section);
+    return { tool, section, results, boxes, problems, lines, timer, rows, saved, whole };
+  }
 
   // What the page has seen of each running clock, counted by the page itself as well as by the device clock.
   const seen = {};
@@ -312,6 +326,10 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
     const now = Date.now();
     for (const { tool, timer } of forms) {
       if (!timer) continue;
+      if (tool.timer === 'flight') {
+        timer.paint();
+        continue;
+      }
       const clock = running(tool.id);
       const going = Boolean(clock) && clock.since !== null;
       const down = tool.timer === 'down';
@@ -396,14 +414,14 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
   // The part of the pop-up that scrolls: all of it on a screen too short to hold the top still.
   const scroller = () => (getComputedStyle(body).overflowY === 'visible' ? popup : body);
   // Undefined while All tools is up.
-  const current = () => forms.find(form => !form.section.hidden);
+  const current = () => forms.find(form => !form.whole && !form.section.hidden);
 
   function showList(on) {
     list.hidden = !on;
     allTools.setAttribute('aria-expanded', String(on));
     const tool = TOOLS.find(t => t.id === shown);
     title.textContent = on ? 'All tools' : tool.title;
-    for (const form of forms) form.section.hidden = on || form.tool !== tool;
+    for (const form of forms) if (!form.whole) form.section.hidden = on || form.tool !== tool;
     star.hidden = on;
     say('');
     paintStar();
@@ -585,7 +603,7 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
   });
   window.addEventListener('pagehide', saveClocks);
   function saveClocks() {
-    for (const { tool } of forms) if (tool.timer) running(tool.id, true);
+    for (const { tool } of forms) if (tool.timer && tool.timer !== 'flight') running(tool.id, true);
   }
 
   // What another tab stores is taken up, so that this one does not write old figures back over it.
@@ -610,13 +628,29 @@ export function createToolPopup({ pins, go, onShow = () => {}, onClose = () => {
     takeUp,
     takeAirports,
     close: () => popup.close(),
-    // A timer's clock as it stands, for the header and the alarm.
-    clock: id => running(id),
+    // A timer's clock as it stands, for the header and the alarm; the flight timer's is its times.
+    clock: id => (id === 'flighttimer' ? readStamps(state.held(id)) : running(id)),
+    // Clears the flight timer once the flight it was logged on is saved: only if its times are still those
+    // logged, and the flight holds them all. Says 'cleared' or 'kept', or null if it holds nothing.
+    logged(stamps, flight) {
+      state.reload();
+      if (state.held('flighttimer') === null) return null;
+      if (state.held('flighttimer') !== stamps || !savedAll(readStamps(stamps), flight)) return 'kept';
+      rememberTaxi(readStamps(stamps));
+      state.hold('flighttimer', null);
+      update();
+      return 'cleared';
+    },
     get open() {
       return popup.open;
     },
-    // Every tool emptied; the number of saved aircraft, which are kept.
+    // Every tool emptied; the number of saved aircraft, which are kept. Null if the pilot would not lose the
+    // flight timer's times.
     clearAll() {
+      state.reload();
+      if (state.held('flighttimer') !== null
+        && !window.confirm('Clear all also clears the flight timer’s times. Clear every tool?')) return null;
+      rememberTaxi(readStamps(state.held('flighttimer')));
       state.clearAll();
       update();
       return aircraft.names().length;

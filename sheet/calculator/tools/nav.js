@@ -52,7 +52,9 @@ export const NAV_TOOLS = [{
     const found = problems.length ? null : descent(input);
     if (found?.error) problems.push(found.error);
     return result(problems, () => [
-      [found.climb ? 'To gain' : 'To lose', `${grouped(found.feet)} ft, to ${grouped(to)} ft`],
+      [found.climb ? 'To gain' : 'To lose', `${grouped(found.feet)} ft`],
+      // The pattern altitude is worked out here; a typed target is already in its own box.
+      ...(toPattern(values) ? [['Level off at', `${grouped(to)} ft`]] : []),
       forRate(values)
         ? [found.climb ? 'Climb rate' : 'Descent rate', feetPerMinute(found.rate)]
         : [found.climb ? 'Start up' : 'Start down', `${miles(found.distance)} NM before the target`],

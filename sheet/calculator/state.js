@@ -1,7 +1,7 @@
 // What has been typed into each tool, what each box therefore shows, and keeping it on this device.
 // Only typed text and the choices made with Use are stored; a value offered from another tool is worked out
 // afresh every time, so clearing its source clears it everywhere. A tool that works out a value for others has
-// `provides` and `gives`.
+// `provides` and `gives`. A tool made of `parts` keeps what each part is given under the part's own id.
 //
 // Fields with the same `share` are one value. A wind or a variation is offered, owned and typed over whole, so
 // that numbers from two of them are never combined. In a pair where one box comes `after` another (the outside
@@ -87,7 +87,9 @@ function words(field, values) {
   return unit ? `${shown} ${unit}` : shown;
 }
 
-export function createState(tools, storage) {
+export function createState(listed, storage) {
+  // A tool made of parts keeps nothing itself: each part keeps what is its own.
+  const tools = listed.flatMap(t => [t, ...t.parts ?? []]);
   let entries = {};
   let seq = 0;
   // Whether what is on the page is also in storage.

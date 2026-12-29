@@ -1,4 +1,5 @@
-// The stopwatch and the countdown. The page draws their faces and buttons (timer: 'up' or 'down').
+// The Timers tool: the flight timer, the stopwatch and the countdown, each a part of it with its own section,
+// stored under its own id. The page draws their faces and buttons (timer: 'flight', 'up' or 'down').
 
 import { result } from './common.js';
 
@@ -45,4 +46,25 @@ const countdown = {
   },
 };
 
-export const TIMER_TOOLS = [stopwatch, countdown];
+const flighttimer = {
+  id: 'flighttimer',
+  group: GROUP,
+  short: 'Flight timer',
+  title: 'Flight timer',
+  timer: 'flight',
+  note: `${NOTE} Times are whole minutes, shown in the zone chosen on the flight form.`,
+  fields: [],
+  compute: () => ({ lines: [], problems: [] }),
+};
+
+const timers = {
+  id: 'timers',
+  group: GROUP,
+  short: 'Timers',
+  title: 'Timers',
+  parts: [flighttimer, stopwatch, countdown],
+  fields: [],
+  compute: () => ({ lines: [], problems: [] }),
+};
+
+export const TIMER_TOOLS = [timers];

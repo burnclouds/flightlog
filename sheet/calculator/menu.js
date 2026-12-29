@@ -18,13 +18,20 @@ export function onStep(entry, showing, under) {
 // Not the id of the tool's section, which the browser would scroll to on a reload.
 export const hashFor = id => `#tool-${id}`;
 
-export const toolFor = (hash, tools) => tools.find(tool => hashFor(tool.id) === hash) ?? null;
+// The id of the tool that `id` is now part of, or `id`: links and rows kept from before name the parts.
+export const wholeOf = (id, tools) => tools.find(tool => tool.parts?.some(part => part.id === id))?.id ?? id;
+
+export const toolFor = (hash, tools) => {
+  if (!hash.startsWith('#tool-')) return null;
+  const id = wholeOf(hash.slice('#tool-'.length), tools);
+  return tools.find(tool => tool.id === id) ?? null;
+};
 
 // The tools kept a button in the pop-up: `row` holds their places, `order` when they were used, latest first.
 // A tool not in the row takes the place of the one used longest ago, so that the others do not move.
 export function used(recent, id, tools, count = 3) {
   const known = list => (Array.isArray(list)
-    ? [...new Set(list)].filter(x => tools.some(tool => tool.id === x)) : []);
+    ? [...new Set(list.map(x => wholeOf(x, tools)))].filter(x => tools.some(tool => tool.id === x)) : []);
   let row = known(recent?.row).slice(0, count);
   const before = known(recent?.order).filter(x => row.includes(x));
   const order = [id, ...before.filter(x => x !== id), ...row.filter(x => x !== id && !before.includes(x))];

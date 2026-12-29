@@ -19,7 +19,7 @@ import {
   openFromDrive, saveToDrive, saveFirstToDrive, saveAsOnDrive, saveCopyToDrive, driveName, nameTaken, pendingName,
   freeName, driveMemory,
 } from './drivebook.js';
-import { describeChanges, droppedLines, strippedLines, newDuplicates, saveStatus, addNotice, dateText } from './view.js';
+import { describeChanges, droppedLines, strippedLines, newDuplicates, saveStatus, addNotice, dateText, onlyAdditions } from './view.js';
 import * as summary from './ui/summary.js';
 import * as form8710 from './ui/form8710.js';
 import * as entry from './ui/entry.js';
@@ -595,17 +595,16 @@ function writeFile() {
     persist();
     state.notices = state.notices.filter(n => ![NOT_SAVED, OPEN_FIRST].includes(n.title));
     if (!failure && !countsDrive()) flashSaved();
-    const body = () => [
-      failure,
-      notInDrive(),
-      (result.added || result.replaced.length || result.removed) > 0
-        && el('p', {}, `The file also held changes: ${counts(result)}`),
-      duplicateList(duplicates),
-      over,
-      changeReport(changes, SAVE_SIDES),
-    ];
+    const held = () => (result.added || result.replaced.length || result.removed) > 0
+      && el('p', {}, `The file also held changes: ${counts(result)}`);
+    const rest = () => [failure, notInDrive(), duplicateList(duplicates), over, changeReport(changes, SAVE_SIDES)];
+    const body = () => {
+      const [first, second, ...others] = rest();
+      return [first, second, held(), ...others];
+    };
     // A card only for what the pilot must know: the button and the header say that it saved.
-    if (anything(body())) {
+    if (onlyAdditions(result, before, rest())) announce(`Saved to ${handle.name}. ${result.added} added from the file.`);
+    else if (anything(body())) {
       notify(failure || over.length || changes.conflicts.length || changes.stripped.length || changes.dropped.length
         || changes.matches.length || duplicates.length ? 'warning' : 'info', `Saved to ${handle.name}`, body);
     } else announce(`Saved to ${handle.name}.`);
@@ -751,6 +750,8 @@ async function savedToDrive(before, result, startedWith, saveAs = null) {
   const warn = failure || moved || result.unreadable?.length || result.oldGone || over.length || result.unmerged.length || result.unchecked || changes.conflicts.length || changes.stripped.length
     || changes.dropped.length || changes.matches.length
     || result.doubled || result.unsearched || duplicates.length;
+  const held = (result.added || result.replaced.length || result.removed) > 0
+    && el('p', {}, `${old ? old.name : 'The file'} also held changes: ${counts(result)}`);
   const body = [
     saveAs && switched && el('p', {}, `Quick Save and Open now use ${result.file.name}.`
       + (old ? ` ${old.name} stays in Drive unchanged, and other devices keep using it until they choose the new one.` : '')),
@@ -783,8 +784,7 @@ async function savedToDrive(before, result, startedWith, saveAs = null) {
       + 'file for this logbook at the same moment. If one may have, look in Google Drive for a second logbook.json.'),
     failure,
     result.found && el('p', {}, 'This logbook was already in Google Drive, so it was saved into that file.'),
-    (result.added || result.replaced.length || result.removed) > 0
-      && el('p', {}, `${old ? old.name : 'The file'} also held changes: ${counts(result)}`),
+    held,
     !result.pinned && el('p', { class: 'note' },
       'Google was not told to keep this version for good. That is tried again at the next save.'),
     duplicateList(duplicates),
@@ -794,8 +794,10 @@ async function savedToDrive(before, result, startedWith, saveAs = null) {
   // As above. A file newly made, or one Quick Save did not use before, is said too.
   const newTarget = startedWith !== result.file.id;
   const title = `Saved to ${result.file.name} in Google Drive`;
-  if (newTarget && !anything(body)) body.push(el('p', {}, `Quick Save and Open now use ${result.file.name}.`));
-  if (anything(body)) notify(warn ? 'warning' : 'info', title, body);
+  const rest = body.filter(part => part !== held);
+  if (newTarget && !anything(rest)) body.push(el('p', {}, `Quick Save and Open now use ${result.file.name}.`));
+  if (!newTarget && onlyAdditions(result, before, rest)) announce(`${title}. ${result.added} added from the file.`);
+  else if (anything(body)) notify(warn ? 'warning' : 'info', title, body);
   else announce(`${title}.`);
 }
 
@@ -1302,9 +1304,43 @@ const pinButtons = () => pins.read().map(id => {
 function toolPopup() {
   calculator ??= createToolPopup({
     pins, go: other => calculator.show(other), onClose: toolClosed, onPins: redrawPins,
-    onShow: () => front?.forgetCleared(),
+    onShow: () => front?.forgetCleared(), onLog: logFlight,
   });
   return calculator;
+}
+
+const nextPop = () => new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+
+// The flight timer's times, onto a new flight. Gives back why not, to be said in the pop-up.
+async function logFlight(log) {
+  if (!state.book || state.failure) return 'Open or start a logbook first, then press Log this flight again.';
+  // The pop-up and the calculator are left first, each by its step back in the history.
+  if (calculator.open) {
+    const stepped = history.state?.[TOOL_MARK] ? nextPop() : null;
+    calculator.close();
+    await stepped;
+  }
+  if (calcFrom) {
+    const stepped = nextPop();
+    leaveCalculator();
+    await stepped;
+  }
+  // An untouched form is made again, from what may have been stored by another tab.
+  if (!entry.isTyping('new')) entry.discardDraft('new');
+  if (state.view !== 'entry' || state.params.id) go('entry', { back: { view: state.view, params: state.params } });
+  else render();
+  await entry.fillNew(log);
+}
+
+function timerSaved(stamps, flight) {
+  const found = toolPopup().logged(stamps, flight);
+  if (found === 'cleared') {
+    watch.paint();
+    notify('info', 'Flight timer cleared', el('p', {}, 'Its times are on the flight you saved.'));
+  } else if (found === 'kept') {
+    notify('warning', 'Flight timer kept', el('p', {}, 'The flight you saved does not hold all its times, or they have '
+      + 'changed or are still running. Press Reset on the flight timer when you have finished with them.'));
+  }
 }
 
 function openTool(id) {
@@ -1659,6 +1695,7 @@ const context = () => ({
   book: state.book, today: state.today, commit, go, goBack, flightSaved, flightChanged, refresh, notify, refreshView: render,
   messages: () => [...state.notices],
   reload,
+  timerSaved,
 });
 
 // Stays on every page while the sample is what is loaded, however it came to be.

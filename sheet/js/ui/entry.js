@@ -22,8 +22,9 @@ import {
 import { customValues, readCustom } from '../customform.js';
 import { typedText } from '../labels.js';
 import { TABLES, approachCount, undetailed, approachCounter, readTable, writeRows, restoreRows, movedOn } from '../rows.js';
-import { ZONES, knownZone, zoneName, readZone, writeZone } from '../zones.js';
+import { ZONES, knownZone, zoneName, readZone, writeZone, toZone } from '../zones.js';
 import { writeDraft, readDraft, clearDraft, holdsDraft } from '../draft.js';
+import { boxes, filledAfter, toClear, exactMoments } from '../timerfill.js';
 import { rowTable } from './rowtable.js';
 import { searchBox, aircraftBox, afterPress } from './searchbox.js';
 
@@ -59,6 +60,10 @@ export const isTyping = id => drafts.get(id)?.dirty() === true;
 
 export const discardDraft = id => drafts.delete(id);
 export const discardAll = () => drafts.clear();
+
+// Puts the flight timer's {date, moments, total, stamps} on the new flight already drawn, asking first if
+// one is half typed.
+export const fillNew = log => drafts.get(NEW)?.fillTimer(log);
 
 const hoursInput = key => textInput(key, { inputmode: 'decimal' });
 
@@ -334,6 +339,10 @@ function build(ctx, id, original) {
   let heldTracking = initial.tracking;
   // Solo is worked out, so it has no box either. A typed one goes through as it is.
   let heldSolo = initial.solo;
+  // The flight timer's times this flight was filled from, so that saving it can clear the timer.
+  let timer = '';
+  // What of the form is the timer's, until the pilot types in it. See timerfill.js.
+  let filled = {};
   const holdingBox = el('input', { type: 'checkbox', name: 'holding' });
   const showHolding = () => { holdingBox.checked = holdingTicked(holdingValue); };
   // On `click`, which the form hears too, after this and before `change`.
@@ -607,8 +616,12 @@ function build(ctx, id, original) {
     holding: holdingValue,
     tracking: heldTracking,
     solo: heldSolo,
+    timer,
+    timerFilled: Object.keys(filled).length ? JSON.stringify(filled) : '',
     ...Object.fromEntries(Object.entries(tables).map(([key, table]) => [key, writeRows(table.read(), TABLES[key])])),
     ...stillExact(exact, original, exactFor, datedNow()),
+    // The timer's moments hold whatever the flight date and airport become.
+    ...exactMoments(Object.fromEntries(Object.entries(controls).map(([key, node]) => [key, node.value])), filled, zone),
   });
   // With the airports added in this form, which date a time as well.
   const bookNow = () => ({ ...draft.ctx.book, airports: known('airports') });
@@ -776,13 +789,13 @@ function build(ctx, id, original) {
         if (!go) return;
       }
 
-      const matters = isNew || ['date', 'aircraftId', 'from', 'to', 'total'].some(key => key in form.patch);
+      const matters = isNew || ['date', 'aircraftId', 'from', 'to', 'total', 'timeOut', 'timeOff', 'timeOn', 'timeIn'].some(key => key in form.patch);
       if (matters && duplicatesOf(flight, draft.ctx.book).length) {
         const go = await dialog({
           title: 'Possible duplicate',
           body: el('p', {}, `A flight on ${dateText(flight.date)} from ${flight.from} to ${flight.to} may be `
             + 'in the logbook already: another one has the same date, aircraft and airports and about the same time, '
-            + 'or came from the same imported entry.'),
+            + 'or has the same date with an identical time out, off, on or in, or came from the same imported entry.'),
           actions: [['Cancel', null], ['Save anyway', true, 'button primary']],
         });
         if (!go) return;
@@ -839,6 +852,7 @@ function build(ctx, id, original) {
           `Not stored: ${fields.map(([key, value]) => typedText(key, value)).join('; ')}.`))]);
       }
       draft.ctx.flightSaved(flight, draft.back, changed, { seen, warnings });
+      if (values.timer) draft.ctx.timerSaved?.(values.timer, flight);
     } finally {
       saving = false;
       save.disabled = false;
@@ -934,6 +948,61 @@ function build(ctx, id, original) {
       el('button', { type: 'button', class: 'button', 'data-action': 'cancel-flight', onclick: cancel }, 'Cancel'),
       save)));
 
+  // As typing would: the date, the total, and each time with its date, in the zone this form shows.
+  draft.fillTimer = async log => {
+    const node = key => controls[key];
+    const values = Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
+    const wanted = Object.entries({ date: log.date, ...log.total ? { total: log.total } : {}, ...log.moments })
+      .flatMap(([key, value]) => boxes(key, value, zone));
+    // What it filled before and no longer has, such as a time since removed from it.
+    const gone = toClear(values, filled, log, zone)
+      .flatMap(key => (key === 'total' ? [[key, '']] : [[key, ''], [`${key}Date`, '']]));
+    const differing = [...wanted, ...gone].filter(([key, value]) => node(key).value !== value);
+    if (differing.length && draft.dirty()) {
+      const name = key => {
+        const time = key.replace(/Date$/, '');
+        if (key === 'date') return 'Date';
+        if (key === 'total') return 'Total hours';
+        return `${time === key ? '' : 'Date of '}${timeLabel(time, zone)}`;
+      };
+      const listed = list => {
+        const found = list.filter(([key]) => node(key).value !== '')
+          .map(([key]) => `${name(key)}: ${node(key).type === 'date' ? dateText(node(key).value) : node(key).value}`);
+        // PIC that follows the total goes where it goes.
+        if (list.some(([key]) => key === 'total') && !changedByHand.has('pic') && pic.value !== '') {
+          found.push(`PIC hours: ${pic.value}`);
+        }
+        return found.join('; ');
+      };
+      const replaced = listed(differing.filter(([, value]) => value !== ''));
+      const cleared = listed(differing.filter(([, value]) => value === ''));
+      const yes = await dialog({
+        title: 'Put the flight timer’s times in this flight?',
+        body: [el('p', {}, 'A new flight is already half typed. The rest of it stays as it is.'),
+          replaced && el('p', {}, `These would be replaced: ${replaced}.`),
+          cleared && el('p', {}, `These would be cleared, as the timer filled them and no longer has them: ${cleared}.`)],
+        actions: [['Leave it as it is', null], ['Put the times in it', true, 'button primary']],
+      });
+      if (!yes) return;
+    }
+    filled = filledAfter(values, filled, log, zone);
+    for (const [key, value] of [...wanted, ...gone]) {
+      node(key).value = value;
+      changedByHand.add(key);
+      delete exact[`${key}At`];
+    }
+    followTotal();
+    timer = log.stamps;
+    openGroups(read());
+    keep();
+  };
+
+  for (const [key, control] of Object.entries(controls)) {
+    control.addEventListener('input', () => {
+      delete filled[key.replace(/Date$/, '')];
+    });
+  }
+
   // As the controls hold it, so that only the pilot's own changes count. Read once the form is built:
   // several controls are made along with it.
   const start = read();
@@ -957,6 +1026,8 @@ function build(ctx, id, original) {
     holdingValue = restored.values.holding ?? '';
     heldTracking = restored.values.tracking ?? '';
     heldSolo = restored.values.solo ?? heldSolo;
+    timer = restored.values.timer ?? '';
+    filled = restored.values.timerFilled ? JSON.parse(restored.values.timerFilled) : {};
     for (const key of Object.keys(chosen)) chosen[key] = [...restored.values[key] ?? []];
     for (const draw of draws) draw();
     showSafety();
