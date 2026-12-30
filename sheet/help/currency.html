@@ -47,7 +47,7 @@
 <li><strong>Holding</strong> counts only on a flight whose <strong>Holding done</strong> box you ticked. It is never ticked for you: not by approaches, and not by a number of holds. A flight with holding never recorded counts none, so records made before this may now show Expired or IPC needed until the box is ticked, or an IPC date or a confirmed date is entered. <strong>Course tracking</strong> is counted on any flight with an approach, a ticked holding or a number of holds. Stored tracking answers are not used. See <a href="forms.html#holding-and-course-tracking">Holding and course tracking</a>.</li>
 <li>Approaches are counted from the flights&#x27; approach counts.</li>
 <li><strong>Simulator</strong> (SIM) approaches, holding and tracking count (14 CFR 61.57(c)(2)). The logbook does not record whether the device is approved. Where the answer depends on simulator sessions, the item says that each device must be an FAA-approved FFS, FTD or ATD for the airplane category. Check that yourself. See <a href="#simulators-and-currency">Simulators and currency</a>.</li>
-<li><strong>Date I was last legally instrument current</strong> in the profile counts as a day you were current. It ends a lapse before that date, so that the history before it is not read as a lapse.</li>
+<li><strong>Date I was last legally instrument current</strong> is no longer typed in the profile. It is worked out from the log and shown read-only on the <a href="summary.html">Summary</a>, after <strong>Last IPC</strong>: <strong>Current through</strong> a date, or a plain date. Either way it is the last day of instrument currency. With a lapse of more than 6 calendar months not cleared by an IPC, it is the day the lapse started from, even if later approaches add up to 6. Where it depends on simulator sessions, the Summary says each device must be an FAA-approved FFS, FTD or ATD. A date typed earlier is kept in the file but no longer counts; the Summary says so when one exists.</li>
 </ul>
 <h3 id="status-words">Status words</h3>
 <ul>
@@ -73,7 +73,7 @@
 <h2 id="simulators-and-currency">Simulators and currency</h2>
 <p>A simulator can count toward some currency, but not all of it. The rules are in 14 CFR 61.57.</p>
 <ul>
-<li><strong>Instrument:</strong> approaches, holding and course tracking done in a full flight simulator (FFS), flight training device (FTD) or aviation training device (ATD) for the right category of airplane count toward instrument currency, and the logbook counts them. So an ATD can keep you instrument current.</li>
+<li><strong>Instrument:</strong> approaches, holding and course tracking done in a full flight simulator (FFS), flight training device (FTD) or aviation training device (ATD) for the right category of airplane count toward instrument currency, and the logbook counts them. So an ATD can keep you instrument current. Where the calculated instrument date on the Summary depends on these sessions, the Summary says each device must be an FAA-approved FFS, FTD or ATD for the airplane category.</li>
 <li><strong>Passengers (day takeoffs and landings):</strong> only an FFS or FTD approved for landings, used in an approved course at a Part 142 training center, counts. An ATD does not count.</li>
 <li><strong>Night:</strong> only an FFS approved for takeoffs and landings, with its visual system set to the night period, used in an approved Part 142 course, counts. An ATD does not count.</li>
 </ul>

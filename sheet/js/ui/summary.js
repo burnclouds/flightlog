@@ -8,13 +8,13 @@ import { matchAirports } from '../search.js';
 import { findAirport } from '../model.js';
 import {
   STATUS, FIGURE_GROUPS, figures, shownFigure, leftOutWarning, untilText, dateText, formatList, parseList, applyEdits, soloNote,
-  untypedSoloNote,
+  untypedSoloNote, lastCurrentFact,
 } from '../view.js';
 
 const LISTS = [['certificates', 'Certificates'], ['ratings', 'Ratings'], ['endorsements', 'Endorsements']];
 const DATES = [
   ['birthDate', 'Birth date'], ['medicalDate', 'Medical exam date'], ['flightReviewDate', 'Last flight review'],
-  ['ipcDate', 'Last IPC'], ['instrumentConfirmedDate', 'Date I was last legally instrument current'],
+  ['ipcDate', 'Last IPC'],
   ['cfiExpires', 'CFI recent experience: current through'], ['cfiRenewedDate', 'Last CFI renewal'],
 ];
 const RENEWED_HOW = [
@@ -91,6 +91,9 @@ function pilotSection(ctx) {
       [`${a.tail} annual`, dateText(a.annualDate)], [`${a.tail} IFR certification`, dateText(a.ifrCertDate)],
     ]).filter(([, value]) => value),
   ];
+  // Worked out from the flights, so no field in the form. After the last IPC.
+  const last = lastCurrentFact(pilot, currency(ctx.book, ctx.today).find(item => item.key === 'instrument'));
+  facts.splice(DATES.findIndex(([key]) => key === 'ipcDate') + 1, 0, [last.label, last.value, last.notes]);
   return el('section', { class: 'pilot', 'aria-labelledby': 'pilot-title' },
     el('div', { class: 'section-head' },
       el('h2', { id: 'pilot-title' }, 'Certificates, ratings and endorsements'),
@@ -103,8 +106,9 @@ function pilotSection(ctx) {
         entries.length ? el('ul', {}, entries.map(line => el('li', {}, line)))
           : el('p', { class: 'note' }, `None listed. Use Edit to add your ${label.toLowerCase()}.`));
     })),
-    el('dl', { class: 'facts' }, facts.map(([label, value]) => el('div', {},
-      el('dt', {}, label), el('dd', {}, value || 'Not entered')))));
+    el('dl', { class: 'facts' }, facts.map(([label, value, notes = []]) => el('div', notes.length ? { class: 'noted' } : {},
+      el('dt', {}, label), el('dd', {}, value || 'Not entered'),
+      notes.map(note => el('dd', { class: 'note' }, note))))));
 }
 
 // Fields remember how they started, so that only what the pilot changes is written.

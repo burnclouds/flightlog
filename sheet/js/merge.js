@@ -29,6 +29,15 @@ export function nextUpdated(oldUpdated, now = new Date()) {
   return new Date(Math.max(new Date(now).getTime(), after)).toISOString();
 }
 
+// Pilot values that no screen types any more, so that a copy without one never had it: it does not take the
+// other copy's away. A blank is a value.
+const UNTYPED_PILOT = ['instrumentConfirmedDate'];
+
+export function withUntyped(pilot, other) {
+  const missing = UNTYPED_PILOT.filter(key => !Object.hasOwn(pilot, key) && Object.hasOwn(other, key));
+  return missing.length ? { ...pilot, ...Object.fromEntries(missing.map(key => [key, other[key]])) } : pilot;
+}
+
 // Records by ID, in base order then new ones. Incoming wins only if strictly newer.
 function newest(base, incoming) {
   const byId = new Map();
@@ -119,12 +128,12 @@ export function merge(base, incoming) {
   let removed = 0;
 
   const book = { ...incoming, ...base, bookId: adopt ? incoming.bookId : base.bookId };
-  if (isNewer(incoming.pilot, base.pilot)) {
-    book.pilot = incoming.pilot;
-    replaced.push({ id: 'pilot' });
-  } else if (conflicting(base.pilot, incoming.pilot)) {
-    conflicts.push({ id: 'pilot' });
-  }
+  const mine = withUntyped(base.pilot, incoming.pilot);
+  const theirs = withUntyped(incoming.pilot, base.pilot);
+  const newer = isNewer(theirs, mine);
+  book.pilot = newer ? theirs : mine;
+  if (newer || book.pilot !== base.pilot) replaced.push({ id: 'pilot' });
+  if (!newer && conflicting(mine, theirs)) conflicts.push({ id: 'pilot' });
 
   for (const list of RECORD_LISTS) {
     const before = new Map(base[list].map(record => [record.id, record]));

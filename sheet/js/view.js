@@ -51,6 +51,24 @@ export function untilText({ status, until }) {
   return `${status === 'expired' ? 'Ended' : 'Good to'} ${dateText(until)}`;
 }
 
+// The pilot's facts row for the last day of instrument currency, from the Instrument currency item.
+// instrumentConfirmedDate was typed by earlier versions: kept as stored, shown, and not counted.
+export function lastCurrentFact(pilot, { status, lastCurrent, lastCurrentDevice }) {
+  const current = status === 'current' || status === 'expiring';
+  let value = 'Not shown by logbook';
+  if (lastCurrent) value = `${current ? 'Current through ' : ''}${dateText(lastCurrent)}`;
+  const notes = [];
+  if (lastCurrentDevice) {
+    notes.push('This date relies on simulator sessions: each device must be an FAA-approved FFS, FTD or ATD '
+      + 'for the airplane category.');
+  }
+  if (pilot.instrumentConfirmedDate) {
+    notes.push(`You entered ${dateText(pilot.instrumentConfirmedDate)} earlier. It is kept in your logbook `
+      + 'but no longer counts.');
+  }
+  return { label: 'Date I was last legally instrument current', value, notes };
+}
+
 const figure = (key, label, kind = 'hours') => ({ key, label, kind });
 
 export const FIGURE_GROUPS = [

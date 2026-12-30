@@ -12,7 +12,7 @@ const LABELS = {
   annualDate: 'Annual', ifrCertDate: 'IFR certification', code: 'Code', name: 'Name', state: 'State',
   lat: 'Latitude', lon: 'Longitude', aliases: 'Other codes', birthDate: 'Birth date', medicalDate: 'Medical date',
   medicalClass: 'Medical class', flightReviewDate: 'Flight review', ipcDate: 'IPC date',
-  instrumentConfirmedDate: 'Date I was last legally instrument current', cfiExpires: 'CFI recent experience: current through',
+  instrumentConfirmedDate: 'Instrument current date typed earlier (no longer counts)', cfiExpires: 'CFI recent experience: current through',
   cfiRenewedDate: 'Last CFI renewal', cfiRenewedHow: 'How renewed',
   certificates: 'Certificates', ratings: 'Ratings', endorsements: 'Endorsements',
   // The extra details of a flight.

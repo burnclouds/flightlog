@@ -227,6 +227,8 @@ main { max-width: 72rem; margin: 0 auto; padding: 1rem; display: grid; grid-temp
 .facts div { display: flex; justify-content: space-between; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--rule); }
 .facts dt { color: var(--ink-soft); }
 .facts dd { margin: 0; text-align: right; font-weight: 600; }
+.facts .noted { flex-wrap: wrap; }
+.facts dd.note { flex-basis: 100%; text-align: left; font-weight: 400; }
 
 /* The changes since the last save */
 .changes { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 2px solid var(--ink); }

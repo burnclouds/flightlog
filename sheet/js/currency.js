@@ -131,20 +131,13 @@ function instrumentUntil(events, asOf) {
 
 // The first lapse of more than 6 calendar months that no IPC has cleared, or else the last cleared one,
 // or null. Only an IPC restores currency after such a lapse. A gap before the pilot was first current
-// is not a lapse. confirmed is a date on which the pilot says they were current: it ends any lapse
-// before it.
-function longLapse(events, { ipcDate, today, confirmed = '' }) {
+// is not a lapse.
+function longLapse(events, { ipcDate, today }) {
   let currentTo = '';
   let lapse = null;
   // Oldest first, ending with today, which closes a gap that is still open.
-  const dates = [...events.map(e => e.date), ...(confirmed ? [confirmed] : [])].sort();
+  const dates = events.map(e => e.date).sort();
   for (const date of [...dates, today]) {
-    if (date === confirmed) {
-      lapse = null;
-      // Currency always runs to a month end, so being current on a date means at least to that one.
-      const atLeast = endOfMonth(confirmed, 0);
-      if (atLeast > currentTo) currentTo = atLeast;
-    }
     const until = instrumentUntil(events, date);
     const open = lapse && !(ipcDate >= lapse.ipcFrom);
     if (!open && currentTo && date > endOfMonth(currentTo, 6)) {
@@ -160,28 +153,35 @@ const DEVICE_NOTE = ' This relies on simulator sessions: each device must be an 
 
 const HOLDING_NOTE = ' Holding counts only on flights where Holding done is ticked.';
 
-function judgeInstrument(events, ipcDate, confirmed, today) {
+// lastCurrent is the last day the log shows the pilot instrument current (or will, if current now), or null.
+function judgeInstrument(events, ipcDate, today) {
   const key = 'instrument';
   const label = 'Instrument';
   const rule = '6 approaches, holding and tracking in 6 calendar months, or an IPC. Tracking is counted for '
     + 'any flight with an approach or a hold.' + HOLDING_NOTE + ' '
     + 'Assumes no lapse before the first recorded currency.';
-  const lapse = longLapse(events, { ipcDate, today, confirmed });
+  const lapse = longLapse(events, { ipcDate, today });
+  const judged = (found, lastCurrent) => ({ ...found, lastCurrent });
   if (lapse) {
-    return item(key, label, 'ipc', null, `Currency lapsed after ${lapse.after}, and an IPC has been required `
-      + `since ${lapse.ipcFrom}. Entering the IPC date in the profile clears this.${HOLDING_NOTE}`);
+    return judged(item(key, label, 'ipc', null, `Currency lapsed after ${lapse.after}, and an IPC has been required `
+      + `since ${lapse.ipcFrom}. Entering the IPC date in the profile clears this.${HOLDING_NOTE}`), lapse.after);
   }
   const until = instrumentUntil(events, today);
-  if (until >= today) return dated(key, label, until, today, rule);
+  if (until >= today) return judged(dated(key, label, until, today, rule), until);
 
   // The six month ends before this month: currency on any of them means no IPC is needed yet.
   const monthEnds = [1, 2, 3, 4, 5, 6].map(back => endOfMonth(today, -back));
   const lapsed = monthEnds.map(end => [end, instrumentUntil(events, end)]).find(([end, last]) => last >= end)?.[1];
-  if (lapsed) return item(key, label, 'expired', lapsed, `Lapsed. Currency can still be regained without an IPC.${HOLDING_NOTE}`);
-  return item(key, label, 'ipc', null, `Not current for more than 6 calendar months: an IPC is needed.${HOLDING_NOTE}`);
+  if (lapsed) {
+    return judged(item(key, label, 'expired', lapsed,
+      `Lapsed. Currency can still be regained without an IPC.${HOLDING_NOTE}`), lapsed);
+  }
+  // Never current in the log: any currency that ended longer ago is a lapse, above.
+  return judged(item(key, label, 'ipc', null,
+    `Not current for more than 6 calendar months: an IPC is needed.${HOLDING_NOTE}`), null);
 }
 
-function instrumentItem(flown, ipcDate, confirmed, today) {
+function instrumentItem(flown, ipcDate, today) {
   const events = flown.filter(({ aircraft }) => INSTRUMENT.includes(aircraft?.category))
     .map(({ flight, aircraft }) => ({
       date: flight.date, approaches: flight.approaches, holding: holdingDone(flight), tracking: trackingDone(flight),
@@ -192,10 +192,13 @@ function instrumentItem(flown, ipcDate, confirmed, today) {
   }
   events.sort((a, b) => b.date.localeCompare(a.date));
 
-  const judged = judgeInstrument(events, ipcDate, confirmed, today);
-  const aloft = judgeInstrument(events.filter(e => !e.device), ipcDate, confirmed, today);
-  if (judged.status === aloft.status && judged.until === aloft.until) return judged;
-  return { ...judged, detail: judged.detail + DEVICE_NOTE };
+  const judged = judgeInstrument(events, ipcDate, today);
+  const aloft = judgeInstrument(events.filter(e => !e.device), ipcDate, today);
+  const lastCurrentDevice = judged.lastCurrent !== aloft.lastCurrent;
+  if (!lastCurrentDevice && judged.status === aloft.status && judged.until === aloft.until) {
+    return { ...judged, lastCurrentDevice };
+  }
+  return { ...judged, lastCurrentDevice, detail: judged.detail + DEVICE_NOTE };
 }
 
 // A date that records something done, so it cannot be in the future.
@@ -258,8 +261,7 @@ export function currency(book, today) {
 
   const items = [
     ...passengerItems(flown, today),
-    instrumentItem(flown, happened(pilot.ipcDate, today) ? pilot.ipcDate : '',
-      happened(pilot.instrumentConfirmedDate, today) ? pilot.instrumentConfirmedDate : '', today),
+    instrumentItem(flown, happened(pilot.ipcDate, today) ? pilot.ipcDate : '', today),
     monthsItem('flightReview', 'Flight review', pilot.flightReviewDate, 24, today, '24 calendar months.'),
     medicalItem(pilot, today),
     cfiItem(pilot, today),

@@ -10,7 +10,7 @@ import { aliasesOf, codesOf, renamedTo } from './carry.js';
 import { IMPORT_SOURCES } from './fields.js';
 import { codesTaken } from './flightform.js';
 import { entriesHeld, linkId } from './keep.js';
-import { merge, nextUpdated, possibleDuplicates, remove, same, withCodeMarks, withMark } from './merge.js';
+import { merge, nextUpdated, possibleDuplicates, remove, same, withCodeMarks, withMark, withUntyped } from './merge.js';
 import { LISTS, ROLES, findAirport, isFlight } from './model.js';
 import { pinFields, pinList, pinRecord, samePins, withPins } from './pinsync.js';
 import { afterOff, countsAs, flightCount, isMatch, matchChanges, saidBy } from './people.js';
@@ -72,7 +72,9 @@ export function changeLines(book, saved) {
     for (const now of recordsOf(book, list)) {
       const { id, updated } = now;
       here.add(id);
-      const was = before.get(id);
+      const old = before.get(id);
+      // What a merge keeps although the save lacks it is no change, and an undo cannot take it away.
+      const was = list === 'pilot' && old ? withUntyped(old, now) : old;
       if (was && alike(now, was)) continue;
       const rename = list === 'airports' && renamed.has(id) && { rename: {} };
       add({ kind: was ? 'changed' : 'added', list, id, now, was, updated, ...rename });
