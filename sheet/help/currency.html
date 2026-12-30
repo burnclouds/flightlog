@@ -19,7 +19,8 @@
 </nav>
 <main>
 <h1 id="currency">Currency</h1>
-<p>The <strong>Currency</strong> panel on the <a href="summary.html">Summary</a> works out what your logbook shows about your currency, as of today. It reads only what you have recorded. Nothing is shown as current unless the recorded data supports it. When a rule needs something you have not recorded, the item says <strong>Unknown</strong> and the detail says what is missing.</p>
+<p>The <strong>Currency</strong> panel on the <a href="summary.html">Summary</a> works out what your logbook shows about your currency, as of today. It reads only what you have recorded. Nothing is shown as current unless the recorded data supports it. When a rule needs something you have not recorded, the item says <strong>Unknown</strong> and says what is missing.</p>
+<p>A card shows the status, the date and, for instrument and passengers, what to log. It adds only a short note where one matters: why it is <strong>Unknown</strong>, that a medical gives third-class privileges only, when to renew a CFI certificate or how to get it back, or that the answer depends on simulator sessions. The rules are not repeated on the cards: <strong>All currency</strong> gives each in full (see also <a href="#what-the-summary-checks">What the Summary checks</a>).</p>
 <p>Every landing counts as a takeoff and landing flown by you as sole manipulator. Prior experience is not read: it has no dates to count from.</p>
 <h2 id="staying-current">Staying current</h2>
 <p>This shows what you need to log to be current, and by when: before a trip, for example.</p>
@@ -33,7 +34,7 @@
 <li><strong>(more later)</strong> at the end of a line means the need grows after that if nothing is logged. The table shows when. A line ending <strong>or an IPC</strong> never carries it.</li>
 </ul>
 </li>
-<li><strong>All currency</strong>, under the cards, opens one page with all of these items and their tables. <strong>Flights behind it</strong> opens the flights each rests on. <strong>Back</strong> in your browser or phone returns to the Summary.</li>
+<li><strong>All currency</strong>, under the cards, opens one page with every currency item on the Summary: instrument, passengers and night passengers first, then flight review, medical, CFI recent experience and each aircraft&#x27;s inspections. Each has its status and date, anything else to know about the status, and its full rule and assumptions. Instrument and judged passenger items also have their table, and <strong>Flights behind it</strong> opens the flights each rests on. <strong>Back</strong> in your browser or phone returns to the Summary.</li>
 <li><strong>The table</strong> has two columns, <strong>To be current</strong> (the dates) and <strong>You still need to log</strong>, with a new row each time the need changes. <strong>Nothing</strong> means nothing is needed on those dates.
 <ul>
 <li>For passengers, the number of landings can be 1 or 2 before it is 3, as landings on different days pass 90 days. Night counts full-stop night landings. Tailwheel rows say the landings must be in tailwheel airplanes.</li>
@@ -42,13 +43,14 @@
 </li>
 </ul>
 <p>The table assumes nothing else is logged. The note under it gives the last date that something logged today counts through. When a row that needs flights runs past that date, the note adds <strong>For later dates, fly it later.</strong>: logging it today would not cover those later dates. For passengers, each landing needs a takeoff too (at night, a night takeoff). An IPC entered in your profile also makes you instrument current.</p>
-<p>Only flights and an IPC dated today or earlier are counted. Where the rows count simulator sessions that change them, the item says that each device must be approved (see <a href="#simulators-and-currency">Simulators and currency</a>).</p>
+<p>Only flights and an IPC dated today or earlier are counted. Where the rows count simulator sessions that change them, the card and <strong>All currency</strong> say that each device must be approved (see <a href="#simulators-and-currency">Simulators and currency</a>).</p>
 <h2 id="the-flights-behind-an-item">The flights behind an item</h2>
 <p>Press <strong>Instrument</strong>, or any judged <strong>Passengers</strong> or <strong>Night passengers</strong> item, to see what it rests on. On the <a href="summary.html">Summary</a>, the instrument date after <strong>Last IPC</strong> opens the same window as <strong>Instrument</strong>. The window only shows; it changes nothing. <strong>Back</strong>, <strong>Close</strong>, Escape or your phone&#x27;s Back shuts it.</p>
 <ul>
 <li><strong>Passengers and night passengers:</strong> the flights that supply the 3 landings, newest first, with date, aircraft, route, the landings counted and a running count. Day passengers counts every day and night landing in that class, tailwheel airplanes included. Night counts full-stop night landings only, and says for each flight whether the number was recorded or all night landings were taken as full stops.</li>
 <li><strong>Instrument:</strong> the approaches counting back to six, the flight that supplies holding and the one that supplies course tracking. A simulator session is labelled <strong>Simulator session</strong>. An IPC is shown as an IPC, not as approaches.</li>
 <li><strong>Drops off first</strong> marks the oldest item, with the last day of currency that comes from it. More than one item can carry it. For passengers that means flights on the same day. Instrument experience counts by calendar month, so every instrument item in the oldest item&#x27;s month is marked.</li>
+<li><strong>The end of the window</strong> gives the rule in one line, anything else to know about the status, and the simulator condition where it applies. The full rule is on <strong>All currency</strong>.</li>
 <li><strong>Staying current:</strong> the window starts with the same table as <strong>All currency</strong> (see <a href="#staying-current">Staying current</a>).</li>
 <li><strong>Not current:</strong> the window also shows the last flights that had you current. With instrument currency lapsed and no later IPC, those are the flights from before the lapse, and only an IPC will do. If the logbook does not show you ever being current, it says so.</li>
 <li>Press a flight to see its details and the flights around it (<strong>Flight in context</strong>).</li>
@@ -78,16 +80,16 @@
 <ul>
 <li><strong>Holding</strong> counts only on a flight whose <strong>Holding done</strong> box you ticked. It is never ticked for you: not by approaches, and not by a number of holds. A flight with holding never recorded counts none, so records made before this may now show Expired, IPC needed or Unknown until the box is ticked, or an IPC date is entered. <strong>Course tracking</strong> is counted on any flight with an approach, a ticked holding or a number of holds. Stored tracking answers are not used. See <a href="forms.html#holding-and-course-tracking">Holding and course tracking</a>.</li>
 <li>Approaches are counted from the flights&#x27; approach counts.</li>
-<li><strong>Simulator</strong> (SIM) approaches, holding and tracking count (14 CFR 61.57(c)(2)). The logbook does not record whether the device is approved. Where the answer depends on simulator sessions, the item says that each device must be an FAA-approved FFS, FTD or ATD for the airplane category. Check that yourself. See <a href="#simulators-and-currency">Simulators and currency</a>.</li>
+<li><strong>Simulator</strong> (SIM) approaches, holding and tracking count (14 CFR 61.57(c)(2)). The logbook does not record whether the device is approved. Where the answer depends on simulator sessions, the card, <strong>All currency</strong> and the window say that each device must be an FAA-approved FFS, FTD or ATD for the airplane category. Check that yourself. See <a href="#simulators-and-currency">Simulators and currency</a>.</li>
 <li><strong>Oldest item keeping me instrument current</strong> is shown on the <a href="summary.html">Summary</a>, after <strong>Last IPC</strong>. It is the date of the earliest of your most recent holding, your most recent course tracking and your sixth most recent approach, or of an IPC. Currency runs through the end of the sixth calendar month after it. When you are not current, the label is <strong>Oldest item when last instrument current</strong>, and the date comes from the last items that had you current. With a lapse of more than 6 calendar months not cleared by an IPC, those are the items from before the lapse, even if later approaches add up to 6. Where the date depends on simulator sessions, the Summary says each device must be an FAA-approved FFS, FTD or ATD.</li>
 </ul>
 <h3 id="status-words">Status words</h3>
 <ul>
 <li><strong>Current</strong>: good until the date shown.</li>
 <li><strong>Expiring soon</strong>: ends within 30 days.</li>
-<li><strong>Expired</strong>: ended. For instrument, the detail says whether it can still be regained without an IPC.</li>
+<li><strong>Expired</strong>: ended. For instrument, <strong>All currency</strong> and the window say that it can still be regained without an IPC.</li>
 <li><strong>IPC needed</strong>: more than 6 calendar months since instrument currency, with no IPC since.</li>
-<li><strong>Unknown</strong>: the data does not show it. The detail says what would show it. Instrument shows <strong>Unknown</strong>, not <strong>IPC needed</strong>, when the logbook does not show you ever being instrument current: it cannot tell whether an IPC is due. If you were instrument current before and that ended more than 6 calendar months ago, only an IPC will do.</li>
+<li><strong>Unknown</strong>: the data does not show it. The item says what is missing. Instrument shows <strong>Unknown</strong>, not <strong>IPC needed</strong>, when the logbook does not show you ever being instrument current: it cannot tell whether an IPC is due. If you were instrument current before and that ended more than 6 calendar months ago, only an IPC will do.</li>
 </ul>
 <h2 id="night-currency">Night currency</h2>
 <p>Night passenger currency needs 3 full-stop night landings in 90 days, in the same class of airplane. For tailwheel airplanes, only landings in tailwheel airplanes count. Simulator landings never count toward it; see <a href="#simulators-and-currency">Simulators and currency</a>.</p>
@@ -122,7 +124,7 @@
 <li><strong>How renewed.</strong> A note of how you renewed. It does not change the calculation.</li>
 </ul>
 <p>If you renewed early, within the 3 months before your month ran out, you keep your original month. The worked-out date can then be up to 3 months too early, so enter the current-through date yourself.</p>
-<p>While current, the logbook says when you can renew and keep the same month. After it lapses you may not instruct. For 3 calendar months a FIRC and an FAA application can reinstate you; after that a practical test is needed.</p>
+<p>While current, the card says when you can renew and keep the same month. After it lapses you may not instruct. For 3 calendar months a FIRC and an FAA application can reinstate you; after that a practical test is needed.</p>
 </main>
 <nav aria-label="Help, after the page">
 <a href="../">Back to the app</a>

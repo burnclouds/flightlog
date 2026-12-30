@@ -25,15 +25,6 @@ function fullStops({ flight, count }) {
   return `${plural(count, 'full-stop night landing')} (${source})`;
 }
 
-function countingRule({ category, night, tailwheel }) {
-  const where = `${tailwheel ? 'tailwheel ' : ''}${category} airplanes`;
-  const rule = night
-    ? `Counts night landings in ${where} as full stops: the number under Night full stops, or all of them `
-      + 'where that is blank. Day landings do not count.'
-    : `Counts every day and night landing in ${where}${tailwheel ? '' : ', tailwheel ones included'}.`;
-  return `${rule} Simulator landings do not count.`;
-}
-
 function landings(item, tails) {
   const { basis } = item;
   const current = isCurrent(item);
@@ -48,7 +39,6 @@ function landings(item, tails) {
   if (basis.until) title = current ? 'Landings keeping you current' : 'Last landings that had you current';
 
   return {
-    notes: [countingRule(basis)],
     sections: rows.length ? [{ title, rows }] : [],
     never: !basis.until,
   };
@@ -79,7 +69,6 @@ function instrument(item, tails) {
   };
   const when = current ? '' : ', when you were last current';
   return {
-    notes: [],
     sections: set ? [
       { title: `Approaches, back to six${when}`, rows: set.approaches.map(e => row(e, () => `${approachCount(e.count)} · ${Math.min(e.running, 6)} of 6`)) },
       { title: `Holding${when}`, rows: [row(set.holding, holdingWhy)] },
@@ -158,10 +147,10 @@ export function cardLine({ basis }) {
 // section's rows are {flightId, lines, mark?}; a row with no flight (an IPC) has a null flightId.
 export function analysis(book, item) {
   const tails = new Map(book.aircraft.map(a => [a.id, a.tail]));
-  const { never, notes, ...found } = (item.basis.kind === 'instrument' ? instrument : landings)(item, tails);
+  const { never, ...found } = (item.basis.kind === 'instrument' ? instrument : landings)(item, tails);
   const status = `${STATUS[item.status].word}.`;
   const until = untilText(item);
   const summary = never ? `${status} The logbook does not show you ever being current.`
     : [status, until && `${until}.`].filter(Boolean).join(' ');
-  return { title: item.label, summary, notes: [item.detail, ...notes], staying: staying(item), ...found };
+  return { title: item.label, summary, notes: [item.brief, item.note, item.more, item.device].filter(Boolean), staying: staying(item), ...found };
 }

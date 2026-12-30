@@ -40,7 +40,7 @@ function lamp(ctx, item) {
     el('div', { class: 'lamp-text' },
       el('h3', {}, item.basis ? analysisButton(ctx, item, item.key, {}, item.label) : item.label),
       item.until && el('p', { class: 'lamp-until' }, untilText(item)),
-      el('p', { class: 'lamp-detail' }, item.detail)),
+      [item.note, item.device].filter(Boolean).map(text => el('p', { class: 'lamp-detail' }, text))),
     // Across the whole card, where it has room to stay short.
     line && el('p', { class: 'lamp-need' }, line));
 }

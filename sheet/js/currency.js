@@ -1,8 +1,9 @@
 // What the pilot may do on a given day, worked out from flights and dates. No DOM or storage.
 // Nothing is reported as current unless the recorded data shows it, given the assumptions about
-// landings that the details state. Prior experience is never read: it has no dates to count from.
+// landings that each item's rule states. Prior experience is never read: it has no dates to count from.
 
 import { isFlight, holdingDone, trackingDone } from './model.js';
+import { dateText } from './view.js';
 
 const DAY_MS = 86400000;
 const EXPIRING_DAYS = 30;
@@ -14,7 +15,7 @@ const ASSUMED = ' Assumes each logged landing was a takeoff and landing flown by
 const ASSUMED_NIGHT = `${ASSUMED} Every night landing is taken as a full stop within the FAA night period, `
   + 'unless fewer are recorded as full stops.';
 // Where instrument experience may count toward airplane currency. A simulator counts (14 CFR
-// 61.57(c)(2)); that it is an approved device is not recorded, so the detail says it must be.
+// 61.57(c)(2)); that it is an approved device is not recorded, so the device condition says it must be.
 const INSTRUMENT = [...AIRPLANES, 'SIM'];
 
 const parts = date => date.split('-').map(Number);
@@ -44,17 +45,21 @@ function monthsBefore(date, months) {
   return sameDay < lastDay ? sameDay : lastDay;
 }
 
-const item = (key, label, status, until, detail) => ({ key, label, status, until, detail });
+// The words of an item, apart so that each place shows only its own: `note` is what a Summary card says about
+// this status, `more` the rest about it (All currency and the window), `rule` the full rule and assumptions
+// (All currency), `brief` the rule in one line (the window), `device` what a simulator session must have been.
+const item = (key, label, status, until, { rule = '', brief = '', note = '', more = '', device = '' } = {}) => (
+  { key, label, status, until, rule, brief, note, more, device });
 
 // until is itself a valid day.
-function dated(key, label, until, today, detail) {
+function dated(key, label, until, today, words) {
   let status = 'current';
   if (until < today) status = 'expired';
   else if (until <= addDays(today, EXPIRING_DAYS)) status = 'expiring';
-  return item(key, label, status, until, detail);
+  return item(key, label, status, until, words);
 }
 
-const unknown = (key, label, detail) => item(key, label, 'unknown', null, detail);
+const unknown = (key, label, words) => item(key, label, 'unknown', null, words);
 
 const count = value => (Number.isFinite(value) && value > 0 ? value : 0);
 const recorded = value => value !== null && value !== undefined;
@@ -112,7 +117,7 @@ const nightFullStops = f => (
 
 // `count` says what a flight supplies. The item's basis holds the flights it rests on; with no set ever, it holds
 // those that count today.
-function landingItem(key, label, flights, count, today, detail, about) {
+function landingItem(key, label, flights, count, today, words, about) {
   const set = landingSet(flights, count);
   const recent = recentLandings(flights, count, today);
   // A landing stops counting the day after its 90th.
@@ -124,13 +129,26 @@ function landingItem(key, label, flights, count, today, detail, about) {
     kind: 'landings', ...about, rows: set?.rows ?? recent, until: set?.until ?? null, plan,
     logTodayThrough: addDays(today, PASSENGER_DAYS),
   };
-  if (set) return { ...dated(key, label, set.until, today, detail), basis };
+  if (set) return { ...dated(key, label, set.until, today, words), basis };
   const what = about.night ? 'full-stop night landings' : 'landings';
   const total = flights.reduce((sum, f) => sum + count(f), 0);
   const why = total < LANDINGS_NEEDED ? `Fewer than 3 ${what} recorded.`
     : `3 ${what} never recorded within 90 days.`;
-  return { ...item(key, label, 'expired', null, `${why} ${detail}`), basis };
+  return { ...item(key, label, 'expired', null, { ...words, more: why }), basis };
 }
+
+// What the rows of a class count.
+function countingRule({ category, night, tailwheel }) {
+  const where = `${tailwheel ? 'tailwheel ' : ''}${category} airplanes`;
+  const rule = night
+    ? `Counts night landings in ${where} as full stops: the number under Night full stops, or all of them `
+      + 'where that is blank. Day landings do not count.'
+    : `Counts every day and night landing in ${where}${tailwheel ? '' : ', tailwheel ones included'}.`;
+  return `${rule} Simulator landings do not count.`;
+}
+
+const LASTS = 'Current until 90 days after the earliest of the flights that supply the 3 most recent landings; '
+  + 'flights more than 90 days apart are not counted together.';
 
 function passengerItems(flown, today) {
   const since = monthsBefore(today, 24);
@@ -145,18 +163,28 @@ function passengerItems(flown, today) {
 
     const day = { category, night: false, tailwheel: false };
     const night = { category, night: true, tailwheel: false };
-    items.push(landingItem(`passengers:${category}`, `Passengers ${category}`,
-      flights, allLandings, today, `3 landings in 90 days.${ASSUMED}${noseOnly}`, day));
-    items.push(landingItem(`night:${category}`, `Night passengers ${category}`,
-      flights, nightFullStops, today, `3 full-stop night landings in 90 days.${ASSUMED_NIGHT}${noseOnly}`, night));
+    items.push(landingItem(`passengers:${category}`, `Passengers ${category}`, flights, allLandings, today, {
+      rule: `3 landings in 90 days. ${LASTS} ${countingRule(day)}${ASSUMED}${noseOnly}`,
+      brief: '3 takeoffs and landings in this class in 90 days.',
+    }, day));
+    items.push(landingItem(`night:${category}`, `Night passengers ${category}`, flights, nightFullStops, today, {
+      rule: `3 full-stop night landings in 90 days. ${LASTS} ${countingRule(night)}${ASSUMED_NIGHT}${noseOnly}`,
+      brief: '3 full-stop night landings in this class in 90 days.',
+    }, night));
 
     if (tailwheel) {
       const twFlights = inClass.filter(({ aircraft }) => aircraft.tw).map(({ flight }) => flight);
-      items.push(unknown(`passengers:${category}-TW`, `Passengers ${category} tailwheel`,
-        `Tailwheel needs full-stop landings, which are not recorded for day landings.${ASSUMED}`));
+      const twNight = { ...night, tailwheel: true };
+      items.push(unknown(`passengers:${category}-TW`, `Passengers ${category} tailwheel`, {
+        rule: `3 full-stop landings in tailwheel airplanes in 90 days.${ASSUMED}`,
+        note: 'Tailwheel needs full-stop landings, which are not recorded for day landings.',
+      }));
       items.push(landingItem(`night:${category}-TW`, `Night passengers ${category} tailwheel`, twFlights,
-        nightFullStops, today, `3 full-stop night landings in tailwheel airplanes in 90 days.${ASSUMED_NIGHT}`,
-        { ...night, tailwheel: true }));
+        nightFullStops, today, {
+          rule: `3 full-stop night landings in tailwheel airplanes in 90 days. ${LASTS} ${countingRule(twNight)}`
+            + ASSUMED_NIGHT,
+          brief: '3 full-stop night landings in tailwheel airplanes of this class in 90 days.',
+        }, twNight));
     }
   }
   return items;
@@ -216,11 +244,11 @@ function longLapse(events, { ipcDate, today }) {
   return lapse && !(ipcDate >= lapse.ipcFrom) ? lapse : null;
 }
 
-const DEVICE_NOTE = ' This relies on simulator sessions: each device must be an FAA-approved FFS, FTD or ATD '
+const DEVICE_NOTE = 'This relies on simulator sessions: each device must be an FAA-approved FFS, FTD or ATD '
   + 'for the airplane category.';
 
 // Said where only what is still to be logged rests on a simulator, and not today's currency.
-const DEVICE_PLAN_NOTE = ' What you still need to log counts simulator sessions: each device must be an '
+const DEVICE_PLAN_NOTE = 'What you still need to log counts simulator sessions: each device must be an '
   + 'FAA-approved FFS, FTD or ATD for the airplane category.';
 
 // Said wherever the logbook shows no instrument currency, so cannot tell that an IPC is due.
@@ -229,27 +257,33 @@ const EARLIER_LAPSE_NOTE = 'If you were instrument current before and that ended
 
 const HOLDING_NOTE = ' Holding counts only on flights where Holding done is ticked.';
 
+const INSTRUMENT_RULE = '6 approaches, holding and tracking in 6 calendar months, or an IPC. Tracking is counted '
+  + 'for any flight with an approach or a hold.' + HOLDING_NOTE + ' Current through the end of the sixth calendar '
+  + 'month after the earliest of the holding, tracking and sixth-approach dates. An IPC is needed once currency has '
+  + 'lapsed for more than 6 calendar months with no later IPC. Simulator approaches, holding and tracking count '
+  + '(14 CFR 61.57(c)(2)); whether a device is approved is not recorded. Assumes no lapse before the first '
+  + 'recorded currency.';
+const INSTRUMENT_BRIEF = '6 approaches, holding and course tracking in 6 calendar months, or an IPC.';
+
 // lastCurrent is the last day the log shows the pilot instrument current (or will, if current now), and
 // oldest the date of the oldest item that currency rests on. Both are null if never current. The basis holds
 // the events of that currency, and whether an uncleared lapse calls for an IPC.
 function judgeInstrument(events, ipcDate, today) {
   const key = 'instrument';
   const label = 'Instrument';
-  const rule = '6 approaches, holding and tracking in 6 calendar months, or an IPC. Tracking is counted for '
-    + 'any flight with an approach or a hold.' + HOLDING_NOTE + ' '
-    + 'Assumes no lapse before the first recorded currency.';
+  const words = { rule: INSTRUMENT_RULE, brief: INSTRUMENT_BRIEF };
   const lapse = longLapse(events, { ipcDate, today });
   const judged = (found, lastCurrent, set, lapsedLong = false) => ({
     ...found, lastCurrent, oldest: set?.oldest ?? null, basis: { kind: 'instrument', set, lapsed: lapsedLong },
   });
   if (lapse) {
-    return judged(item(key, label, 'ipc', null, `Currency lapsed after ${lapse.after}, and an IPC has been required `
-      + `since ${lapse.ipcFrom}. Entering the IPC date in the profile clears this.${HOLDING_NOTE}`), lapse.after,
-    lapse.set, true);
+    const more = `Currency lapsed after ${dateText(lapse.after)}, and an IPC has been required since `
+      + `${dateText(lapse.ipcFrom)}. Entering the IPC date in the profile clears this.`;
+    return judged(item(key, label, 'ipc', null, { ...words, more }), lapse.after, lapse.set, true);
   }
   const met = instrumentUntil(events, today);
   if (met && met.until >= today) {
-    return judged(dated(key, label, met.until, today, rule), met.until, met);
+    return judged(dated(key, label, met.until, today, words), met.until, met);
   }
 
   // The six month ends before this month: currency on any of them means no IPC is needed yet.
@@ -257,13 +291,16 @@ function judgeInstrument(events, ipcDate, today) {
   const lapsed = monthEnds.map(end => [end, instrumentUntil(events, end)])
     .find(([end, last]) => last && last.until >= end)?.[1];
   if (lapsed) {
-    return judged(item(key, label, 'expired', lapsed.until,
-      `Lapsed. Currency can still be regained without an IPC.${HOLDING_NOTE}`), lapsed.until, lapsed);
+    const more = 'Lapsed. Currency can still be regained without an IPC.';
+    return judged(item(key, label, 'expired', lapsed.until, { ...words, more }), lapsed.until, lapsed);
   }
   // Never current in the log: any currency that ended longer ago is a lapse, above. So nothing shows that an
   // IPC is called for, or that the pilot was ever current.
-  return judged(unknown(key, label, 'The logbook does not show you ever being instrument current. Log what is '
-    + `missing, or enter an IPC date in the profile. ${EARLIER_LAPSE_NOTE}${HOLDING_NOTE}`), null, null);
+  return judged(unknown(key, label, {
+    ...words,
+    note: `The logbook does not show you ever being instrument current. ${EARLIER_LAPSE_NOTE}`,
+    more: 'Log what is missing, or enter an IPC date in the profile.',
+  }), null, null);
 }
 
 // The rows of outlook for instrument currency, from the judgement made today. Flights age by calendar month, so
@@ -298,66 +335,78 @@ function instrumentItem(flown, ipcDate, today) {
   const judged = judgeInstrument(events, ipcDate, today);
   const aloft = judgeInstrument(real, ipcDate, today);
   const plan = instrumentOutlook(events, judged, today);
-  // The facts row and the item's detail depend on the simulator separately: one on the oldest item's
+  // The facts row and the item's device condition depend on the simulator separately: one on the oldest item's
   // date, the other on the status and the days of currency.
   const found = {
     ...judged, oldestDevice: judged.oldest !== aloft.oldest,
     basis: { ...judged.basis, plan, logTodayThrough: endOfMonth(today, 6) },
   };
   if (judged.lastCurrent !== aloft.lastCurrent || judged.status !== aloft.status || judged.until !== aloft.until) {
-    return { ...found, detail: judged.detail + DEVICE_NOTE };
+    return { ...found, device: DEVICE_NOTE };
   }
   if (JSON.stringify(plan) === JSON.stringify(instrumentOutlook(real, aloft, today))) return found;
-  return { ...found, detail: judged.detail + DEVICE_PLAN_NOTE };
+  return { ...found, device: DEVICE_PLAN_NOTE };
 }
 
 // A date that records something done, so it cannot be in the future.
 const happened = (value, today) => isDate(value) && value <= today;
 
-function monthsItem(key, label, date, months, today, detail) {
-  return happened(date, today) ? dated(key, label, endOfMonth(date, months), today, detail)
-    : unknown(key, label, 'The date is missing, invalid or in the future.');
+function monthsItem(key, label, date, months, today, words) {
+  return happened(date, today) ? dated(key, label, endOfMonth(date, months), today, words)
+    : unknown(key, label, { rule: words.rule, note: 'The date is missing, invalid or in the future.' });
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
   'October', 'November', 'December'];
+
+const CFI_RULE = 'The certificate does not expire, but instructing stops after the current-through month '
+  + '(14 CFR 61.197, 61.199). A date within a month counts to the end of it. A current-through date you enter wins; '
+  + 'if it is blank, it is the end of the 24th calendar month after the last renewal month. Renewing in the 3 months '
+  + 'before the month runs out keeps the same month, so after an early renewal enter the date yourself: the one '
+  + 'worked out can be up to 3 months too early. After it lapses, a FIRC and an FAA application can reinstate you '
+  + 'for 3 calendar months; after that a practical test is needed.';
 
 // Flight instructor recent experience (14 CFR 61.197, 61.199): the certificate does not expire, but
 // instructing stops after this month. A date entered by the pilot always wins over one worked out.
 function cfiItem({ cfiExpires, cfiRenewedDate }, today) {
   const key = 'cfi';
   const label = 'CFI recent experience';
+  const rule = CFI_RULE;
   let until = null;
   if (isDate(cfiExpires)) until = endOfMonth(cfiExpires, 0);
   else if (!cfiExpires && happened(cfiRenewedDate, today)) until = endOfMonth(cfiRenewedDate, 24);
-  if (!until) return unknown(key, label, 'The current-through date or last renewal date is missing or invalid.');
+  if (!until) {
+    return unknown(key, label, { rule, note: 'The current-through date or last renewal date is missing or invalid.' });
+  }
+  const judged = note => dated(key, label, until, today, { rule, note });
 
   const reinstateUntil = endOfMonth(until, 3);
-  if (today > reinstateUntil) {
-    return dated(key, label, until, today, 'Lapsed. A practical test is needed to reinstate.');
-  }
+  if (today > reinstateUntil) return judged('Lapsed. A practical test is needed to reinstate.');
   if (today > until) {
-    return dated(key, label, until, today, 'Lapsed. No instructing. A FIRC and FAA application can reinstate you '
-      + `through ${reinstateUntil}.`);
+    return judged('Lapsed. No instructing. A FIRC and FAA application can reinstate you '
+      + `through ${dateText(reinstateUntil)}.`);
   }
   const [year, month] = parts(until);
   // Three months before, counted from the first so that a short month cannot shift it.
   const [fromYear, fromMonth] = parts(iso(year, month - 3, 1));
-  return dated(key, label, until, today, `Current through ${until}. Renew from ${MONTH_NAMES[fromMonth - 1]} `
-    + `${fromYear} to keep ${MONTH_NAMES[month - 1]}.`);
+  return judged(`Renew from ${MONTH_NAMES[fromMonth - 1]} ${fromYear} to keep ${MONTH_NAMES[month - 1]}.`);
 }
+
+const MEDICAL_RULE = 'To the end of the month 60 months after the exam if you were under 40 on the exam date, '
+  + 'otherwise 24 months after. Third-class privileges only. BasicMed is not checked.';
 
 function medicalItem({ birthDate, medicalDate, medicalClass }, today) {
   const key = 'medical';
   const label = 'Medical';
-  if (/basic/i.test(medicalClass ?? '')) return unknown(key, label, 'BasicMed rules are not supported.');
+  const rule = MEDICAL_RULE;
+  if (/basic/i.test(medicalClass ?? '')) return unknown(key, label, { rule, note: 'BasicMed rules are not supported.' });
   if (!happened(birthDate, today) || !happened(medicalDate, today)) {
-    return unknown(key, label, 'The birth date or exam date is missing, invalid or in the future.');
+    return unknown(key, label, { rule, note: 'The birth date or exam date is missing, invalid or in the future.' });
   }
   // Compared as text, so a 29 February birthday needs no special case.
   const fortieth = `${Number(birthDate.slice(0, 4)) + 40}${birthDate.slice(4)}`;
   return monthsItem(key, label, medicalDate, medicalDate < fortieth ? 60 : 24, today,
-    'Third-class privileges only.');
+    { rule, note: 'Third-class privileges only.' });
 }
 
 export function currency(book, today) {
@@ -372,15 +421,17 @@ export function currency(book, today) {
   const items = [
     ...passengerItems(flown, today),
     instrumentItem(flown, happened(pilot.ipcDate, today) ? pilot.ipcDate : '', today),
-    monthsItem('flightReview', 'Flight review', pilot.flightReviewDate, 24, today, '24 calendar months.'),
+    monthsItem('flightReview', 'Flight review', pilot.flightReviewDate, 24, today,
+      { rule: '24 calendar months from the date of your last flight review, to the end of that month.' }),
     medicalItem(pilot, today),
     cfiItem(pilot, today),
   ];
   for (const a of book.aircraft) {
     if (a.category === 'SIM' || !(a.annualDate || a.ifrCertDate)) continue;
-    items.push(monthsItem(`annual:${a.tail}`, `Annual ${a.tail}`, a.annualDate, 12, today, '12 calendar months.'));
+    items.push(monthsItem(`annual:${a.tail}`, `Annual ${a.tail}`, a.annualDate, 12, today,
+      { rule: '12 calendar months from the annual inspection date, to the end of that month.' }));
     items.push(monthsItem(`ifrCert:${a.tail}`, `IFR certification ${a.tail}`, a.ifrCertDate, 24, today,
-      '24 calendar months.'));
+      { rule: '24 calendar months from the IFR certification date, to the end of that month.' }));
   }
   return items;
 }
