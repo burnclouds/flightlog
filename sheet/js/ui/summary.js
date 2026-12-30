@@ -1,6 +1,8 @@
 // The Summary page: currency, totals, and what the pilot holds.
 
 import { currency } from '../currency.js';
+import { cardLine } from '../currencyanalysis.js';
+import { openCurrencyWindow } from './currencywindow.js';
 import { el, dialog } from './dom.js';
 import { changeRecord, newRecord } from './records.js';
 import { searchBox, aircraftBox } from './searchbox.js';
@@ -22,16 +24,25 @@ const RENEWED_HOW = [
   'Checking or airline instructing role', 'Military check', 'FAA proficiency program', 'Other / first issue',
 ];
 
-function lamp(item) {
+// A button that shows the flights a currency item rests on.
+const analysisButton = (ctx, item, key, attrs, text) => el('button', {
+  type: 'button', class: 'link', 'data-analysis': key, ...attrs,
+  onclick: event => openCurrencyWindow({ book: ctx.book, item, opener: event.currentTarget }),
+}, text);
+
+function lamp(ctx, item) {
   const { symbol, word } = STATUS[item.status];
-  return el('li', { class: `lamp lamp-${item.status}` },
+  const line = cardLine(item);
+  return el('li', { class: `lamp lamp-${item.status}${item.basis ? ' lamp-opens' : ''}` },
     el('div', { class: 'lamp-light' },
       el('span', { class: 'lamp-symbol', 'aria-hidden': 'true' }, symbol),
       el('span', { class: 'lamp-word' }, word)),
     el('div', { class: 'lamp-text' },
-      el('h3', {}, item.label),
+      el('h3', {}, item.basis ? analysisButton(ctx, item, item.key, {}, item.label) : item.label),
       item.until && el('p', { class: 'lamp-until' }, untilText(item)),
-      el('p', { class: 'lamp-detail' }, item.detail)));
+      el('p', { class: 'lamp-detail' }, item.detail)),
+    // Across the whole card, where it has room to stay short.
+    line && el('p', { class: 'lamp-need' }, line));
 }
 
 function leftOut(book, also) {
@@ -44,7 +55,10 @@ function currencyPanel(ctx) {
     el('h2', { id: 'currency-title' }, 'Currency'),
     el('p', { class: 'panel-date' }, `As of ${dateText(ctx.today)}`),
     leftOut(ctx.book, 'This affects currency and the aircraft totals.'),
-    el('ul', { class: 'lamps' }, currency(ctx.book, ctx.today).map(lamp)));
+    el('ul', { class: 'lamps' }, currency(ctx.book, ctx.today).map(item => lamp(ctx, item))),
+    el('p', { class: 'all-link' }, el('button', {
+      type: 'button', class: 'link', 'data-action': 'all-currency', onclick: () => ctx.go('currency'),
+    }, 'All currency')));
 }
 
 function figureButton(f, ctx, cls) {
@@ -92,8 +106,11 @@ function pilotSection(ctx) {
     ]).filter(([, value]) => value),
   ];
   // Worked out from the flights, so no field in the form. After the last IPC.
-  const last = lastCurrentFact(pilot, currency(ctx.book, ctx.today).find(item => item.key === 'instrument'));
-  facts.splice(DATES.findIndex(([key]) => key === 'ipcDate') + 1, 0, [last.label, last.value, last.notes]);
+  const instrument = currency(ctx.book, ctx.today).find(item => item.key === 'instrument');
+  const last = lastCurrentFact(pilot, instrument);
+  const open = analysisButton(ctx, instrument, 'instrument-row',
+    { 'aria-label': `${last.value}: show what instrument currency rests on` }, last.value);
+  facts.splice(DATES.findIndex(([key]) => key === 'ipcDate') + 1, 0, [last.label, open, last.notes]);
   return el('section', { class: 'pilot', 'aria-labelledby': 'pilot-title' },
     el('div', { class: 'section-head' },
       el('h2', { id: 'pilot-title' }, 'Certificates, ratings and endorsements'),

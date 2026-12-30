@@ -21,6 +21,7 @@ import {
 } from './drivebook.js';
 import { describeChanges, droppedLines, strippedLines, newDuplicates, saveStatus, addNotice, dateText, onlyAdditions } from './view.js';
 import * as summary from './ui/summary.js';
+import * as allCurrency from './ui/allcurrency.js';
 import * as form8710 from './ui/form8710.js';
 import * as entry from './ui/entry.js';
 import * as flights from './ui/flights.js';
@@ -30,6 +31,7 @@ import { drillPopped, dropDrill, bindDrill, redrawDrill, reopenDrill, forgetDril
 import * as reports from './ui/reports.js';
 import * as peoplePage from './ui/people.js';
 import { contextStep } from './ui/flightcontext.js';
+import { currencyStep } from './ui/currencywindow.js';
 import { planMatches, shadowed } from './people.js';
 import * as unsavedList from './ui/unsaved.js';
 import { undoChange } from './undo.js';
@@ -1752,6 +1754,7 @@ function render() {
   if (!state.failure) {
     if (!state.book) main.append(firstRun());
     else if (state.view === 'summary') summary.render(main, context());
+    else if (state.view === 'currency') allCurrency.render(main, context());
     else if (state.view === '8710') form8710.render(main, context());
     else if (state.view === 'history') historyPage.render(main, context());
     else if (state.view === 'reports') reports.render(main, context());
@@ -1910,8 +1913,10 @@ function go(view, params = {}, returning = false) {
 }
 
 window.addEventListener('popstate', event => {
-  // Shutting the window of a flight in context leaves the page under it as it is.
-  if (contextStep() && (event.state?.view ?? 'summary') === state.view) return;
+  // Shutting the window of a flight in context, or of a currency item, leaves the page under it as it is.
+  const samePage = (event.state?.view ?? 'summary') === state.view;
+  if (contextStep() && samePage) return;
+  if (currencyStep(event.state) && samePage) return;
   const popupOnly = toolStep(event.state);
   const showing = Boolean(calcFrom);
   const { page, draw } = onStep(event.state, showing, state);
